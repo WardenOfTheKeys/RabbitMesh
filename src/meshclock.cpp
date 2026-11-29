@@ -40,6 +40,8 @@ void setBy(uint8_t source) {
   if (!isGuess(src)) s_cleanup = true;
 }
 
+uint8_t source() { return s_src; }
+
 const char* sourceName() {
   switch (s_src) {
     case SRC_GUESS: return "a guess";

@@ -39,6 +39,12 @@ static uint32_t retryDelay() {
   return d < cap ? d : cap;
 }
 static volatile bool s_ntpSynced = false;
+// RabbitMesh: the first ask after connecting sometimes goes unanswered (seen 2026-11-29 on a phone
+// hotspot: connected, clock a day ahead, fixed only by the next reconnect), and the time client
+// then waits an hour. So it asks again every 45 s, up to four times, until one answers.
+static uint32_t s_ntpAskedAt = 0;
+static uint8_t s_ntpAsks = 0;
+static bool s_ntpGot = false;
 
 // Scans. The core gives up on an async scan after 6 s and from then on reports
 // it failed, even once the results are in; a scan that ran long (Bluetooth
@@ -292,11 +298,19 @@ void tick() {
     if (ui_settings.ntpSync) {
       sntp_set_time_sync_notification_cb(onNtp);
       configTime(0, 0, "pool.ntp.org", "time.google.com");
+      s_ntpAskedAt = millis() | 1; s_ntpAsks = 1; s_ntpGot = false;
     }
+  }
+  if (c && ui_settings.ntpSync && !s_ntpGot && s_ntpAskedAt && s_ntpAsks < 5 && millis() - s_ntpAskedAt > 45000) {
+    logs.add(LOG_INFO, "no answer from the time servers, asking again");
+    sntp_stop();
+    configTime(0, 0, "pool.ntp.org", "time.google.com", "time.cloudflare.com");
+    s_ntpAskedAt = millis() | 1; s_ntpAsks++;
   }
   s_wasConnected = c;
   if (s_ntpSynced) {
     s_ntpSynced = false;
+    s_ntpGot = true;
     app::setTime((uint32_t)time(nullptr));     // also writes the hardware RTC
     meshclock::setBy(meshclockcore::SRC_INTERNET);
     logs.add(LOG_INFO, "clock set from internet");

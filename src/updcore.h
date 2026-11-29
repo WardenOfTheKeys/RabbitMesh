@@ -78,4 +78,26 @@ inline bool trustedUrl(const char* url) {
   return !strncasecmp(url, P, strlen(P));
 }
 
+// An HTTP "Date" header ("Sun, 29 Nov 2026 14:22:26 GMT", RFC 7231) as seconds since 1970, or
+// 0. Every HTTPS answer carries one, so a check over WiFi can set the clock when the internet
+// time servers didn't answer.
+inline uint32_t httpDate(const char* s) {
+  static const char* M = "JanFebMarAprMayJunJulAugSepOctNovDec";
+  char mon[4] = "";
+  int d, y, hh, mm, ss;
+  const char* c = strchr(s, ',');
+  if (!c || sscanf(c + 1, " %d %3s %d %d:%d:%d", &d, mon, &y, &hh, &mm, &ss) != 6) return 0;
+  const char* f = strstr(M, mon);
+  if (!f || strlen(mon) != 3 || (f - M) % 3) return 0;
+  const int m = (int)(f - M) / 3 + 1;
+  if (y < 2025 || y > 2100 || d < 1 || d > 31 || hh > 23 || mm > 59 || ss > 60) return 0;
+  // days from 1970-01-01 (Howard Hinnant's days_from_civil)
+  const int yy = y - (m <= 2);
+  const int era = yy / 400, yoe = yy - era * 400;
+  const int doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+  const int doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  const long days = (long)era * 146097 + doe - 719468;
+  return (uint32_t)(days * 86400L + hh * 3600L + mm * 60L + ss);
+}
+
 }  // namespace updcore

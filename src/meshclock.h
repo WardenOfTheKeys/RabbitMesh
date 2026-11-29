@@ -17,4 +17,5 @@ namespace meshclock {
   void guessed();                                          // the start-up clock is a guess
   void setBy(uint8_t source);                              // meshclockcore::Source: gps, internet, by hand...
   String sourceText();                                     // Settings > Clock: "gps, 5 min ago"
+  uint8_t source();                                        // meshclockcore::Source
 }

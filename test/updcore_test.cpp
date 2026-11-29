@@ -40,6 +40,11 @@ int main() {
   CHECK(!trustedUrl("http://github.com/WardenOfTheKeys/rabbitmesh/releases/download/v9/x"));
   CHECK(!trustedUrl("https://github.com.evil.example/WardenOfTheKeys/rabbitmesh/releases/download/"));
 
+  // the Date header: the T-Deck's photo of the log was taken at 14:22:26 UTC on 2026-11-29
+  CHECK(httpDate("Sun, 29 Nov 2026 14:22:26 GMT") == 1795962146u);
+  CHECK(httpDate("Thu, 01 Jan 2026 00:00:00 GMT") == 1767225600u);
+  CHECK(httpDate("Tue, 29 Feb 2028 12:00:00 GMT") == 1835438400u);
+  CHECK(httpDate("garbage") == 0 && httpDate("Sun, 29 Foo 2026 14:22:26 GMT") == 0 && httpDate("Sun, 29 Nov 1999 14:22:26 GMT") == 0);
 #ifdef WITH_ED25519
   CHECK(ed25519_verify(T_SIG, T_DIGEST, 32, RELEASE_KEY) == 1);
   uint8_t bad[64];

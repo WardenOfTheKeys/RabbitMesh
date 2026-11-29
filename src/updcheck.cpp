@@ -6,11 +6,14 @@
 #include <esp_ota_ops.h>
 #include <esp_partition.h>
 #include <esp_image_format.h>
+#include <esp_heap_caps.h>
 #include <mbedtls/sha256.h>
 #include <ed_25519.h>
 #include "app.h"
 #include "backlight.h"     // the dimmer: the screen stays on while it installs
 #include "updcore.h"
+#include "meshclock.h"
+#include "meshclock_core.h"
 #include "wifidrive.h"
 #include "logstore.h"
 #include "netwifi.h"
@@ -73,32 +76,53 @@ static void save() {
 
 using updcore::newer;
 
+// The time in GitHub's answer (its Date header) and when it came: a clock for when the internet
+// time servers don't answer (tick() uses it).
+static volatile uint32_t s_netTime = 0, s_netAtMs = 0;
+static bool s_failed = false;                    // the last check didn't get an answer
+
 // Its own task (TLS wants a deep stack): only the network here, no log, no screen.
+// A secure connection needs about 40 KB of internal RAM in one piece; with Bluetooth connected
+// there's sometimes less for a moment, and the connection fails as -1 ("refused"). So it tries
+// three times, a second and a half apart, and if it still can't, says how much memory there was.
 static void task(void*) {
-  {
+  int code = -1;
+  for (int attempt = 0; attempt < 3; attempt++) {
+    if (attempt) vTaskDelay(pdMS_TO_TICKS(1500));
     TlsClient tls;
     tls.setInsecure();                           // a public version number, checked for shape below
     HTTPClient http;
     http.setTimeout(15000);
     http.setUserAgent(USER_AGENT);
-    if (!http.begin(tls, URL)) { strlcpy(s_err, "couldn't reach github", sizeof s_err); s_state = FAILED; }
+    static const char* HDRS[] = {"Date"};
+    http.collectHeaders(HDRS, 1);
+    if (!http.begin(tls, URL)) continue;
+    http.addHeader("Accept", "application/vnd.github+json");
+    code = http.GET();
+    if (code < 0) { http.end(); continue; }      // no connection: try again
+    const uint32_t t = updcore::httpDate(http.header("Date").c_str());
+    if (t) { s_netTime = t; s_netAtMs = millis(); }
+    if (code == 404) { strlcpy(s_err, "no release published yet", sizeof s_err); s_state = FAILED; }
+    else if (code != 200) { snprintf(s_err, sizeof s_err, "github answered %d", code); s_state = FAILED; }
     else {
-      http.addHeader("Accept", "application/vnd.github+json");
-      const int code = http.GET();
-      if (code == 404) { strlcpy(s_err, "no release published yet", sizeof s_err); s_state = FAILED; }
-      else if (code != 200) { snprintf(s_err, sizeof s_err, "github answered %d", code); s_state = FAILED; }
+      const String body = http.getString();
+      if (updcore::field(body.c_str(), "tag_name", s_found, sizeof s_found) < 0) { strlcpy(s_err, "an answer it didn't understand", sizeof s_err); s_state = FAILED; }
       else {
-        const String body = http.getString();
-        if (updcore::field(body.c_str(), "tag_name", s_found, sizeof s_found) < 0) { strlcpy(s_err, "an answer it didn't understand", sizeof s_err); s_state = FAILED; }
-        else {
-          // its update file and signature, if it has them (a release before WiFi updates has no signature)
-          if (!updcore::asset(body.c_str(), updcore::UPDATE_SUFFIX, s_foundUpd, sizeof s_foundUpd)) s_foundUpd[0] = 0;
-          if (!updcore::asset(body.c_str(), updcore::SIG_SUFFIX, s_foundSig, sizeof s_foundSig)) s_foundSig[0] = 0;
-          s_state = DONE;
-        }
+        // its update file and signature, if it has them (a release before WiFi updates has no signature)
+        if (!updcore::asset(body.c_str(), updcore::UPDATE_SUFFIX, s_foundUpd, sizeof s_foundUpd)) s_foundUpd[0] = 0;
+        if (!updcore::asset(body.c_str(), updcore::SIG_SUFFIX, s_foundSig, sizeof s_foundSig)) s_foundSig[0] = 0;
+        s_state = DONE;
       }
-      http.end();
     }
+    http.end();
+    break;
+  }
+  if (code < 0) {
+    const unsigned freeK = heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024;
+    const unsigned bigK = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024;
+    if (bigK < 40) snprintf(s_err, sizeof s_err, "short of memory (%u kB): turn bluetooth off, try again", bigK);
+    else snprintf(s_err, sizeof s_err, "no connection to github (%d, %u/%u kB)", code, bigK, freeK);
+    s_state = FAILED;
   }
   vTaskDelete(nullptr);
 }
@@ -350,6 +374,7 @@ static void afterUpdate() {
 String status() {
   load();
   if (s_state == RUNNING) return String("checking...");
+  if (s_failed && s_err[0]) return String("check failed: ") + s_err;
   if (!s_latest[0]) return String("not checked yet");
   if (newer(s_latest, RABBITMESH_VERSION)) return String(s_latest) + " is out";
   return String("up to date (v" RABBITMESH_VERSION ")");
@@ -358,9 +383,23 @@ String status() {
 void tick() {
   load();
   afterUpdate();
+  // GitHub's answer carried the time: use it when nothing better has set the clock (the internet
+  // time servers, the GPS or by hand) and the clock is more than two minutes off.
+  if (s_netAtMs) {
+    const uint32_t net = s_netTime + (millis() - s_netAtMs) / 1000;
+    s_netAtMs = 0;
+    const uint8_t src = meshclock::source();
+    const long off = (long)app::now() - (long)net;
+    if (src != meshclockcore::SRC_INTERNET && src != meshclockcore::SRC_GPS && src != meshclockcore::SRC_HAND && labs(off) > 120) {
+      app::setTime(net);
+      meshclock::setBy(meshclockcore::SRC_INTERNET);
+      logs.add(LOG_INFO, "clock set from github's answer (it was %ld s %s)", labs(off), off > 0 ? "ahead" : "behind");
+    }
+  }
   if (s_state == DONE || s_state == FAILED) {
     const bool ok = s_state == DONE;
     s_state = IDLE;
+    s_failed = !ok;
     if (!ok) {
       logs.add(LOG_INFO, "update check: %s", s_err);
       if (s_manual) nav.toast(s_err, 3000);
