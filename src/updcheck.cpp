@@ -80,26 +80,38 @@ using updcore::newer;
 // time servers don't answer (tick() uses it).
 static volatile uint32_t s_netTime = 0, s_netAtMs = 0;
 static bool s_failed = false;                    // the last check didn't get an answer
+static bool s_errDetail = false;                 // and why, for the log
+static char s_detail[112] = "";
 
 // Its own task (TLS wants a deep stack): only the network here, no log, no screen.
 // A secure connection needs about 40 KB of internal RAM in one piece; with Bluetooth connected
 // there's sometimes less for a moment, and the connection fails as -1 ("refused"). So it tries
 // three times, a second and a half apart, and if it still can't, says how much memory there was.
+static char s_tlsErr[64] = "";                   // the secure connection's own reason, when it failed
 static void task(void*) {
   int code = -1;
+  s_tlsErr[0] = 0;
   for (int attempt = 0; attempt < 3; attempt++) {
     if (attempt) vTaskDelay(pdMS_TO_TICKS(1500));
     TlsClient tls;
     tls.setInsecure();                           // a public version number, checked for shape below
     HTTPClient http;
     http.setTimeout(15000);
+    http.setConnectTimeout(15000);               // a phone hotspot can take more than the default 5 s
     http.setUserAgent(USER_AGENT);
     static const char* HDRS[] = {"Date"};
     http.collectHeaders(HDRS, 1);
     if (!http.begin(tls, URL)) continue;
     http.addHeader("Accept", "application/vnd.github+json");
     code = http.GET();
-    if (code < 0) { http.end(); continue; }      // no connection: try again
+    if (code < 0) {                              // no connection: note why, try again
+      char e[64] = "";
+      const int te = tls.lastError(e, sizeof e);
+      if (te) snprintf(s_tlsErr, sizeof s_tlsErr, "-%04x %s", -te, e);
+      else snprintf(s_tlsErr, sizeof s_tlsErr, "%s", HTTPClient::errorToString(code).c_str());
+      http.end();
+      continue;
+    }
     const uint32_t t = updcore::httpDate(http.header("Date").c_str());
     if (t) { s_netTime = t; s_netAtMs = millis(); }
     if (code == 404) { strlcpy(s_err, "no release published yet", sizeof s_err); s_state = FAILED; }
@@ -121,7 +133,9 @@ static void task(void*) {
     const unsigned freeK = heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024;
     const unsigned bigK = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024;
     if (bigK < 40) snprintf(s_err, sizeof s_err, "short of memory (%u kB): turn bluetooth off, try again", bigK);
-    else snprintf(s_err, sizeof s_err, "no connection to github (%d, %u/%u kB)", code, bigK, freeK);
+    else snprintf(s_err, sizeof s_err, "no connection to github (%d)", code);
+    s_errDetail = true;
+    snprintf(s_detail, sizeof s_detail, "upd ram %u kB free, %u kB block", freeK, bigK);
     s_state = FAILED;
   }
   vTaskDelete(nullptr);
@@ -402,6 +416,8 @@ void tick() {
     s_failed = !ok;
     if (!ok) {
       logs.add(LOG_INFO, "update check: %s", s_err);
+      // the log keeps 43 characters a line: the secure connection's reason, then the memory
+      if (s_errDetail) { s_errDetail = false; logs.add(LOG_INFO, "upd tls %s", s_tlsErr); logs.add(LOG_INFO, "%s", s_detail); }
       if (s_manual) nav.toast(s_err, 3000);
       save();
       return;
