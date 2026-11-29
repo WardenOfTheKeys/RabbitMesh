@@ -422,8 +422,9 @@ static void fetchTask(void*) {
     bool jpg;
     buildUrl(r, url, sizeof(url), jpg);
     const bool https = !strncmp(url, "https", 5);
-    // TLS needs ~40 KB of internal RAM; don't try if it isn't there.
-    if (https && heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) < 48 * 1024) {
+    // TLS needs ~40 KB; RabbitMesh keeps it in PSRAM (tls_psram.cpp), so only the socket's own
+    // internal RAM has to be there.
+    if (https && heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) < 16 * 1024) {
       s_lastCode = -99; s_fail++; vTaskDelay(pdMS_TO_TICKS(2000)); continue;
     }
     WiFiClient plain;
