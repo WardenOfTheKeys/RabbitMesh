@@ -9,6 +9,8 @@
 #include "logstore.h"
 #include "backlight.h"
 #include "app.h"           // dimmer.asleep(): back off harder while nobody's looking
+#include "meshclock.h"     // RabbitMesh: what set the clock
+#include "meshclock_core.h"
 
 extern LogStore logs;
 namespace app { void setTime(uint32_t epoch); }
@@ -296,6 +298,7 @@ void tick() {
   if (s_ntpSynced) {
     s_ntpSynced = false;
     app::setTime((uint32_t)time(nullptr));     // also writes the hardware RTC
+    meshclock::setBy(meshclockcore::SRC_INTERNET);
     logs.add(LOG_INFO, "clock set from internet");
   }
   if (!c && !s_scanning && s_joinSlot < 0 && (int32_t)(millis() - s_nextTry) >= 0) {

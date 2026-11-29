@@ -27,6 +27,8 @@
 #if RABBITMESH
 #include "holiday.h"
 #include "tzauto.h"
+#include "meshclock.h"      // what set the clock
+#include "meshclock_core.h"
 #endif
 #include "logstore.h"
 #include "regional.h"
@@ -741,6 +743,8 @@ static void clockMenu() {
   auto* m = new MenuView("Clock & time");
   m->info("now", []() -> String { return app::timeValid() ? String(clockText(app::now(), true)) : String("not set"); });
 #if RABBITMESH
+  // what set it: the T-Deck has no clock chip, so after a power-off it's a guess until one does
+  m->info("set by", []() -> String { return meshclock::sourceText(); });
   m->submenu("time zone", [] { zoneMenu("Time zone", nullptr); }, [] { return zoneShort() + (tzauto::autoOn() ? String(" (gps)") : String("")); });
 #else
   m->submenu("time zone", [] { zoneMenu("Time zone", nullptr); }, [] { return zoneShort(); });
@@ -769,6 +773,9 @@ static void clockMenu() {
       const time_t local = mktime(&tm);
       if (local < 1700000000) { nav.toast("that date looks wrong"); return; }
       app::setTime((uint32_t)(local - regional::offsetMin(local) * 60));
+#if RABBITMESH
+      meshclock::setBy(meshclockcore::SRC_HAND);
+#endif
       nav.toast("clock set");
     });
   });

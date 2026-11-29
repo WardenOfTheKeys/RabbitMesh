@@ -58,6 +58,19 @@ int main() {
   CHECK(!shouldSet(T, T + 60));                  // within 2 min: leave it
   CHECK(!shouldSet(T, T - 2400));                // ahead of the mesh: never moved back
   CHECK(!shouldSet(T, 0));                       // no answer
+  // A clock that's only a guess (power-on, from the saved contacts) may be moved back by the mesh:
+  // 2026-11-29, the clock said 17:45 UTC (12:45 in Norfolk) when it was 13:48
+  const uint32_t REAL = 1795960117u, AHEAD = REAL + 3 * 3600 + 57 * 60;
+  CHECK(shouldSet(AHEAD, REAL, true));            // a guess, 3 h 57 min ahead: back to the mesh's time
+  CHECK(!shouldSet(AHEAD, REAL, false));          // a real time is never moved back by the mesh
+  CHECK(!shouldSet(T + 60, T, true));             // within 2 min, even a guess stays
+  CHECK(shouldSet(T, T + 2400, true));            // and forward as before
+  // the phone app: forward always (as MeshCore), back too when it's off by more than a minute
+  CHECK(phoneMaySet(T, T) && phoneMaySet(T, T + 5) && phoneMaySet(T, T + 3600));
+  CHECK(phoneMaySet(AHEAD, REAL));                // the clock 4 h ahead: the phone puts it right
+  CHECK(!phoneMaySet(T + 30, T));                 // half a minute ahead: left alone
+  CHECK(phoneMaySet(T + 61, T));
+  CHECK(isGuess(SRC_NONE) && isGuess(SRC_GUESS) && !isGuess(SRC_MESH) && !isGuess(SRC_PHONE) && !isGuess(SRC_GPS));
   printf(fails ? "%d FAILED\n" : "all meshclock_core tests passed\n", fails);
   return fails != 0;
 }

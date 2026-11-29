@@ -793,6 +793,18 @@ void InwNode::toggleFavourite(const uint8_t* pub) {
 
 static bool saveFilter(const ContactInfo& c) { return c.type != ADV_TYPE_NONE; }
 void InwNode::saveContactsNow() { _ds.saveContacts(this, saveFilter); }
+
+int InwNode::clampFutureContacts(uint32_t now) {
+  int n = 0;
+  ContactInfo c;
+  for (int i = 0; i < getNumContacts(); i++) {
+    if (!getContactByIdx(i, c) || c.lastmod <= now + 600) continue;
+    ContactInfo* p = lookupContactByPubKey(c.id.pub_key, PUB_KEY_SIZE);
+    if (p) { p->lastmod = now; n++; }
+  }
+  if (n) saveContactsNow();
+  return n;
+}
 void InwNode::saveChannelsNow() { _ds.saveChannels(this); }
 
 void InwNode::applyRadio() {

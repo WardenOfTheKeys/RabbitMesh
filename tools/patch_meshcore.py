@@ -612,13 +612,25 @@ def patch_mymesh(src):
     src = src.replace(old,
         "  { const uint32_t inw_t0 = getRTCClock()->getCurrentTime();   // INW: forward only\n"
         "    bootstrapRTCfromContacts();\n"
-        "    if (inw_t0 > 1735689600UL && getRTCClock()->getCurrentTime() < inw_t0) getRTCClock()->setCurrentTime(inw_t0); }\n")
+        "    if (inw_t0 > 1735689600UL && getRTCClock()->getCurrentTime() < inw_t0) getRTCClock()->setCurrentTime(inw_t0);\n"
+        "    else if (inw_t0 <= 1735689600UL && getRTCClock()->getCurrentTime() > 1735689600UL) inwClockGuessed(); }\n")
+    # RabbitMesh: that start-up time (no clock chip: after a power-off it's all there is) is
+    # only a guess, and a contact once saved with the clock ahead makes it hours ahead. Marked
+    # as a guess (src/meshclock.cpp), so the mesh may put it right in either direction. And the
+    # phone app's "set device time" only ever moved the clock forward, so with the clock ahead
+    # the connected phone couldn't fix it: it goes through inwPhoneTime, which also lets the
+    # phone move it back when it's off by more than a minute (meshclock_core.h phoneMaySet).
+    old = "    uint32_t curr = getRTCClock()->getCurrentTime();\n    if (secs >= curr) {\n"
+    if src.count(old) != 1:
+        raise SystemExit("patch_meshcore.py: MyMesh.cpp set device time changed upstream, patch did not apply")
+    src = src.replace(old, "    uint32_t curr = getRTCClock()->getCurrentTime();\n    if (inwPhoneTime(curr, secs)) {   // INW: either way (src/meshclock.cpp)\n")
     old = '#include "MyMesh.h"\n'
     if not src.startswith(old):
         raise SystemExit("patch_meshcore.py: MyMesh.cpp includes changed upstream, patch did not apply")
     src = old + ("void inwAppFrame(bool on);   // INW: src/node.cpp\n"
                  "void inwNoteContactSaveDeadline(unsigned long at);   // INW: sleep scheduler\n"
-                 "double inwLocLat(); double inwLocLon();   // INW: src/main.cpp, rounded position\n") + src[len(old):]
+                 "double inwLocLat(); double inwLocLon();   // INW: src/main.cpp, rounded position\n"
+                 "void inwClockGuessed(); bool inwPhoneTime(uint32_t now, uint32_t phone);   // INW: src/meshclock.cpp\n") + src[len(old):]
     return patch_sleep_deadline(src)
 
 

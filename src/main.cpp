@@ -68,6 +68,8 @@ static Gestures   gestures;
 #include "fsmigrate.h"
 #include "extport.h"
 #include "qrview.h"
+#include "meshclock.h"      // RabbitMesh: what set the clock
+#include "meshclock_core.h"
 #if INW_DEV
 #include <CayenneLPP.h>
 namespace ext { void drawPage(Canvas& g, int down); void fake(); }
@@ -2699,6 +2701,7 @@ static void gpsTick() {
   if (ui_settings.gpsSetsClock && f.year >= 2025 && (!lastClock || millis() - lastClock > 3600000UL)) {
     const uint32_t e = epochFrom(f.year, f.month, f.day, f.hour, f.minute, f.second);
     if (!app::timeValid() || labs((long)e - (long)app::now()) > 5) app::setTime(e);
+    meshclock::setBy(meshclockcore::SRC_GPS);       // set, or confirmed right
     lastClock = millis();
   }
   if (ui_settings.gpsLivePosition && g_node) {

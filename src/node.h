@@ -116,6 +116,10 @@ public:
 
   // -- persistence ----------------------------------------------------------------
   void saveContactsNow();
+  // RabbitMesh: contacts whose "last changed" is more than 10 minutes after now (saved while the
+  // clock was ahead) are set to now and saved; MeshCore starts the clock at the newest of them
+  // on power-on. Returns how many. (meshclock.cpp, once a real time is known.)
+  int clampFutureContacts(uint32_t now);
   void saveChannelsNow();
   void savePrefsNow() { savePrefs(); }
   void applyRadio();            // push prefs radio params to the SX1262 now

@@ -59,10 +59,27 @@ struct Clock {
   void clear() { for (auto& x : s) x.used = false; }
 };
 
-// Whether to move the clock to the mesh's time: only forward (a clock moved back can make new
-// messages look older than ones already sent), and only when it's off by more than slackS.
-inline bool shouldSet(uint32_t now, uint32_t mesh, uint32_t slackS = 120) {
-  return mesh && mesh > now + slackS;
+// Whether to move the clock to the mesh's time: forward when it's behind by more than slackS.
+// Back only while the clock is just a guess: at power-on (no clock chip) MeshCore starts it at
+// the newest "last changed" time in the saved contacts, which can be hours ahead once a
+// contact was ever saved with a wrong clock; a clock that's been set by something real isn't
+// moved back by the mesh (that can make new messages look older than ones already sent).
+inline bool shouldSet(uint32_t now, uint32_t mesh, bool guess = false, uint32_t slackS = 120) {
+  if (!mesh) return false;
+  if (mesh > now + slackS) return true;
+  return guess && now > mesh + slackS;
 }
+
+// The phone app's time (MeshCore's "set device time"): MeshCore only ever lets it move the clock
+// forward, so a clock that was ahead stayed ahead with the phone connected. The phone is the
+// owner's own, paired with a PIN, and its clock is right: it may move it back too, when it's off
+// by more than a minute (small differences, either way, stay as MeshCore had them).
+inline bool phoneMaySet(uint32_t now, uint32_t phone) {
+  return phone >= now || now - phone > 60;
+}
+
+// What set the clock last, for Settings > Clock: the order says how much it's trusted.
+enum Source : uint8_t { SRC_NONE, SRC_GUESS, SRC_MESH, SRC_PHONE, SRC_GPS, SRC_INTERNET, SRC_HAND };
+inline bool isGuess(Source s) { return s == SRC_NONE || s == SRC_GUESS; }
 
 }  // namespace meshclockcore
