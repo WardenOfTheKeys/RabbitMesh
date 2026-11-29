@@ -127,6 +127,24 @@ Push the card in until it clicks. You can put it in with the T-Deck on; the SD c
 - **A tool seems to do nothing.** Read its "needs:" line: usually a GPS fix, the SD card, or the WiFi setting.
 - **It won't boot after flashing.** Flash the full file at `0x0` (see Install).
 
+## Logs and debugging
+
+When something isn't working, these show what the T-Deck saw, from quickest to most detailed:
+
+1. **On the T-Deck:** Settings > System > **log**. The last 48 events, newest first: WiFi joins, what set the clock, update checks (a failed one says why: `upd tls ...` is the secure connection's own error, `upd ram ...` the memory there was), contact saves and more.
+2. **Settings pages that report status:** Wi-Fi > map tiles shows `N ok, M failed (http X)` (X is the last error: below zero means no connection), Clock & time > **set by** says what set the clock, System > **newest** says how the last update check went.
+3. **Over USB:** plug it into a computer and open a serial monitor at **115200 baud** (`pio device monitor -b 115200`, the Arduino IDE's Serial Monitor, PuTTY or `screen`). Every log line prints there as it happens, with more detail than fits on the screen. Type a command and press Enter:
+
+   | Command | What it shows |
+   |---|---|
+   | `log` | the on-device log, newest first |
+   | `ram` | free memory (internal and PSRAM) |
+   | `batt` | the battery's readings |
+   | `status` | firmware, radio and number of contacts |
+   | `help` | this list |
+
+Nothing leaves the T-Deck: RabbitMesh has no crash reporting or telemetry, so logs exist only on the device and over USB. Found a bug? [Open an issue](https://github.com/WardenOfTheKeys/rabbitmesh/issues) with what you did, what you expected, and a photo of the log.
+
 ## Building from source
 
 `pip install platformio`, then `pio run -e t-deck-rabbit` in this folder. Everything it needs is in this repository. Everything else (the flash files, tests, previews, the code map and the MeshCore version) is in **[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)**.

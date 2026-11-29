@@ -1194,6 +1194,27 @@ static void usbCommands() {
       continue;
     }
     if (themeCommand(line)) continue;
+#if RABBITMESH && !INW_DEV
+    // RabbitMesh: a few read-only answers for anyone looking into a problem over USB (115200
+    // baud); they change nothing. The developer build has them below, with the rest.
+    if (!strcmp(line, "log")) {             // the on-device log, newest first
+      for (uint8_t i = 0; i < logs.count(); i++) Serial.printf("[log] %s\n", logs.line(i));
+      Serial.println("[log] end");
+      continue;
+    }
+    if (!strcmp(line, "batt")) { battery.report(); continue; }
+    if (!strcmp(line, "ram")) {             // memory: what HTTPS, maps and the game have to work with
+      Serial.printf("[ram] internal %u kB free, largest block %u kB; psram %u kB free\n",
+                    (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
+                    (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024),
+                    (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
+      continue;
+    }
+    if (!strcmp(line, "help")) {
+      Serial.println("[help] status, log, batt, ram (read-only); save (flush to flash). Every log line also prints here as it happens.");
+      continue;
+    }
+#endif
 #if INW_DEV   // the rest is for the developer build (pio run -e t-lora-pager-dev), never a release:
               // diagnostics, remote control for screenshots, test commands
     // "eco on" / "eco off": the Settings switch, for testing.
