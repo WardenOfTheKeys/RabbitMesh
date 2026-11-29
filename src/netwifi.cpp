@@ -435,10 +435,14 @@ static void fetchTask(void*) {
     http.setTimeout(4000);
     bool began = https ? http.begin(secure, url) : http.begin(plain, url);
     if (!began) { s_fail++; continue; }
+    // Who's asking, as OpenStreetMap's tile policy requires. It has to be setUserAgent():
+    // HTTPClient::addHeader() quietly drops a User-Agent, so every tile went out as the library's
+    // own "ESP32HTTPClient", which the tile servers block (2026-11-29: "wifi 0" tiles on a T-Deck
+    // whose HTTPS to GitHub worked).
 #if RABBITMESH
-    http.addHeader("User-Agent", "RabbitMesh/" RABBITMESH_VERSION " (LilyGo T-Deck)");   // who's really asking
+    http.setUserAgent("RabbitMesh/" RABBITMESH_VERSION " (LilyGo T-Deck)");
 #else
-    http.addHeader("User-Agent", "SquatchMesh/1.0 (LilyGo T-Lora Pager mesh firmware; github.com/BamBam1121)");
+    http.setUserAgent("SquatchMesh/1.0 (LilyGo T-Lora Pager mesh firmware; github.com/BamBam1121)");
 #endif
     const int code = http.GET();
     s_lastCode = code;
