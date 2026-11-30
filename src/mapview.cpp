@@ -255,6 +255,11 @@ public:
   // left goes back (Nav's header rule: the map has no header of its own).
   bool coasts() override { return false; }
   bool touch(const TouchEvent& e) override {
+    // A finger that's lifted: a tap or a flick ends with no "Up" of its own (touch.h), so a
+    // tap on + or - used to leave _held set for good, and with it the map never read or
+    // asked for a tile again: "none asked for yet" with the map open (2026-11-30).
+    if (e.type == TouchEvent::Tap || e.type == TouchEvent::Swipe || e.type == TouchEvent::Up) _held = false;
+    if (e.type == TouchEvent::Down || e.type == TouchEvent::Drag) _heldAt = millis();
     switch (e.type) {
       case TouchEvent::Drag: {
         if (buttonAt(e.x0, e.y0) >= 0) return false;   // a press that began on a button isn't a pan
@@ -365,6 +370,8 @@ public:
     }
     if (g_node && g_node->contactsGen() != _gen && millis() - _collected > 5000) { collectNodes(); dirty = true; }
     if (millis() - _last > 5000) { _last = millis(); dirty = true; }   // my position moves
+    // And in case a lift is ever missed: no touch news for 2 s means no finger is moving it.
+    if (_held && millis() - _heldAt > 2000) _held = false;
     if (_pending && !_held && !_pinch) dirty = true;    // the next tile of the view, next frame
     if (dirty || _held || _pinch) { _stillAt = millis(); return; }
     // Still for half a second: read one tile of the level out around the view, so a
@@ -716,6 +723,7 @@ private:
   float _pscale = 1.0f;
   double _plat = 0, _plon = 0;          // the place that was between the fingers
   bool _held = false;                  // a finger is on the glass
+  uint32_t _heldAt = 0;                // when it last went down or moved
   bool _pending = false;               // tiles of the level shown still to read
   uint32_t _stillAt = 0;               // when the map last moved or was touched
   struct LabelBox { int i; int16_t x, y, w, h; };
