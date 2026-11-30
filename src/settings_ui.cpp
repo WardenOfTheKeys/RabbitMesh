@@ -697,6 +697,23 @@ static void wifiMenu() {
     });
     v.info("tiles this session", []() -> String {
       return String(wifi::tilesFetched()) + " ok, " + String(wifi::tilesFailed()) + " failed (http " + String(wifi::lastHttpCode()) + ")"; });
+#if RABBITMESH
+    // what the last code means, in words
+    v.info("last tile", []() -> String {
+      const int c = wifi::lastHttpCode();
+      if (!wifi::tilesFetched() && !wifi::tilesFailed()) {
+        if (wifi::tilesAsked()) return String(wifi::tilesAsked()) + " asked, no answer yet";
+        return String(wifi::connected() ? "none asked for yet: open the map" : "needs wifi");
+      }
+      if (c == 200) return String("ok");
+      if (c == -98) return String("downloader couldn't start: low memory");
+      if (c == -99) return String("skipped: low memory");
+      if (c == 403) return String("refused by the tile server");
+      if (c == 429) return String("too many: the server says slow down");
+      if (c < 0) return String("no connection to the tile server");
+      return String("server answered ") + c;
+    });
+#endif
     v.header("time");
     v.toggle("set clock from internet", [] { return ui_settings.ntpSync; },
              [] { ui_settings.ntpSync = !ui_settings.ntpSync; markUiDirty(); });

@@ -388,7 +388,7 @@ bool scanEnterprise(int i) { return WiFi.encryptionType(i) == WIFI_AUTH_WPA2_ENT
 // ---- tile fetching --------------------------------------------------------------------
 struct Req { uint8_t z; int32_t x, y; };
 static QueueHandle_t s_reqQ = nullptr, s_doneQ = nullptr;
-static volatile uint16_t s_ok = 0, s_fail = 0;
+static volatile uint16_t s_ok = 0, s_fail = 0, s_asked = 0;
 static volatile int s_lastCode = 0;
 static Req s_recent[48];
 static uint8_t s_recentHead = 0;
@@ -487,12 +487,24 @@ void requestTile(uint8_t z, int32_t x, int32_t y) {
   if (!ui_settings.tileFetch || !connected()) return;
   for (const Req& q : s_recent) if (q.z == z && q.x == x && q.y == y) return;   // asked recently
   if (!s_reqQ) {
+    // RabbitMesh: 12 KB, as the update check has: a TLS handshake overflowed 8 KB. And the task
+    // is checked for: it was started blind, so with no room for its stack (internal RAM) the
+    // requests piled up unanswered and Settings said "0 ok, 0 failed" (2026-11-30). Not started,
+    // it's tried again with the next tile asked for, and Settings says why (-98).
     s_reqQ = xQueueCreate(24, sizeof(Req));
     s_doneQ = xQueueCreate(6, sizeof(TileDone));
-    xTaskCreatePinnedToCore(fetchTask, "tiles", 8192, nullptr, 1, nullptr, 0);
+    if (!s_reqQ || !s_doneQ || xTaskCreatePinnedToCore(fetchTask, "tiles", 12288, nullptr, 1, nullptr, 0) != pdPASS) {
+      if (s_reqQ) vQueueDelete(s_reqQ);
+      if (s_doneQ) vQueueDelete(s_doneQ);
+      s_reqQ = s_doneQ = nullptr;
+      s_lastCode = -98;
+      s_fail++;
+      return;
+    }
   }
   Req r{ z, x, y };
   if (xQueueSend(s_reqQ, &r, 0) == pdTRUE) {
+    s_asked++;
     s_recent[s_recentHead] = r;
     s_recentHead = (s_recentHead + 1) % 48;
   }
@@ -501,6 +513,7 @@ void requestTile(uint8_t z, int32_t x, int32_t y) {
 bool pollTile(TileDone& out) { return s_doneQ && xQueueReceive(s_doneQ, &out, 0) == pdTRUE; }
 uint16_t tilesFetched() { return s_ok; }
 uint16_t tilesFailed() { return s_fail; }
+uint16_t tilesAsked() { return s_asked; }
 int lastHttpCode() { return s_lastCode; }
 
 }  // namespace wifi

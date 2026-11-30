@@ -45,5 +45,6 @@ namespace wifi {
   bool pollTile(TileDone& out);      // caller must free(out.data)
   uint16_t tilesFetched();
   uint16_t tilesFailed();
+  uint16_t tilesAsked();       // RabbitMesh: requests queued (asked but neither ok nor failed: still waiting, or stuck)
   int lastHttpCode();
 }
