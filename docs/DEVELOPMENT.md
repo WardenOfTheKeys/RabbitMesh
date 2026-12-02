@@ -40,6 +40,9 @@ preview/render.sh            # the lock scenes, the rabbit, the Deck screens and
 preview/check.sh             # the animation checks: the walk, the talk frames, a stress test under ASan/UBSan
 ```
 
+On Windows, run these under WSL (`wsl bash test/run.sh`); its g++ matches CI, while the native MinGW
+toolchain needs extra flags. The shell scripts are kept LF-only (`.gitattributes`) so WSL/Linux bash runs them.
+
 ## Where things are
 
 ```

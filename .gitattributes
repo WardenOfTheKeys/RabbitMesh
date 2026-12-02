@@ -1,0 +1,2 @@
+# Shell scripts must stay LF so they run under Linux/WSL bash (autocrlf would give CRLF).
+*.sh text eol=lf
