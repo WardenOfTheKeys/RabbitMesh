@@ -23,3 +23,8 @@ __pycache__/
 # the release signing key (a GitHub secret): never commit it
 RABBITMESH_SIGNING_KEY*
 *.sig
+
+# local AI-assistant notes and settings: kept on the machine, not in the repo
+CLAUDE.md
+CLAUDE.local.md
+.claude/
