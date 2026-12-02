@@ -36,7 +36,7 @@ static const char* subContacts() {
 }
 static const char* subMap() { return gps.hasFix() ? "gps fix" : (ui_settings.gpsOn && !power::saver() ? "searching" : "gps off"); }
 #if RABBITMESH
-static const char* subTools() { return "rf  airtime  radar  trip"; }
+static const char* subTools() { return "rf  airtime  radar"; }
 #else
 static const char* subTools() { return "discover  trace  rf"; }
 #endif

@@ -6,7 +6,7 @@ Everything on the T-Deck's **Deck**, what each tool shows, its keys, and what to
 
 ## The Deck
 
-The deck is a hub of 15 tiles, three across. Each tile shows a live figure and its shortcut letter, and tools running in the background pulse. Open it with `t` on the home screen, the **Deck** card or dock button, or Tools > deck. Move with the trackball, tap a tile, or press its letter: `d` drive, `w` wardrive, `b` wifi/bt, `f` flock, `x` fox, `t` trip, `r` rf monitor, `s` spectrum, `a` airtime, `n` radar, `e` mecp, `i` field, `c` sd card, `g` game, `o` more (`1`–`9`/`0` open the first ten).
+The deck is a hub of 14 tiles, three across. Each tile shows a live figure and its shortcut letter, and tools running in the background pulse. Open it with `t` on the home screen, the **Deck** card or dock button, or Tools > deck. Move with the trackball, tap a tile, or press its letter: `d` drive, `w` wardrive, `b` wifi/bt, `f` flock, `x` fox, `r` rf monitor, `s` spectrum, `a` airtime, `n` radar, `e` mecp, `i` field, `c` sd card, `g` game, `o` more (`1`–`9`/`0` open the first ten).
 
 ![Deck](deck-hub.png)
 
@@ -16,7 +16,6 @@ The deck is a hub of 15 tiles, three across. Each tile shows a live figure and i
 | **RF Monitor** | RSSI, noise floor, link margin (SNR above what your spreading factor still decodes), packets a minute; a signal chart with the noise floor dashed under it; the latest packets; pick one with up/down and press for what it was: who sent it (an advert's or a message's sender, named from your contacts), the repeater it came through, hops, signal and margin, time on air | press: full packet sniffer, `l`: packet log to SD on/off |
 | **Airtime** | channel load over 1 min and 10 min, the peak, your own share; 10 minutes of bars, heard vs sent; the EU duty-cycle limit when you're on 863–870 MHz; what one packet costs on the air | |
 | **Radar** (Nearby) | every contact with a position on a sweeping scope round you, north up, repeaters as triangles; nearest first with distance and bearing; past the edge shown as a ring on the rim | roll up/down: pick, left/right or `z`/`x`: range, press: contact details |
-| **Trip** | a speed gauge with your top-speed mark; distance, moving time, average and max speed, altitude and climb; an arrow back to the start; a GPX track at `/rabbit/tracks/trip-<date>.gpx`, readable even if the battery dies mid-trip. It survives a restart: a running trip carries on after a reboot or a flat battery, distance, moving time and track and all | press: start/stop, `g`: GPX on/off |
 | **Spectrum** | a swept analyzer: 160 frequencies across 2, 8 or 24 MHz around the mesh channel, each read through a 62.5 kHz filter; the live trace, a peak hold that sinks 1 dB a sweep, the mesh channel marked, a cursor readout, and a waterfall of the last 36 sweeps | left/right: cursor, up/down or `z`/`x`: span, press: hold (gives the mesh its radio back), `c`: centre on cursor, `m`: centre on mesh, `p`: clear peaks |
 | **MECP** | write: severity, up to 8 codes from 12 categories, people, your GPS position, a note, the channel; shows the exact text and its length before sending; a MAYDAY asks once more. Inbox: every MECP line in your chats, decoded, newest first, coloured by severity | inbox: press opens the position on the map |
 | **Fox hunt** | find a transmitter by walking toward it: a smoothed signal meter with the peak marked, stronger / weaker / steady, and a Geiger-counter click that speeds up and rises as you close in. **Any signal** (LoRa) is passive: every mesh packet heard, and the mesh carries on. **Repeater** (LoRa) pings one repeater, room or sensor zero-hop every 8 s and follows its answers, saying when it doesn't answer. **WiFi** lists the networks in range, strongest first; pick one and the T-Deck reads just that access point, by its address on its channel, about once a second, on a WiFi scale (-95 to -30 dBm). **Bluetooth** does the same for a Bluetooth device, by its address, listening a second at a time (passive: nothing is sent); devices on a fixed address are listed first, because a phone's random address changes every few minutes. A running WiFi + BT wardrive pauses while you follow something and carries on after; the flock hunt's listening has to be stopped first Walking with a GPS fix, it also says **which way is stronger**: it fits the signal against where each reading was taken, and once you've covered 15 m or so and turned a corner, an arrow points the way relative to where you're walking (up = straight ahead), in words too ("GO AHEAD-RIGHT"). Until then it says what it's waiting for | `m`: mode, press: look for repeaters / list wifi networks, left/right: pick one, `s`: sound, `p`: reset peak |
@@ -57,7 +56,7 @@ The deck is a hub of 15 tiles, three across. Each tile shows a live figure and i
 - **The log:** `/rabbit/flock/flock-<date>-<time>.csv`: `time_utc,lat,lon,mac,tier,how,radio,rssi_dbm,channel,mapped_m,confirmed,maker_only` (`maker_only`: the maker's name when the hit says no more than that, e.g. `Liteon`), a row when a camera is first heard, when its tier rises, and again after a minute and 50 m.
 - **US and Canada only:** that's where the cameras are, and the prefix list won't match anything elsewhere.
 
-Airtime and the monitor's history are collected all the time in the background, so they already have data when you open them. Like the wardrive, a running trip keeps the GPS on and carries on with the screen off. Distances and speeds follow the miles/km setting.
+Airtime and the monitor's history are collected all the time in the background, so they already have data when you open them. Like the wardrive, Drive's trip keeps the GPS on and carries on with the screen off; it also survives a restart. Trip no longer has its own tile: Drive records the distance, time, top speed and GPX track (`/rabbit/tracks/trip-<date>.gpx`). Distances and speeds follow the miles/km setting.
 
 **Spectrum: what to know.**
 - **The mesh pauses while it sweeps.** The radio can only listen on one frequency, so your node can't hear or relay mesh traffic. Anything you send waits in the queue and goes out afterwards. The header says **MESH PAUSED**.
@@ -73,8 +72,8 @@ Airtime and the monitor's history are collected all the time in the background, 
 | ![spectrum](deck-spectrum.png) | ![mecp](deck-mecp.png) |
 | **RF Monitor** | **Airtime** |
 | ![monitor](deck-monitor.png) | ![airtime](deck-airtime.png) |
-| **Radar** | **Trip** |
-| ![radar](deck-radar.png) | ![trip](deck-trip.png) |
+| **Radar** | |
+| ![radar](deck-radar.png) | |
 
 
 ## Wardrive (mesh coverage)

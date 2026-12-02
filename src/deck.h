@@ -7,15 +7,15 @@
 //               the region's duty-cycle limit where there is one
 //   Nearby      contacts with a position on a radar scope round you, nearest first,
 //               distance and bearing; open one for its details
-//   Trip        speed gauge, distance, moving time, average and top speed, altitude and
-//               climb, the way back to the start, and a GPX track on the SD card
+//   Trip        distance, moving time, top speed and a GPX track: no screen of its own since
+//               v0.2.0 (a truck cab blocks the GPS too often for a speedometer); Drive runs it
 //
 // Batch 2 added the Spectrum analyzer (spectrum.h) and MECP (mecp.h). The hub also opens
 // the wardrive, discover, packet sniffer, field tools, GPS and the full Tools list.
 // With RABBITMESH the home screen's "t" opens the deck.
 //
 // deck::tick() runs from field::tick(), so the airtime history and the trip keep going
-// with the screen off; a running trip keeps the GPS on through field::wantsGps().
+// with the screen off; a running trip (Drive) keeps the GPS on through field::wantsGps().
 #pragma once
 #include <Arduino.h>
 
@@ -27,7 +27,6 @@ namespace deck {
   void openMonitor();
   void openAirtime();
   void openRadar();
-  void openTrip();
 
   // The packet log: every packet heard or sent, to a CSV on the SD card ("l" on the RF Monitor).
   bool packetLogOn();

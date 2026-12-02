@@ -7,7 +7,7 @@ Mesh firmware for the **LilyGo T-Deck / T-Deck Plus**, with a cyberpunk rabbit. 
 - **Wardriving:** LoRa mesh coverage, and WiFi + Bluetooth to a WiGLE file, with one press (**Drive mode**).
 - **Watch:** what's around you on WiFi and Bluetooth: Flock and other plate readers, police body cams and gunshot sensors; AirTags and other trackers, with a warning when one seems to be **following you**; hidden cameras, camera glasses and smart speakers (a room check); Flipper Zeros, Pwnagotchis and WiFi attacks; drones, with where their pilot is; and a **skimmer check** for the gas pump or ATM in front of you. Plus the map of ALPR cameras around you, with warnings as you approach.
 - **Signal tools:** fox hunt (LoRa, WiFi or Bluetooth, with a "which way is stronger" arrow), spectrum analyzer, RF monitor and packet log.
-- **Field tools:** MECP emergency messages, SOS, range test, trip logging with GPX, nearby-contacts radar.
+- **Field tools:** MECP emergency messages, SOS, range test, nearby-contacts radar.
 - **Themes:** Neon Rabbit, Red Team and Blue Team, and holiday costumes that come round by themselves.
 
 Built on [Squatch Mesh](https://github.com/BamBam1121/inw-mesh), with tools that started from [WadaMesh](https://github.com/ALLFATHER-BV/wadamesh). See [Credits](#credits--license).
@@ -56,7 +56,6 @@ esptool.py --chip esp32s3 write_flash 0x10000 rabbitmesh-0.1.0-tdeck-update.bin 
 | `b` | **WiFi/BT** | WiFi networks and Bluetooth devices to a WiGLE CSV you can upload at wigle.net; "follow one" walks one down with the arrow |
 | `f` | **Watch** | surveillance gear, trackers following you, room check, hacking tools and attacks, drones; the ALPR camera map and approach warnings |
 | `x` | **Fox** | walk a signal down: any mesh signal, one repeater, one WiFi network or one Bluetooth device |
-| `t` | **Trip** | speed, distance, time and a GPX track; survives a restart |
 | `r` | **RF Monitor** | signal, noise, the latest packets; pick one to see who sent it; `l` logs every packet |
 | `s` | **Spectrum** | a sweep of the band around your mesh channel (the mesh pauses while it sweeps) |
 | `a` | **Airtime** | how busy the channel is |

@@ -33,16 +33,16 @@ int main() {
   auto clear = [&] { d.fillRect(0, 0, W, H, t.bg); };
 
   // hub
-  Tile tiles[15] = {
+  Tile tiles[14] = {
     {"DRIVE", "12.4 mi  0h42m", IC_DRIVE, true, 'd'},   {"WARDRV", "83 stops", IC_WARDRIVE, true, 'w'},
     {"WIFI/BT", "412 wifi 96bt", IC_WIFI, true, 'b'},  {"WATCH", "37 heard", IC_FLOCK, true, 'f'},
-    {"FOX", "find a signal", IC_FOX, false, 'x'},       {"TRIP", "12.4 mi  REC", IC_TRIP, true, 't'},
+    {"FOX", "find a signal", IC_FOX, false, 'x'},
     {"RF MON", "noise -121", IC_RF, false, 'r'},    {"SPECTRUM", "sweep band", IC_SPECTRUM, false, 's'},
     {"AIRTIME", "load 3.4%", IC_AIR, false, 'a'},       {"RADAR", "12 placed", IC_RADAR, false, 'n'},
     {"MECP", "1 urgent", IC_MECP, true, 'e'},           {"FIELD", "sos range trl", IC_FIELD, false, 'i'},
     {"SD CARD", "27.3 GB free", IC_SD, false, 'c'},     {"GAME", "brick breaker", IC_GAME, false, 'g'},
     {"MORE", "all tools", IC_MORE, false, 'o'}};
-  clear(); hub(d, t, tiles, 15, 13, 1.3f); save(d, "deck_hub", t, "Deck");
+  clear(); hub(d, t, tiles, 14, 12, 1.3f); save(d, "deck_hub", t, "Deck");
 
   // monitor
   deckcore::Series<96> rs, ns;
@@ -78,13 +78,6 @@ int main() {
   }
   RadarModel rm; rm.b = bl; rm.n = 8; rm.sel = 1; rm.rangeM = deckcore::radarRange(2300, true); rm.miles = true; rm.haveMe = true; rm.sweep = 1.2f;
   clear(); radar(d, t, rm); save(d, "deck_radar", t, "Nearby");
-
-  // trip
-  deckcore::Trip tr; tr.start(0); tr.on = true; tr.have = true;
-  tr.lat0 = 36.85; tr.lon0 = -76.29; tr.lat = 36.87; tr.lon = -76.26; tr.distM = 6780; tr.movingS = 1460; tr.curMps = 11.4; tr.maxMps = 17.2;
-  tr.haveAlt = true; tr.alt = 7; tr.climbM = 23;
-  TripModel tm; tm.t = &tr; tm.miles = true; tm.fix = true; tm.gpx = true; tm.sats = 11; tm.phase = 0.2f;
-  clear(); trip(d, t, tm); save(d, "deck_trip", t, "Trip");
 
   // spectrum: a quiet band, LoRa bursts on the mesh channel, a carrier, a wide signal
   static speccore::Sweep sw; sw.reset();

@@ -572,41 +572,6 @@ static void countNearby() {
   while (it.hasNext(g_node, c)) if (c.type && (c.gps_lat || c.gps_lon)) s_radarCount++;
 }
 
-// ---- Trip ----------------------------------------------------------------------------------------
-class TripView : public View {
-public:
-  void tick() override { if (millis() - _at > 250) { _at = millis(); dirty = true; } }
-  void draw(Canvas& g) override {
-    drawHeader(g, "Trip", s_trip.on ? "press: stop" : "press: start  g: gpx");
-    TripModel m;
-    m.t = &s_trip; m.miles = miles(); m.fix = gps.hasFix(); m.sats = gps.fix().satellites;
-    m.gpx = s_gpx; m.nowS = nowS(); m.phase = millis() / 1000.0f;
-    deckdraw::trip(g, nav.theme(), m);
-  }
-  void press() override {
-    if (s_trip.on) { tripStop(); nav.toast(s_gpxPath[0] ? "trip stopped - gpx saved" : "trip stopped"); }
-    else if (s_trip.have) {
-      nav.push(new ConfirmView("Start a new trip?", "this one is cleared", [] { tripStart(); }));
-    } else tripStart();
-    dirty = true;
-  }
-  void key(char c) override {
-    if (c == 'g') {
-      if (s_trip.on) { nav.toast("stop the trip to change gpx recording"); return; }
-      s_gpx = !s_gpx;
-      nav.toast(s_gpx ? "gpx track: on" : "gpx track: off");
-      dirty = true;
-    }
-  }
-  bool touch(const TouchEvent& e) override {
-    if (e.type == TouchEvent::Tap && e.x < 150 && e.y > BODY_Y + 120) { press(); return true; }   // the status pill
-    if (e.type == TouchEvent::LongPress && e.x < 150) { key('g'); return true; }
-    return false;
-  }
-private:
-  uint32_t _at = 0;
-};
-
 bool tripOn() { return s_trip.on; }
 void tripSet(bool on) { if (on && !s_trip.on) tripStart(); else if (!on && s_trip.on) tripStop(); }
 double tripDistM() { return s_trip.distM; }
@@ -617,14 +582,13 @@ const char* tripGpx() { return s_gpxPath; }
 void openMonitor() { nav.push(new MonitorView()); }
 void openAirtime() { nav.push(new AirtimeView()); }
 void openRadar() { nav.push(new RadarView()); }
-void openTrip() { nav.push(new TripView()); }
 
 // ---- the hub -------------------------------------------------------------------------------------
 // The tiles, in hub order, with their shortcut letters (shown on each tile). Numbers 1-9 and 0
 // open the first ten as before.
-enum TileId : uint8_t { T_DRIVE, T_WARDRV, T_WIFI, T_FLOCK, T_FOX, T_TRIP, T_RF, T_SPECTRUM, T_AIR,
+enum TileId : uint8_t { T_DRIVE, T_WARDRV, T_WIFI, T_FLOCK, T_FOX, T_RF, T_SPECTRUM, T_AIR,
                         T_RADAR, T_MECP, T_FIELD, T_SD, T_GAME, T_MORE, T_COUNT };
-static const char TILE_KEY[T_COUNT] = {'d', 'w', 'b', 'f', 'x', 't', 'r', 's', 'a', 'n', 'e', 'i', 'c', 'g', 'o'};
+static const char TILE_KEY[T_COUNT] = {'d', 'w', 'b', 'f', 'x', 'r', 's', 'a', 'n', 'e', 'i', 'c', 'g', 'o'};
 
 class HubView : public View {
 public:
@@ -668,7 +632,7 @@ private:
 
   void refresh() { countNearby(); _sdText = sdview::tileText(); }
 
-  // Five rows of three: driving, hunting, the radio, comms and the field, then the card, the game and the rest.
+  // Five rows of three (the last of two): driving, hunting, the radio, comms and the field, then the card, the game and the rest.
   void build(Tile* t) {
     char d[20];
     setTile(t[T_DRIVE], "DRIVE", drive::tileText().c_str(), IC_DRIVE, drive::on(), TILE_KEY[T_DRIVE]);
@@ -680,9 +644,6 @@ private:
     snprintf(t[T_AIR].stat, sizeof t[T_AIR].stat, "load %.1f%%", s_air.loadPct(nowS(), 6));
     setTile(t[T_RADAR], "RADAR", "", IC_RADAR, false, TILE_KEY[T_RADAR]);
     snprintf(t[T_RADAR].stat, sizeof t[T_RADAR].stat, "%d placed", s_radarCount < 0 ? 0 : s_radarCount);
-    setTile(t[T_TRIP], "TRIP", "", IC_TRIP, s_trip.on, TILE_KEY[T_TRIP]);
-    distText(d, sizeof d, s_trip.distM, miles());
-    snprintf(t[T_TRIP].stat, sizeof t[T_TRIP].stat, s_trip.on ? "%s%s" : (s_trip.have ? "%s  stopped" : "ready"), d, s_trip.on && s_gpx ? "  REC" : "");
     setTile(t[T_WARDRV], "WARDRV", "", IC_WARDRIVE, wardrive::running(), TILE_KEY[T_WARDRV]);
     size_t wn = 0;
     wardrive::overlay(wn);
@@ -715,7 +676,6 @@ private:
       case T_SPECTRUM: spectrum::open(); break;
       case T_AIR: openAirtime(); break;
       case T_RADAR: openRadar(); break;
-      case T_TRIP: openTrip(); break;
       case T_WARDRV: wardrive::openMenu(); break;
       case T_MECP: mecp::urgentWaiting() ? mecp::openInbox() : mecp::open(); break;
       case T_FOX: fox::open(); break;
