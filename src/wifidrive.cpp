@@ -1,5 +1,6 @@
 // RabbitMesh WiFi + Bluetooth wardrive (see wifidrive.h).
 #include "wifidrive.h"
+#include "watch.h"
 #include <WiFi.h>
 #include <vector>
 #include <algorithm>
@@ -136,11 +137,12 @@ static void flush() {
 // address (most phones, for privacy) says so: that address changes, it isn't the device's own.
 static void remember(bool ble, const uint8_t mac[6], int ch, int rssi, bool open, bool randomAddr, const char* name) {
   noteCand(ble, mac, ch, rssi, randomAddr, name);
-  char top[48], m[18], sub[48];
+  char top[48], m[18], sub[72];
   snprintf(top, sizeof top, "%s %4d  %.30s", ble ? "BT  " : (open ? "OPEN" : "WiFi"), rssi, name && name[0] ? name : "(no name)");
   macString(m, mac);
-  if (ble) snprintf(sub, sizeof sub, "#      %s%s", m, randomAddr ? "  (random)" : "");
-  else snprintf(sub, sizeof sub, "#      %s  ch %d", m, ch);
+  const char* what = watch::labelFor(mac, ble);           // what Watch recognised it as, if anything
+  if (ble) snprintf(sub, sizeof sub, "#      %s%s%s%s", m, randomAddr ? "  (random)" : "", what ? "  " : "", what ? what : "");
+  else snprintf(sub, sizeof sub, "#      %s  ch %d%s%s", m, ch, what ? "  " : "", what ? what : "");
   s_recent[s_recentNext] = String(top) + "\n" + sub;
   s_recentNext = (s_recentNext + 1) % 6;
 }
@@ -268,6 +270,7 @@ static void wifiTick(uint32_t now, bool have, double la, double lo, const char* 
       if (!b) continue;
       const uint8_t a = (uint8_t)WiFi.encryptionType(i);
       const int ch = WiFi.channel(i);
+      watch::seenWifi(b, WiFi.SSID(i).c_str(), a != AUTH_OPEN, (int8_t)WiFi.RSSI(i), (uint8_t)ch);   // Watch hears it too
       noteCand(false, b, ch, WiFi.RSSI(i), false, WiFi.SSID(i).c_str());
       if (have) sighting(false, b, WiFi.SSID(i).c_str(), authString(a), ch, wifiFreqMHz(ch), -1, WiFi.RSSI(i), a == AUTH_OPEN, la, lo, when);
       else glimpse(false, b, ch, WiFi.RSSI(i), a == AUTH_OPEN, false, WiFi.SSID(i).c_str());
@@ -309,6 +312,7 @@ static void bleTick(uint32_t now, bool have, double la, double lo, const char* w
           if (md.size() >= 2) mfgr = (uint8_t)md[0] | ((uint8_t)md[1] << 8);
         }
         const bool rnd = d.getAddressType() == BLE_ADDR_TYPE_RANDOM;
+        watch::seenBle(mac, d.getAddressType() == BLE_ADDR_TYPE_PUBLIC, nm.c_str(), d.getPayload(), d.getPayloadLength(), (int8_t)d.getRSSI());
         noteCand(true, mac, 0, d.getRSSI(), rnd, nm.c_str());
         if (have) sighting(true, mac, nm.c_str(), BLE_CAPS, 0, 0, mfgr, d.getRSSI(), false, la, lo, when, rnd);
         else glimpse(true, mac, 0, d.getRSSI(), false, rnd, nm.c_str());
@@ -419,7 +423,9 @@ static void followMenu() {
     for (size_t i = 0; i < n; i++) {
       const Recent c = list[i];
       char label[48];
-      snprintf(label, sizeof label, "%s %4d  %.20s%s", c.ble ? "BT  " : "WiFi", c.rssi, c.name, c.randomAddr ? " (random)" : "");
+      const char* what = watch::labelFor(c.mac, c.ble);
+      snprintf(label, sizeof label, "%s %4d  %.20s%s", c.ble ? "BT  " : "WiFi", c.rssi, what && !c.name[0] ? what : c.name,
+               c.randomAddr ? " (random)" : "");
       v.action(label, [c] {
         if (c.ble && c.randomAddr) nav.toast("a random address: it may change and vanish", 3000);
         fox::follow(c.ble, c.mac, c.ch, c.randomAddr, c.name);

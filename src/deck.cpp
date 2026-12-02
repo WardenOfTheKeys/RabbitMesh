@@ -24,6 +24,7 @@
 #include "meshclock.h"
 #include "drive.h"
 #include "bricks.h"
+#include "watch.h"
 #include "sdview.h"
 #include "updcheck.h"
 #include "ui.h"
@@ -297,6 +298,7 @@ void tick() {
   tzauto::tick();
   meshclock::tick();
   updcheck::tick();
+  watch::tick();
   spectrum::watch();
   mecp::tick();
 }
@@ -696,12 +698,14 @@ private:
     else snprintf(t[T_WIFI].stat, sizeof t[T_WIFI].stat, "wigle wardrive");
     setTile(t[T_FIELD], "FIELD", "", IC_FIELD, field::sosOn() || field::rangeOn() || field::trailOn(), TILE_KEY[T_FIELD]);
     snprintf(t[T_FIELD].stat, sizeof t[T_FIELD].stat, "%s", field::sosOn() ? "SOS ON" : field::rangeOn() ? "range test on" : field::trailOn() ? "trail on" : "sos range trl");
-    setTile(t[T_FLOCK], "FLOCK", "", IC_FLOCK, flockhunt::listening(), TILE_KEY[T_FLOCK]);
-    if (flockhunt::listening()) snprintf(t[T_FLOCK].stat, sizeof t[T_FLOCK].stat, "%lu heard", (unsigned long)flockhunt::heardCount());
-    else if (flockhunt::mappedCount()) snprintf(t[T_FLOCK].stat, sizeof t[T_FLOCK].stat, "%lu mapped", (unsigned long)flockhunt::mappedCount());
-    else snprintf(t[T_FLOCK].stat, sizeof t[T_FLOCK].stat, "alpr cameras");
+    // Watch (the Flock hunt grown up: watch.h): what's around, a tracker following you first
+    setTile(t[T_FLOCK], "WATCH", "", IC_FLOCK, flockhunt::listening() || watch::following() > 0, TILE_KEY[T_FLOCK]);
+    if (watch::following()) snprintf(t[T_FLOCK].stat, sizeof t[T_FLOCK].stat, "%u FOLLOWING?", (unsigned)watch::following());
+    else if (flockhunt::listening() || watch::total()) snprintf(t[T_FLOCK].stat, sizeof t[T_FLOCK].stat, "%lu heard", (unsigned long)watch::total());
+    else if (flockhunt::mappedCount()) snprintf(t[T_FLOCK].stat, sizeof t[T_FLOCK].stat, "%lu cams mapped", (unsigned long)flockhunt::mappedCount());
+    else snprintf(t[T_FLOCK].stat, sizeof t[T_FLOCK].stat, "trackers, cams");
     setTile(t[T_SD], "SD CARD", _sdText.c_str(), IC_SD, false, TILE_KEY[T_SD]);
-    setTile(t[T_GAME], "GAME", "burrow breaker", IC_GAME, false, TILE_KEY[T_GAME]);
+    setTile(t[T_GAME], "GAME", "brick breaker", IC_GAME, false, TILE_KEY[T_GAME]);
     setTile(t[T_MORE], "MORE", "all tools", IC_MORE, false, TILE_KEY[T_MORE]);
   }
   void launch(int i) {

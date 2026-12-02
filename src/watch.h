@@ -1,0 +1,37 @@
+// RabbitMesh Watch: what's around you on WiFi and Bluetooth, sorted into
+//
+//   surveillance   Flock and other plate readers, police body cameras, gunshot sensors
+//   trackers       AirTags and Find My, SmartTags, Find Hub tags, Tiles: and whether one has been
+//                  with you at several places far apart (watch_core.h following())
+//   room check     cameras (security, mini, dash), Ring, camera glasses, smart speakers, beacons
+//   hacking        Flipper Zero, Pwnagotchi, WiFi Pineapple, deauthers; deauth floods, evil twins
+//   drones         Remote ID broadcasts (with where the drone and its pilot are), and by maker
+//
+// The signatures are SquachWatch-CYD's (watch_core.h). Watch has no radio of its own: it hears
+// through the Flock hunt's listener (WiFi frames and Bluetooth: the most it can see, deauths and
+// Pwnagotchis included) and through the WiFi + BT wardrive's scans (networks and Bluetooth, while
+// you wardrive or Drive). Alerts per group (Settings in its menu); everything goes to
+// /rabbit/watch/watch-<date>-<time>.csv. Listening only: nothing is ever transmitted at anything.
+#pragma once
+#include <Arduino.h>
+
+class MenuView;
+
+namespace watch {
+  void tick();                                            // from deck::tick
+  // Feeds, from the main loop: a WiFi network (a scan result or a beacon), a Bluetooth advert.
+  void seenWifi(const uint8_t* bssid, const char* ssid, bool encrypted, int8_t rssi, uint8_t ch);
+  void seenBle(const uint8_t* mac, bool publicAddr, const char* name, const uint8_t* payload, size_t len, int8_t rssi);
+  // From the WiFi task (the Flock hunt's sniffer): any 802.11 frame. Quick; queued for tick().
+  void frame(const uint8_t* f, int len, int8_t rssi, uint8_t ch);
+  uint32_t count(uint8_t group);                          // watchcore::Group; seen this session
+  uint32_t total();
+  uint16_t following();                                   // trackers that look like they're following you now
+  uint32_t alertsGiven();
+  // What Watch made of this address, if it recognised it ("Ring camera", "AirTag / Find My"), or
+  // null: for the WiFi + BT wardrive's lists.
+  const char* labelFor(const uint8_t* mac, bool ble);
+  // For the Watch menu (flock.cpp): what's around, alert switches, and the live list.
+  void addMenuRows(MenuView& v);
+  void openLive();
+}

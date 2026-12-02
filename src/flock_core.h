@@ -50,14 +50,16 @@ inline const char* tierWords(uint8_t t) {
   }
 }
 
-// The 34 prefixes (flock-you's union list).
+// The prefixes (flock-you's union list, less three that SquachWatch-CYD found in the IEEE registry
+// to belong to other makers' everyday gear: Espressif's 3C:71:BF and A4:CF:12, in every ESP32 gadget
+// (another detector included), and Samsung's 48:27:EA, in every Samsung TV; watch_core.h).
 static const uint8_t OUIS[][3] = {
   {0x70,0xc9,0x4e}, {0x3c,0x91,0x80}, {0xd8,0xf3,0xbc}, {0x80,0x30,0x49}, {0xb8,0x35,0x32},
   {0x14,0x5a,0xfc}, {0x74,0x4c,0xa1}, {0x08,0x3a,0x88}, {0x9c,0x2f,0x9d}, {0xc0,0x35,0x32},
   {0x94,0x08,0x53}, {0xe4,0xaa,0xea}, {0xf4,0x6a,0xdd}, {0xe0,0x0a,0xf6}, {0x24,0xb2,0xb9},
   {0x00,0xf4,0x8d}, {0xd0,0x39,0x57}, {0xe8,0xd0,0xfc}, {0xe0,0x4f,0x43}, {0xb8,0x1e,0xa4},
-  {0x70,0x08,0x94}, {0x58,0x8e,0x81}, {0xec,0x1b,0xbd}, {0x3c,0x71,0xbf}, {0x58,0x00,0xe3},
-  {0x90,0x35,0xea}, {0x5c,0x93,0xa2}, {0x64,0x6e,0x69}, {0x48,0x27,0xea}, {0xa4,0xcf,0x12},
+  {0x70,0x08,0x94}, {0x58,0x8e,0x81}, {0xec,0x1b,0xbd}, {0x58,0x00,0xe3},
+  {0x90,0x35,0xea}, {0x5c,0x93,0xa2}, {0x64,0x6e,0x69},
   {0x14,0xb5,0xcd},
   {0x82,0x6b,0xf2},   // DeFlockJoplin; locally-administered bit set, so no LA-MAC filter
   {0xb4,0x1e,0x52},   // Flock Safety's IEEE MA-L
@@ -91,8 +93,6 @@ static const SharedVendor SHARED[] = {
   {{0x08,0x3a,0x88}, "USI", "laptops"}, {{0xe0,0x4f,0x43}, "USI", "laptops"},
   {{0x58,0x8e,0x81}, "Silicon Labs", "smart gadgets"}, {{0xec,0x1b,0xbd}, "Silicon Labs", "smart gadgets"},
   {{0x90,0x35,0xea}, "Silicon Labs", "smart gadgets"},
-  {{0x3c,0x71,0xbf}, "Espressif", "smart gadgets"}, {{0xa4,0xcf,0x12}, "Espressif", "smart gadgets"},
-  {{0x48,0x27,0xea}, "Samsung", "phones"},
 };
 inline const SharedVendor* sharedVendor(const uint8_t* mac) {
   for (const auto& v : SHARED)
@@ -286,8 +286,9 @@ inline Hit classify(const uint8_t* frame, int len, bool mgmt) {
 // ---- BLE: the camera's battery pack ------------------------------------------------------------------
 // "Penguin-" and exactly 10 digits, a bare 10-digit serial, "FS Ext Battery" or "DfuTarg"
 // (a pack taking a firmware update); or manufacturer data with company id 0x09C8 (XUNTONG);
-// or Flock's accessory service, the Nordic legacy DFU service, or a 16-bit service in
-// 0x3100-0x3500 (Raven). The research notes BLE detection stopped working in the spring, so
+// or Flock's accessory service, the Nordic legacy DFU service, or one of Raven's five 16-bit
+// services (0x3100, 0x3200, 0x3300, 0x3400, 0x3500: the exact values, as SquachWatch-CYD has them,
+// rather than every number between). The research notes BLE detection stopped working in the spring, so
 // these count only as tier 2.
 inline bool bleNameMatches(const char* n) {
   if (!n) return false;
@@ -309,10 +310,11 @@ inline bool bleServiceMatches(const char* uuid) {
   if (!strcasecmp(uuid, FLOCK_GATT_UUID) || !strcasecmp(uuid, NORDIC_DFU_UUID)) return true;
   // a 16-bit UUID, written short ("3101") or in the Bluetooth base form ("00003101-0000-1000-8000-00805f9b34fb")
   unsigned v = 0;
-  if (strlen(uuid) == 4 && sscanf(uuid, "%4x", &v) == 1) return v >= RAVEN_SVC_MIN && v <= RAVEN_SVC_MAX;
+  auto raven = [](unsigned x) { return x >= RAVEN_SVC_MIN && x <= RAVEN_SVC_MAX && (x & 0xFF) == 0; };
+  if (strlen(uuid) == 4 && sscanf(uuid, "%4x", &v) == 1) return raven(v);
   if (strlen(uuid) == 36 && !strncasecmp(uuid, "0000", 4) && !strcasecmp(uuid + 8, "-0000-1000-8000-00805f9b34fb") &&
       sscanf(uuid + 4, "%4x", &v) == 1)
-    return v >= RAVEN_SVC_MIN && v <= RAVEN_SVC_MAX;
+    return raven(v);
   return false;
 }
 

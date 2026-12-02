@@ -34,7 +34,9 @@ static std::vector<uint8_t> cameraBody(bool wildcard = true, bool primary = true
 }
 
 int main() {
-  CHECK(OUI_COUNT == 34);
+  CHECK(OUI_COUNT == 31);                          // 34 less the Espressif and Samsung blocks
+  { const uint8_t esp[6] = {0x3c, 0x71, 0xbf, 1, 2, 3}, sam[6] = {0x48, 0x27, 0xea, 1, 2, 3};
+    CHECK(!matchOui(esp) && !matchOui(sam)); }
   const uint8_t flock[6] = {0xb4,0x1e,0x52,0x11,0x22,0x33};
   const uint8_t joplin[6] = {0x82,0x6b,0xf2,0x14,0x07,0x3a};
   const uint8_t phone[6] = {0x3a,0x11,0x22,0x33,0x44,0x55};
@@ -79,7 +81,8 @@ int main() {
   CHECK(!bleNameMatches("Penguin-123456789") && !bleNameMatches("Penguin-12345678901"));
   CHECK(bleNameMatches("1234567890") && !bleNameMatches("123456789") && !bleNameMatches("12345678901"));
   CHECK(bleNameMatches("FS Ext Battery") && bleNameMatches("DfuTarg") && !bleNameMatches("Pixel 8") && !bleNameMatches(nullptr));
-  CHECK(bleServiceMatches("3101") && bleServiceMatches("00003500-0000-1000-8000-00805f9b34fb") && !bleServiceMatches("3501"));
+  CHECK(bleServiceMatches("3100") && bleServiceMatches("00003500-0000-1000-8000-00805f9b34fb") && !bleServiceMatches("3501"));
+  CHECK(!bleServiceMatches("3101") && !bleServiceMatches("34ff"));   // only Raven's five exact values
   CHECK(bleServiceMatches("E8CCBB38-9532-46A8-9FE5-1814DF172E6F") && !bleServiceMatches("180f"));
   CHECK(!strcmp(tierWords(T_FINGERPRINT), "camera signature"));
 

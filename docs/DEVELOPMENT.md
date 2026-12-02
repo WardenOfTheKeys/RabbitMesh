@@ -33,7 +33,8 @@ cp $B/firmware.bin rabbitmesh-tdeck-update.bin
 
 ```bash
 test/run.sh                  # host tests: every tool's logic (wardrive, deck, spectrum, MECP, fox, WiGLE,
-                             # flock, holidays, time zone, mesh clock, camera map)
+                             # flock, watch signatures and following, holidays, time zone, mesh clock,
+                             # camera map, the game, update checks and signatures)
 preview/render.sh            # the lock scenes, the rabbit, the Deck screens and the game, through the real drawing code,
                              # to preview/out/*.png
 preview/check.sh             # the animation checks: the walk, the talk frames, a stress test under ASan/UBSan
@@ -53,7 +54,9 @@ src/deck_draw.h                  how the Deck's screens look (shared by the devi
 src/drive.{h,cpp}                Drive mode: one press for a drive, and its summary
 src/wardrive.{h,cpp}             the mesh coverage survey, its log, menus and map overlay
 src/wifidrive.{h,cpp}            the WiFi + Bluetooth wardrive (WiGLE CSV)
-src/flock.{h,cpp}                the Flock hunt: the camera map and the radio listening
+src/flock.{h,cpp}                Watch's menu and listener (WiFi frames, Bluetooth), the Flock camera view and map
+src/watch.{h,cpp}                Watch: what's been heard, following trackers, alerts, its log and screens
+src/watch_core.h                 Watch's signatures, Remote ID, deauth floods, evil twins, following (from SquachWatch-CYD)
 src/fox.{h,cpp}                  the fox hunt (any signal, a repeater, a WiFi network)
 src/spectrum.{h,cpp}             the spectrum analyzer: borrowing the radio, the sweep, handing it back
 src/mecp.{h,cpp}                 MECP emergency messages: write, inbox, alerts
@@ -69,7 +72,7 @@ src/ble_up.h                     waking the Bluetooth stack for a scan
 src/updcheck.{h,cpp}             the weekly "a new version is out" notice
 
 src/*_core.h                     each tool's logic with no hardware in it, host-tested in test/:
-                                 deck, wardrive, wigle, flock, alpr (camera map), fox, spectrum, mecp,
+                                 deck, wardrive, wigle, flock, watch, alpr (camera map), fox, spectrum, mecp,
                                  holiday, tz (time zones), meshclock
 
 src/rabbit.h                     draws and animates the rabbit

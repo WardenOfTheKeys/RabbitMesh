@@ -1,11 +1,11 @@
 # RabbitMesh
 
-Mesh firmware for the **LilyGo T-Deck / T-Deck Plus**, with a cyberpunk rabbit. A hooded rabbit walks and talks on the lock screen, and a hub of radio and field tools called the **Deck** puts wardriving, ALPR-camera hunting and signal hunting in your pocket. It runs on [MeshCore](https://github.com/meshcore-dev/MeshCore), so it talks to every other MeshCore device and the MeshCore phone app.
+Mesh firmware for the **LilyGo T-Deck / T-Deck Plus**, with a cyberpunk rabbit. A hooded rabbit walks and talks on the lock screen, and a hub of radio and field tools called the **Deck** puts wardriving, surveillance spotting and signal hunting in your pocket. It runs on [MeshCore](https://github.com/meshcore-dev/MeshCore), so it talks to every other MeshCore device and the MeshCore phone app.
 
 ![Neon Rabbit lock screen](docs/lock-screen.png)
 
 - **Wardriving:** LoRa mesh coverage, and WiFi + Bluetooth to a WiGLE file, with one press (**Drive mode**).
-- **Flock hunt:** a map of ALPR cameras around you, warnings as you approach, and the radio listening for them.
+- **Watch:** what's around you on WiFi and Bluetooth: Flock and other plate readers, police body cams and gunshot sensors; AirTags and other trackers, with a warning when one seems to be **following you**; hidden cameras, camera glasses and smart speakers (a room check); Flipper Zeros, Pwnagotchis and WiFi attacks; and drones, with where their pilot is. Plus the map of ALPR cameras around you, with warnings as you approach.
 - **Signal tools:** fox hunt (LoRa, WiFi or Bluetooth, with a "which way is stronger" arrow), spectrum analyzer, RF monitor and packet log.
 - **Field tools:** MECP emergency messages, SOS, range test, trip logging with GPX, nearby-contacts radar.
 - **Themes:** Neon Rabbit, Red Team and Blue Team, and holiday costumes that come round by themselves.
@@ -54,7 +54,7 @@ esptool.py --chip esp32s3 write_flash 0x10000 rabbitmesh-0.1.0-tdeck-update.bin 
 | `d` | **Drive** | one press starts the trip, mesh survey, WiFi + BT wardrive and camera warnings; a summary when you stop |
 | `w` | **Wardrive** | mesh coverage: which repeaters hear you, and how well, on the map |
 | `b` | **WiFi/BT** | WiFi networks and Bluetooth devices to a WiGLE CSV you can upload at wigle.net; "follow one" walks one down with the arrow |
-| `f` | **Flock** | the ALPR camera map, approach warnings, and listening for cameras |
+| `f` | **Watch** | surveillance gear, trackers following you, room check, hacking tools and attacks, drones; the ALPR camera map and approach warnings |
 | `x` | **Fox** | walk a signal down: any mesh signal, one repeater, one WiFi network or one Bluetooth device |
 | `t` | **Trip** | speed, distance, time and a GPX track; survives a restart |
 | `r` | **RF Monitor** | signal, noise, the latest packets; pick one to see who sent it; `l` logs every packet |
@@ -94,7 +94,7 @@ More about the character and how he's drawn: [docs/CHARACTER.md](docs/CHARACTER.
   - `pool.ntp.org` and `time.google.com`: the clock;
   - `api.github.com`: the weekly new-version check above;
   - `github.com` (and GitHub's file store it sends downloads on to): a new version's files, only when you press install.
-- **Flock hunt** only listens. Nothing is ever transmitted at a camera.
+- **Watch** only listens. Nothing is ever transmitted at anything it finds.
 
 ## Staying up to date
 
@@ -122,8 +122,9 @@ Push the card in until it clicks. You can put it in with the T-Deck on; the SD c
 - **"No sd card" with a card in.** Open Deck > SD card. "Can't be read" means it isn't FAT32: format it there (or see [The SD card](#the-sd-card)). "No sd card found" means the slot doesn't see it: push it in until it clicks, or try another card.
 
 - **The clock is wrong or shows UTC.** Get a GPS fix outside once, connect the phone app, or save a WiFi network. With none of those, it sets the clock from the mesh once three nearby nodes agree on the time.
-- **"No camera map".** Flock > update camera map. It needs an SD card and a saved WiFi network; it turns the WiFi on and off by itself.
-- **The flock hunt says "Liteon radio - laptops use these too".** That's a laptop or similar, not a camera. Camera-grade hits are shown in red and sound an alarm.
+- **"No camera map".** Watch > update camera map. It needs an SD card and a saved WiFi network; it turns the WiFi on and off by itself.
+- **The Flock camera view says "Liteon radio - laptops use these too".** That's a laptop or similar, not a camera. Camera-grade hits are shown in red and sound an alarm.
+- **Watch says a tracker "may be following you".** It was heard at several places far apart over several minutes while you moved. An AirTag or Find Hub tag only counts when it says it's away from its owner (yours, with you, doesn't). If it's yours anyway (a Tile, say): open it and tick **this one is mine**. **Walk it down** in the same page opens the fox hunt on it, to find where it's hidden.
 - **A tool seems to do nothing.** Read its "needs:" line: usually a GPS fix, the SD card, or the WiFi setting.
 - **It won't boot after flashing.** Flash the full file at `0x0` (see Install).
 
@@ -157,6 +158,7 @@ GPL-3.0, like both projects it's built from.
 - [WadaMesh](https://wadamesh.com) / [ALLFATHER-BV/wadamesh](https://github.com/ALLFATHER-BV/wadamesh): GPL-3.0. Wardrive design, including the probe-not-listen approach, both-way links and the review mode, by the WadaMesh contributors (Wardrive 1.2 review by tmetz1987)
 - [MECP](https://github.com/xiang-dev-1/MECP) by xiang-dev-1: the protocol is CC0; the English code table in `src/mecp_core.h` is CC BY 4.0
 - [MeshCore](https://github.com/meshcore-dev/MeshCore)
+- [SquachWatch-CYD](https://github.com/skizzophrenic/SquachWatch-CYD) by skizzophrenic, GPL-3.0: Watch's signatures and their confidence grades, the Remote ID decoder, and the deauth-flood and evil-twin rules (`src/watch_core.h`), with the registry corrections to the Flock list. It credits flock-you, nite-oui-collection, DeFlockJoplin, all-cameras-are-beacons, OUI-SPY, [nyanBOX](https://github.com/jbohack/nyanBOX) (the AirTag patterns) and the furiousMAC continuity research
 - [flock-you](https://github.com/colonelpanichacks/flock-you) by colonelpanichacks, MIT (`licenses/flock-you-MIT.txt`): the Flock camera signatures and detection method in `src/flock_core.h`, built on research by @NitekryDPaul ([nite-oui-collection](https://github.com/nitekry/nite-oui-collection)) and DeFlockJoplin
 - [DeFlock](https://deflock.org) and [deflock-data](https://github.com/flockhopper3/deflock-data) (MIT): the camera map's source; the cameras themselves are © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL
 - [miniz](https://github.com/richgel999/miniz), MIT (`licenses/miniz-MIT.txt`): the gzip inflate the host tests use (the T-Deck uses the copy in the ESP32-S3 ROM)

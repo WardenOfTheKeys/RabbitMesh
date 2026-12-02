@@ -27,6 +27,8 @@
 #include "flock_core.h"
 #include "fox_core.h"
 #include "direction_draw.h"
+#include "watch.h"
+#include "watch_core.h"
 
 extern LogStore logs;
 
@@ -322,6 +324,8 @@ static void sniff(void* buf, wifi_promiscuous_pkt_type_t type) {
   if (type != WIFI_PKT_MGMT && type != WIFI_PKT_DATA) return;
   const wifi_promiscuous_pkt_t* pkt = (const wifi_promiscuous_pkt_t*)buf;
   if (pkt->rx_ctrl.rssi < -95) return;
+  // Watch hears everything the radio does: beacons, deauths, cameras' and body cams' frames
+  watch::frame(pkt->payload, (int)pkt->rx_ctrl.sig_len, (int8_t)pkt->rx_ctrl.rssi, (uint8_t)pkt->rx_ctrl.channel);
   const Hit h = classify(pkt->payload, (int)pkt->rx_ctrl.sig_len, type == WIFI_PKT_MGMT);
   if (h.tier == T_NONE) return;
   Event e;
@@ -484,13 +488,13 @@ static void startListening() {
   BLEScan* sc = BLEDevice::getScan();
   sc->setActiveScan(false);
   sc->setInterval(300);
-  sc->setWindow(30);                              // ~10%: the WiFi listener keeps most of the radio
+  sc->setWindow(60);                              // ~20%: the WiFi listener keeps most of the radio; trackers advertise every few seconds
   s_bleAt = 0;
   s_bleScanning = false;
   s_bleDone = false;
   s_listen = true;
   s_radioNote = bleOk ? "" : "bluetooth wouldn't start: wifi only";
-  logs.add(LOG_INFO, "flock hunt: listening%s%s", s_logPath[0] ? ", log " : "", s_logPath);
+  logs.add(LOG_INFO, "watch: listening%s%s", s_logPath[0] ? ", log " : "", s_logPath);
 }
 static void stopListening() {
   if (!s_listen) return;
@@ -501,7 +505,7 @@ static void stopListening() {
   if (s_weRaisedWifi && !wifi::enabled()) WiFi.mode(WIFI_OFF);
   s_weRaisedWifi = false;
   logFlush();
-  logs.add(LOG_INFO, "flock hunt: stopped, %lu heard", (unsigned long)s_heardTotal);
+  logs.add(LOG_INFO, "watch: stopped, %lu heard", (unsigned long)watch::total());
 }
 
 static void bleTick(uint32_t now) {
@@ -513,7 +517,12 @@ static void bleTick(uint32_t now) {
     BLEScanResults res = sc->getResults();
     for (int i = 0; i < res.getCount(); i++) {
       BLEAdvertisedDevice d = res.getDevice(i);
+      // Watch: trackers, body cams, glasses, Flippers, drones... from the whole advert
+      const std::string nm = d.haveName() ? d.getName() : std::string();
+      const bool pub = d.getAddressType() == BLE_ADDR_TYPE_PUBLIC;
+      watch::seenBle((const uint8_t*)d.getAddress().getNative(), pub, nm.c_str(), d.getPayload(), d.getPayloadLength(), (int8_t)d.getRSSI());
       bool match = d.haveName() && bleNameMatches(d.getName().c_str());
+      if (!match) match = watchcore::ble((const uint8_t*)d.getAddress().getNative(), pub, nm.c_str(), d.getPayload(), d.getPayloadLength()).kind == watchcore::K_FLOCK;
       if (!match && d.haveManufacturerData()) {
         const std::string md = d.getManufacturerData();
         match = md.size() >= 2 && (((uint8_t)md[0] | ((uint8_t)md[1] << 8)) == BLE_MFG_XUNTONG);
@@ -627,7 +636,7 @@ void tick() {
   loadPrefs();
   if (s_alerts || s_listen) mapTick(now);
   if (!s_listen) return;
-  if (wifi::enabled()) { stopListening(); nav.toast("wifi came on: flock listening stopped", 3000); return; }
+  if (wifi::enabled()) { stopListening(); nav.toast("wifi came on: watch listening stopped", 3000); return; }
   if (now - s_hopAt >= 250) {
     s_hopAt = now;
     s_chIdx = (s_chIdx + 1) % sizeof HOP;
@@ -655,7 +664,7 @@ public:
   void tick() override { if (millis() - _at > 300) { _at = millis(); dirty = true; } }
   void draw(Canvas& g) override {
     const Theme& t = nav.theme();
-    drawHeader(g, "Flock hunt", s_listen ? "press: stop listening" : "press: listen");
+    drawHeader(g, "Flock cameras", s_listen ? "press: stop listening" : "press: listen");
     const uint32_t now = millis();
     int y = L::BODY_Y + 2;
     char line[80];
@@ -736,14 +745,20 @@ static String builtText() {
 void openMenu() {
   loadPrefs();
   readInfo();
-  auto* m = new MenuView("Flock hunt");
+  auto* m = new MenuView("Watch");
   m->rebuild = [](MenuView& v) {
     v.info("to listen", []() -> String { return needs::line(needs::WIFI_OFF); });
-    v.info("for the map", []() -> String { return needs::line(needs::SD_CARD) + (wifi::savedCount() ? ", wifi saved ok" : ", wifi saved NO"); });
-    v.info("radio", []() -> String { return s_listen ? String("listening, ") + s_heardTotal + " heard" : String("idle"); });
-    v.action("live view", [] { nav.push(new FlockView()); });
+    v.info("radio", []() -> String {
+      if (s_listen) return String("listening, ") + watch::total() + " things heard";
+      if (wifidrive::running()) return String("hearing through the wardrive");
+      return String("idle");
+    });
     v.action("listen on / off", [] { if (s_listen) stopListening(); else startListening(); });
-    v.header("camera map");
+    watch::addMenuRows(v);
+    v.header("flock cameras");
+    v.action("flock camera view (meter, arrow)", [] { nav.push(new FlockView()); });
+    v.info("flock heard", []() -> String { return String(s_heardTotal) + " this session"; });
+    v.info("for the map", []() -> String { return needs::line(needs::SD_CARD) + (wifi::savedCount() ? ", wifi saved ok" : ", wifi saved NO"); });
     v.info("on the card", []() -> String {
       if (s_dl == DL_RUNNING) return String("downloading ") + (s_dlBytes / 1024) + " KB, " + s_dlKept + " kept";
       if (s_dl == DL_WRITE) return String("saving to the sd card...");
@@ -764,7 +779,8 @@ void openMenu() {
     v.toggle("sounds", [] { return s_sound; }, [] { s_sound = !s_sound; savePrefs(); });
     v.header("about");
     v.info("map", []() -> String { return String("(c) OpenStreetMap contributors, via deflock-data"); });
-    v.info("signatures", []() -> String { return String("flock-you: NitekryDPaul, DeFlockJoplin"); });
+    v.info("signatures", []() -> String { return String("SquachWatch-CYD; flock-you"); });
+    v.info("research", []() -> String { return String("NitekryDPaul, DeFlockJoplin, nyanBOX"); });
     v.info("bigger map", []() -> String { return String("tools/alpr_extract.py on a computer"); });
   };
   m->rebuild(*m);
