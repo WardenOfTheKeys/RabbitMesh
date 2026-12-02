@@ -23,6 +23,11 @@ namespace flockhunt {
   void tick();                 // from deck::tick
   bool wantsGps();             // listening, or approach alerts on with a map loaded
   bool listening();
+  // Listening on or off from elsewhere (Watch's skimmer check): true if it's listening now; if it
+  // can't (the T-Deck's WiFi is on, the wardrive is running), a toast says why.
+  bool listen(bool on);
+  // Bluetooth checks often and long (a skimmer check), or at the usual 20%.
+  void fastBluetooth(bool on);
   uint32_t heardCount();       // cameras heard this session
   uint32_t mappedCount();      // cameras in the file on the card
   void openMenu();

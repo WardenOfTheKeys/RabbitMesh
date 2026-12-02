@@ -34,4 +34,5 @@ namespace watch {
   // For the Watch menu (flock.cpp): what's around, alert switches, and the live list.
   void addMenuRows(MenuView& v);
   void openLive();
+  void openSkimmerCheck();                                // at a pump or an ATM
 }

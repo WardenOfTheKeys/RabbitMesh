@@ -12,6 +12,8 @@
 #include "regional.h"
 #include "ui.h"
 #include "watch_core.h"
+#include "flock.h"
+#include "wifidrive.h"
 
 extern LogStore logs;
 
@@ -46,7 +48,9 @@ static Seen* table() {
 
 // ---- settings: which groups alert, sounds, your own tags -------------------------------------------
 static bool s_loaded = false, s_sound = true;
-static bool s_alertOn[G_COUNT] = {false, true, true, false, true, true};   // surveillance, trackers, hacking, drones on; room check off
+// surveillance, trackers, hacking, drones on; room check and skimmers off (hobby gear has the same
+// modules: the skimmer check is where they mean something)
+static bool s_alertOn[G_COUNT] = {false, true, true, false, true, true, false};
 static uint8_t s_mineMacs[16][6];
 static uint8_t s_mineN = 0;
 static void load() {
@@ -628,11 +632,97 @@ private:
 
 void openLive() { nav.push(new LiveView()); }
 
+// ---- the skimmer check -----------------------------------------------------------------------------
+// Standing at a pump or an ATM: listens (Bluetooth half the time) for the radio modules skimmers
+// carry, and ranks what it hears by how close it is. A module right here is the warning; one
+// across the forecourt is somebody's gadget, or another pump's.
+class SkimmerView : public View {
+public:
+  SkimmerView() {
+    _start = millis();
+    if (flockhunt::listening()) _listening = true;
+    else if (wifidrive::running()) _listening = true;          // its scans feed Watch too
+    else { _listening = flockhunt::listen(true); _weStarted = _listening; }
+    flockhunt::fastBluetooth(true);
+  }
+  ~SkimmerView() override {
+    flockhunt::fastBluetooth(false);
+    if (_weStarted) flockhunt::listen(false);
+  }
+  void tick() override { if (millis() - _at > 500) { _at = millis(); dirty = true; } }
+  void draw(Canvas& g) override {
+    const Theme& t = nav.theme();
+    drawHeader(g, "Skimmer check", "press: details");
+    const uint32_t now = millis(), secs = (now - _start) / 1000;
+    int y = L::BODY_Y + 2;
+    char line[80];
+    g.setFont(&fonts::Font2);
+    // what it found in the last half minute, closest first
+    _n = 0;
+    Seen* tb = s_seen;
+    for (int i = 0; tb && i < CAP && _n < 6; i++)
+      if (tb[i].used && tb[i].kind == K_SKIMMER && tb[i].lastMs >= _start && now - tb[i].lastMs < 30000) _idx[_n++] = i;
+    for (int a = 1; a < _n; a++)
+      for (int b = a; b > 0 && tb[_idx[b]].rssi > tb[_idx[b - 1]].rssi; b--) { const int x = _idx[b]; _idx[b] = _idx[b - 1]; _idx[b - 1] = x; }
+    const uint8_t closest = _n ? skimmerCloseness(tb[_idx[0]].rssi) : (uint8_t)CL_FAR;
+    // the verdict
+    if (!_listening) {
+      g.setTextColor(t.amber);
+      g.drawString("can't listen: turn wifi off (settings)", 6, y); y += 18;
+    } else if (_n && closest == CL_HERE) {
+      g.setTextColor(t.red);
+      g.drawString("A SERIAL MODULE RIGHT HERE", 6, y); y += 18;
+      g.drawString("don't use this one: pay inside", 6, y); y += 18;
+    } else if (_n && closest == CL_NEAR) {
+      g.setTextColor(t.amber);
+      g.drawString("a serial module nearby, not at", 6, y); y += 18;
+      g.drawString("this spot: check the pumps around", 6, y); y += 18;
+    } else if (secs < 20) {
+      g.setTextColor(t.txt);
+      snprintf(line, sizeof line, "listening... %lu s (give it 20)", (unsigned long)secs);
+      g.drawString(line, 6, y); y += 18;
+      g.setTextColor(t.dim);
+      g.drawString("hold the t-deck at the card reader", 6, y); y += 18;
+    } else {
+      g.setTextColor(t.green);
+      snprintf(line, sizeof line, "nothing suspicious in %lu s", (unsigned long)secs);
+      g.drawString(line, 6, y); y += 18;
+      g.setTextColor(t.dim);
+      g.drawString("classic-bt & cell skimmers can't be heard", 6, y); y += 18;
+    }
+    y += 4;
+    for (int k = 0; k < _n && y < L::H - 34; k++) {
+      const Seen& s = tb[_idx[k]];
+      const uint8_t c = skimmerCloseness(s.rssi);
+      if (k == _sel) g.fillRect(2, y - 1, L::W - 4, 17, t.focus);
+      g.setTextColor(c == CL_HERE ? t.red : c == CL_NEAR ? t.amber : t.dim);
+      snprintf(line, sizeof line, "%-10s %4d  %.20s", closenessName(c), s.rssi, s.name[0] ? s.name : (s.label ? s.label : "module"));
+      g.drawString(line, 6, y);
+      y += 18;
+    }
+    g.setFont(&fonts::Font0);
+    g.setTextColor(t.dim);
+    g.drawString("finds BLE serial modules & ESP hotspots skimmers use", 6, L::H - 22);
+    g.drawString("a find is a reason to look, not proof", 6, L::H - 12);
+  }
+  void rotate(int d) override { _sel = constrain(_sel + d, 0, _n ? _n - 1 : 0); dirty = true; }
+  void press() override { if (_n) openDetail(_idx[_sel]); }
+  bool coasts() override { return false; }
+private:
+  uint32_t _start = 0, _at = 0;
+  bool _listening = false, _weStarted = false;
+  int _idx[6];
+  int _n = 0, _sel = 0;
+};
+
+void openSkimmerCheck() { nav.push(new SkimmerView()); }
+
 void addMenuRows(MenuView& v) {
   load();
   v.header("what's around");
   v.action("watch live", [] { openLive(); });
-  static const uint8_t G[] = {G_SURVEIL, G_TRACKER, G_ROOM, G_HACKER, G_DRONE};
+  v.action("skimmer check (at a pump or atm)", [] { openSkimmerCheck(); });
+  static const uint8_t G[] = {G_SURVEIL, G_TRACKER, G_ROOM, G_HACKER, G_DRONE, G_SKIMMER};
   for (uint8_t g : G) {
     v.submenu(groupName(g), [g] { openGroup(g); }, [g]() -> String {
       String r = String(count(g));
@@ -641,7 +731,8 @@ void addMenuRows(MenuView& v) {
     });
   }
   v.header("alerts");
-  static const char* const LABEL[] = {"", "surveillance gear", "a tracker following you", "room check finds", "hacking tools & attacks", "drones (remote id)"};
+  static const char* const LABEL[] = {"", "surveillance gear", "a tracker following you", "room check finds", "hacking tools & attacks",
+                                      "drones (remote id)", "skimmer modules (anywhere)"};
   for (uint8_t g : G) {
     v.toggle(LABEL[g], [g] { return s_alertOn[g]; }, [g] { s_alertOn[g] = !s_alertOn[g]; save(); });
   }

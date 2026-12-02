@@ -46,9 +46,11 @@ enum Kind : uint8_t {
   K_HACKER, K_DEAUTH, K_EVILTWIN,
   // drones
   K_DRONE,
+  // card skimmers (the radio modules they're built from)
+  K_SKIMMER,
   K_COUNT
 };
-enum Group : uint8_t { G_NONE = 0, G_SURVEIL, G_TRACKER, G_ROOM, G_HACKER, G_DRONE, G_COUNT };
+enum Group : uint8_t { G_NONE = 0, G_SURVEIL, G_TRACKER, G_ROOM, G_HACKER, G_DRONE, G_SKIMMER, G_COUNT };
 enum Conf : uint8_t { C_LOW = 0, C_MED = 1, C_HIGH = 2 };
 // What else an advert said about itself.
 enum : uint8_t {
@@ -64,6 +66,7 @@ inline Group groupOf(uint8_t k) {
     case K_CAMERA: case K_RING: case K_GLASSES: case K_SPEAKER: case K_IBEACON: return G_ROOM;
     case K_HACKER: case K_DEAUTH: case K_EVILTWIN: return G_HACKER;
     case K_DRONE: return G_DRONE;
+    case K_SKIMMER: return G_SKIMMER;
     default: return G_NONE;
   }
 }
@@ -90,6 +93,7 @@ inline const char* kindName(uint8_t k) {
     case K_DEAUTH: return "deauth attack";
     case K_EVILTWIN: return "evil twin wifi";
     case K_DRONE: return "drone";
+    case K_SKIMMER: return "skimmer module";
     default: return "?";
   }
 }
@@ -100,6 +104,7 @@ inline const char* groupName(uint8_t g) {
     case G_ROOM: return "room check";
     case G_HACKER: return "hacking";
     case G_DRONE: return "drones";
+    case G_SKIMMER: return "skimmers";
     default: return "other";
   }
 }
@@ -124,6 +129,7 @@ inline const char* kindWhat(uint8_t k) {
     case K_DEAUTH: return "a burst of WiFi deauth frames: someone knocking devices off WiFi";
     case K_EVILTWIN: return "one WiFi name from two makers' radios, one open: a likely rogue";
     case K_DRONE: return "a drone broadcasting Remote ID, or a drone maker's radio";
+    case K_SKIMMER: return "a cheap serial radio module of the kind card skimmers carry: right at a pump or ATM, suspect";
     default: return "";
   }
 }
@@ -249,6 +255,45 @@ inline bool sameVendor(const uint8_t* a, const uint8_t* b) {
   return ((a[0] & ~0x02) == (b[0] & ~0x02)) && a[1] == b[1] && a[2] == b[2];
 }
 
+// ---- card skimmers ------------------------------------------------------------------------------------
+// The skimmers the T-Deck can hear. Old ones use Classic Bluetooth (HC-05/HC-06), which the
+// ESP32-S3 can't receive. Newer ones carry cheap Bluetooth LE serial modules (HM-10, HC-08, JDY,
+// MLT-BT05, CC41-A: TI CC2541 and clones), or an ESP8266/ESP32 putting up a WiFi hotspot for the
+// thief to download from. Left as they come from the factory, which is how they're found: the
+// default name, the modules' "transparent UART" service (0xFFE0, or Nordic's UART service), or the
+// chip's default hotspot name. The same modules are in hobby gear, so a find is a reason to look,
+// not proof: it's how close it is (right at the pump) that makes it suspect (skimmerCloseness).
+static const char* const SKIMMER_NAMES[] = {
+  "HC-08", "HC-02", "HC-05", "HC-06", "HM-10", "HM-11", "HMSoft", "BT05", "BT04-A", "MLT-BT05", "CC41-A",
+  "AT-09", "SPP-CA", "linvor", "JDY-",
+};
+inline bool skimmerName(const char* n) {
+  if (!n || !n[0]) return false;
+  for (const char* s : SKIMMER_NAMES) {
+    const size_t k = strlen(s);
+    if (s[k - 1] == '-' ? !strncasecmp(n, s, k) : !strcasecmp(n, s)) return true;
+  }
+  return false;
+}
+// "ESP_1A2B3C" (an ESP8266 or ESP32 hotspot left at its default) or "AI-THINKER_1A2B3C".
+inline bool skimmerSsid(const char* s) {
+  if (!s) return false;
+  const char* p = nullptr;
+  if (!strncmp(s, "ESP_", 4)) p = s + 4;
+  else if (!strncasecmp(s, "AI-THINKER_", 11)) p = s + 11;
+  if (!p) return false;
+  int n = 0;
+  for (; *p; p++, n++) if (!isxdigit((unsigned char)*p)) return false;
+  return n == 6;
+}
+// Nordic's UART service, 6E400001-B5A3-F393-E0A9-E50E24DCCA9E, as it sits in an advert (little-endian).
+static const uint8_t NUS_UUID[16] = {0x9E, 0xCA, 0xDC, 0x24, 0x0E, 0xE5, 0xA9, 0xE0, 0x93, 0xF3, 0xA3, 0xB5, 0x01, 0x00, 0x40, 0x6E};
+// How close, from the signal: a skimmer sits inside the pump, so one heard this strongly while
+// standing at it is the one that matters.
+enum Closeness : uint8_t { CL_FAR = 0, CL_NEAR = 1, CL_HERE = 2 };
+inline uint8_t skimmerCloseness(int rssi) { return rssi >= -58 ? CL_HERE : rssi >= -72 ? CL_NEAR : CL_FAR; }
+inline const char* closenessName(uint8_t c) { return c == CL_HERE ? "right here" : c == CL_NEAR ? "near" : "far"; }
+
 // ---- WiFi network names ----------------------------------------------------------------------------
 struct Ssid { const char* prefix; const char* label; uint8_t kind; uint8_t conf; };
 static const Ssid SSIDS[] = {
@@ -312,6 +357,7 @@ inline Match bySsid(const char* ssid) {
   if (isP2pCamSsid(ssid)) { m.kind = K_CAMERA; m.conf = C_MED; m.label = "P2P camera"; return m; }
   if (isV380Ssid(ssid)) { m.kind = K_CAMERA; m.conf = C_MED; m.label = "V380 camera"; return m; }
   if (containsNoCase(ssid, "_VANTRUE_")) { m.kind = K_CAMERA; m.conf = C_MED; m.label = "Vantrue dashcam"; return m; }
+  if (skimmerSsid(ssid)) { m.kind = K_SKIMMER; m.conf = C_LOW; m.label = "ESP hotspot"; return m; }
   return m;
 }
 
@@ -471,13 +517,16 @@ inline Match ble(const uint8_t* mac, bool publicAddr, const char* name, const ui
   const uint8_t* mfg = nullptr;
   size_t mfgLen = 0;
   char nm[32] = "";
-  bool droneId = false, findHub = false, findHubAway = false;
+  bool droneId = false, findHub = false, findHubAway = false, uart = false;
   eachAd(payload, len, [&](uint8_t type, const uint8_t* d, size_t n) {
     if ((type == 0x02 || type == 0x03) && n >= 2) {           // 16-bit service UUIDs
       for (size_t i = 0; i + 1 < n; i += 2) {
         const uint16_t u = (uint16_t)(d[i] | (d[i + 1] << 8));
         if (uuidRow(u) && !firstUuid) firstUuid = u;
+        if (u == 0xFFE0) uart = true;                         // the serial modules' transparent UART
       }
+    } else if ((type == 0x06 || type == 0x07) && n >= 16) {   // 128-bit service UUIDs
+      for (size_t i = 0; i + 15 < n; i += 16) if (!memcmp(d + i, NUS_UUID, 16)) uart = true;
     } else if (type == 0x16 && n >= 2) {                      // service data
       const uint16_t u = (uint16_t)(d[0] | (d[1] << 8));
       if (u == 0xFFFA && n >= 3 && d[2] == 0x0D) droneId = true;
@@ -518,6 +567,9 @@ inline Match ble(const uint8_t* mac, bool publicAddr, const char* name, const ui
   }
   const Match byName = byBleName(name);
   if (byName.hit()) set(byName.kind, byName.conf, byName.label);
+  // a serial module still with its factory name is the strong sign; its UART service alone, weak
+  if (skimmerName(name)) set(K_SKIMMER, C_MED, uart ? "serial module (UART)" : "serial module");
+  if (uart) set(K_SKIMMER, C_LOW, "BLE UART");
   if (publicAddr) {
     const Match o = byOui(mac);
     if (o.hit()) set(o.kind, o.conf, o.label);

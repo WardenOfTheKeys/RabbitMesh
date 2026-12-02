@@ -496,6 +496,13 @@ static void startListening() {
   s_radioNote = bleOk ? "" : "bluetooth wouldn't start: wifi only";
   logs.add(LOG_INFO, "watch: listening%s%s", s_logPath[0] ? ", log " : "", s_logPath);
 }
+static bool s_fastBle = false;
+void fastBluetooth(bool on) { s_fastBle = on; }
+static void stopListening();
+bool listen(bool on) {
+  if (on) startListening(); else stopListening();
+  return s_listen;
+}
 static void stopListening() {
   if (!s_listen) return;
   s_listen = false;
@@ -538,7 +545,8 @@ static void bleTick(uint32_t now) {
     sc->clearResults();
     return;
   }
-  if (now - s_bleAt < 8000) return;
+  if (now - s_bleAt < (s_fastBle ? 3500u : 8000u)) return;
+  sc->setWindow(s_fastBle ? 150 : 60);           // a skimmer check listens half the time
   s_bleAt = now;
   s_bleDone = false;
   if (sc->start(3, bleDone, false)) s_bleScanning = true;

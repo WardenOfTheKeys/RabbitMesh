@@ -250,6 +250,30 @@ int main() {
     CHECK(!u.beacon(other, "", false));                                 // hidden networks: nothing to compare
   }
 
+  // ---- skimmers
+  {
+    CHECK(skimmerName("HC-08") && skimmerName("hm-10") && skimmerName("JDY-08") && skimmerName("MLT-BT05") && skimmerName("CC41-A"));
+    CHECK(!skimmerName("HC-0") && !skimmerName("Bose QC") && !skimmerName("") && !skimmerName(nullptr));
+    CHECK(skimmerSsid("ESP_1A2B3C") && skimmerSsid("AI-THINKER_ABCDEF") && !skimmerSsid("ESP_HOME") && !skimmerSsid("ESP_1A2B3"));
+    CHECK(bySsid("ESP_A1B2C3").kind == K_SKIMMER && bySsid("ESP_A1B2C3").conf == C_LOW);
+    static const uint8_t HM10[] = {0x02, 0x01, 0x06, 0x03, 0x02, 0xE0, 0xFF, 0x07, 0x09, 'H','M','S','o','f','t'};
+    Match m = bleOf(HM10, sizeof HM10);
+    CHECK(m.kind == K_SKIMMER && m.conf == C_MED && !strcmp(m.label, "serial module (UART)"));
+    static const uint8_t UART_ONLY[] = {0x03, 0x03, 0xE0, 0xFF};
+    m = bleOf(UART_ONLY, sizeof UART_ONLY);
+    CHECK(m.kind == K_SKIMMER && m.conf == C_LOW);
+    uint8_t nus[18] = {0x11, 0x07};
+    memcpy(nus + 2, NUS_UUID, 16);
+    CHECK(bleOf(nus, sizeof nus).kind == K_SKIMMER);
+    static const uint8_t NAMED[] = {0x05, 0x09, 'B','T','0','5'};
+    CHECK(bleOf(NAMED, sizeof NAMED).kind == K_SKIMMER);
+    // a tracker or a Flipper that also has a UART is what it is first
+    static const uint8_t FLIP_UART[] = {0x05, 0x03, 0x82, 0x30, 0xE0, 0xFF};
+    CHECK(bleOf(FLIP_UART, sizeof FLIP_UART).kind == K_HACKER);
+    CHECK(skimmerCloseness(-45) == CL_HERE && skimmerCloseness(-65) == CL_NEAR && skimmerCloseness(-85) == CL_FAR);
+    CHECK(groupOf(K_SKIMMER) == G_SKIMMER && !strcmp(groupName(G_SKIMMER), "skimmers"));
+  }
+
   // ---- following
   {
     // 36.85,-76.29 is Norfolk; 0.005 deg of latitude is ~556 m

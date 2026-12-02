@@ -5,7 +5,7 @@ Mesh firmware for the **LilyGo T-Deck / T-Deck Plus**, with a cyberpunk rabbit. 
 ![Neon Rabbit lock screen](docs/lock-screen.png)
 
 - **Wardriving:** LoRa mesh coverage, and WiFi + Bluetooth to a WiGLE file, with one press (**Drive mode**).
-- **Watch:** what's around you on WiFi and Bluetooth: Flock and other plate readers, police body cams and gunshot sensors; AirTags and other trackers, with a warning when one seems to be **following you**; hidden cameras, camera glasses and smart speakers (a room check); Flipper Zeros, Pwnagotchis and WiFi attacks; and drones, with where their pilot is. Plus the map of ALPR cameras around you, with warnings as you approach.
+- **Watch:** what's around you on WiFi and Bluetooth: Flock and other plate readers, police body cams and gunshot sensors; AirTags and other trackers, with a warning when one seems to be **following you**; hidden cameras, camera glasses and smart speakers (a room check); Flipper Zeros, Pwnagotchis and WiFi attacks; drones, with where their pilot is; and a **skimmer check** for the gas pump or ATM in front of you. Plus the map of ALPR cameras around you, with warnings as you approach.
 - **Signal tools:** fox hunt (LoRa, WiFi or Bluetooth, with a "which way is stronger" arrow), spectrum analyzer, RF monitor and packet log.
 - **Field tools:** MECP emergency messages, SOS, range test, trip logging with GPX, nearby-contacts radar.
 - **Themes:** Neon Rabbit, Red Team and Blue Team, and holiday costumes that come round by themselves.
