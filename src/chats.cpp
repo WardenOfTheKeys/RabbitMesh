@@ -462,7 +462,7 @@ private:
     char body[200];
     sanitize(m.text, body, sizeof(body));
     char who[28];
-    sanitize(out ? "me" : (m.sender[0] ? m.sender : "?"), who, sizeof(who));
+    sanitize(out ? "me" : (m.sender[0] ? m.sender : "(no sender)"), who, sizeof(who));
     snprintf(text, sizeof(text), "%s> %s", who, body);
     uint16_t st[12]; uint8_t ln[12];
     g.setFont(chatFont());
@@ -842,7 +842,7 @@ static String repeaterName(const uint8_t* h, uint8_t sz) {
     if ((c.type != ADV_TYPE_REPEATER && c.type != ADV_TYPE_ROOM) || memcmp(c.id.pub_key, h, sz)) continue;
     if (!n++) strlcpy(first, c.name, sizeof(first));
   }
-  if (!n) snprintf(b, sizeof(b), "%s  (unknown)", hex);
+  if (!n) snprintf(b, sizeof(b), "%s  (not in contacts)", hex);
   else if (n == 1) snprintf(b, sizeof(b), "%s  %s", hex, first);
   else snprintf(b, sizeof(b), "%s  %s or %d others", hex, first, n - 1);
   return String(b);
@@ -898,7 +898,7 @@ static void openMessageActions(ThreadView* tv, uint32_t id) {
     }, [secret] { openChannelRegionScope(secret); });
   }
   m->header("details");
-  m->info("time", [id]() -> String { HistMsg* x = history.find(id); return String(x && x->ts ? clockText(x->ts, true) : "unknown"); });
+  m->info("time", [id]() -> String { HistMsg* x = history.find(id); return String(x && x->ts ? clockText(x->ts, true) : "not recorded"); });
   if (!out) {
     m->info("route", [id]() -> String { HistMsg* x = history.find(id); if (!x) return String("");
       return x->hops == 0xFF || !x->hops ? String("direct") : String(x->hops) + (x->hops == 1 ? " hop" : " hops"); });

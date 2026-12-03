@@ -383,6 +383,7 @@ static void logFlush() {
   if (s_logPath[0] && sdMounted()) {
     File f = SD.open(s_logPath, FILE_APPEND);
     if (f) { f.print(s_logBuf); f.close(); }
+    else sdWriteFailed("camera log");
   }
   s_logBuf = "";
 }

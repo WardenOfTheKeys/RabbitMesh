@@ -38,6 +38,12 @@ int main() {
   // only RabbitMesh's own releases
   CHECK(!trustedUrl("https://github.com/someone/rabbitmesh/releases/download/v9/x-tdeck-update.bin"));
   CHECK(!trustedUrl("http://github.com/WardenOfTheKeys/rabbitmesh/releases/download/v9/x"));
+  CHECK(fromRelease("https://github.com/WardenOfTheKeys/rabbitmesh/releases/download/v0.2.2/rabbitmesh-0.2.2-tdeck-update.bin", "v0.2.2"));
+  CHECK(!fromRelease("https://github.com/WardenOfTheKeys/rabbitmesh/releases/download/v0.1.8/rabbitmesh-0.1.8-tdeck-update.bin", "v9.9.9"));
+  CHECK(!fromRelease("https://github.com/WardenOfTheKeys/rabbitmesh/releases/download/v0.2.22/x.bin", "v0.2.2"));
+  CHECK(!fromRelease("https://github.com/WardenOfTheKeys/rabbitmesh/releases/download/v0.2.2/../v0.1.8/x.bin", "v0.2.2"));
+  CHECK(!fromRelease("https://github.com/WardenOfTheKeys/rabbitmesh/releases/download/v0.2.2/x.bin", ""));
+  CHECK(fromRelease("https://github.com/WardenOfTheKeys/RabbitMesh/releases/download/v0.2.1/rabbitmesh-0.2.1-tdeck-update.bin.sig", "v0.2.1"));   // as github gives it now
   CHECK(!trustedUrl("https://github.com.evil.example/WardenOfTheKeys/rabbitmesh/releases/download/"));
 
   // the Date header: the T-Deck's photo of the log was taken at 14:22:26 UTC on 2026-11-29

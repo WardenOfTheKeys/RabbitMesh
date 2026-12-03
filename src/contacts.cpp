@@ -16,7 +16,7 @@ struct CRow {
 
 static const char* kindName(uint8_t t) {
   switch (t) { case 1: return "chat"; case 2: return "repeater"; case 3: return "room"; case 4: return "sensor"; }
-  return "?";
+  return "not given";
 }
 
 static String pathText(uint8_t pathLen) {
@@ -462,8 +462,8 @@ static void buildContact(MenuView& m, const uint8_t* pubIn) {
   m.toggle("favourite", [pub] { ContactInfo* x = g_node->contact(pub); return x && (x->flags & 1); },
            [pub] { g_node->toggleFavourite(pub); });
   m.header("details");
-  m.info("type", [pub]() -> String { ContactInfo* x = g_node->contact(pub); return String(x ? kindName(x->type) : "?"); });
-  m.info("route", [pub]() -> String { ContactInfo* x = g_node->contact(pub); return x ? pathText(x->out_path_len) : String("?"); });
+  m.info("type", [pub]() -> String { ContactInfo* x = g_node->contact(pub); return String(x ? kindName(x->type) : "contact removed"); });
+  m.info("route", [pub]() -> String { ContactInfo* x = g_node->contact(pub); return x ? pathText(x->out_path_len) : String("contact removed"); });
   m.info("last heard", [pub]() -> String { ContactInfo* x = g_node->contact(pub);
     return x && x->lastmod ? String(timeAgo(x->lastmod)) + "  " + clockText(x->lastmod, true) : String("never"); });
   m.info("position", [pub]() -> String { ContactInfo* x = g_node->contact(pub);

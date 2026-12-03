@@ -90,12 +90,13 @@ static void setMine(const uint8_t* mac, bool on) {
 
 // ---- the log ---------------------------------------------------------------------------------------
 static char s_logPath[64] = "";
-static bool s_logTried = false;
+static uint32_t s_logTriedAt = 0;
 static String s_logBuf;
 static uint32_t s_logFlushAt = 0;
 static void openLog() {
-  if (s_logTried) return;
-  s_logTried = true;
+  // one file per session; with no card yet, looked for again each minute (a card put in later works)
+  if (s_logPath[0] || (s_logTriedAt && millis() - s_logTriedAt < 60000)) return;
+  s_logTriedAt = millis() | 1;
   if (!sdMount()) return;
   if (!SD.exists("/rabbit")) SD.mkdir("/rabbit");
   if (!SD.exists("/rabbit/watch")) SD.mkdir("/rabbit/watch");
@@ -119,6 +120,7 @@ static void logFlush() {
   if (s_logPath[0] && sdMounted()) {
     File f = SD.open(s_logPath, FILE_APPEND);
     if (f) { f.print(s_logBuf); f.close(); }
+    else sdWriteFailed("watch log");
   }
   s_logBuf = "";
 }

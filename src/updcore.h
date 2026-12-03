@@ -77,6 +77,16 @@ inline bool trustedUrl(const char* url) {
   static const char* P = "https://github.com/WardenOfTheKeys/rabbitmesh/releases/download/";
   return !strncasecmp(url, P, strlen(P));
 }
+// ...and from the very release whose version was checked: ".../download/<tag>/...". The check
+// isn't over a verified connection (the signature is what's trusted), so without this, a network
+// could say "v9.9.9 is out" and hand over an older release's file, signed and genuine: a downgrade.
+inline bool fromRelease(const char* url, const char* tag) {
+  static const char* P = "https://github.com/WardenOfTheKeys/rabbitmesh/releases/download/";
+  if (!trustedUrl(url) || !tag || !*tag) return false;
+  const char* t = url + strlen(P);
+  const size_t n = strlen(tag);
+  return !strncmp(t, tag, n) && t[n] == '/' && !strstr(t + n + 1, "/") && !strstr(t, "..");
+}
 
 // An HTTP "Date" header ("Sun, 29 Nov 2026 14:22:26 GMT", RFC 7231) as seconds since 1970, or
 // 0. Every HTTPS answer carries one, so a check over WiFi can set the clock when the internet

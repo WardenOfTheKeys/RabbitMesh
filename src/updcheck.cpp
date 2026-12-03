@@ -168,7 +168,7 @@ void checkNow() {
 bool installable() {
   load();
   if (!s_latest[0] || !newer(s_latest, RABBITMESH_VERSION)) return false;
-  if (!updcore::trustedUrl(s_updUrl) || !updcore::trustedUrl(s_sigUrl)) return false;
+  if (!updcore::fromRelease(s_updUrl, s_latest) || !updcore::fromRelease(s_sigUrl, s_latest)) return false;
   const esp_partition_t* next = esp_ota_get_next_update_partition(nullptr);
   return next && next != esp_ota_get_running_partition();
 }

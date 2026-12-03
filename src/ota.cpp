@@ -1,10 +1,10 @@
 #include "ota.h"
 
 #if RABBITMESH
-// RabbitMesh installs nothing over the air. The upstream firmware's update site carries the
-// upstream firmware (installing it would replace RabbitMesh), so none of that code is built:
-// no update address, no download, nothing that writes the firmware. RabbitMesh is updated by
-// flashing it (README: Install a ready-made binary).
+// The upstream firmware's over-the-air updater is not built: its update site carries the upstream
+// firmware (installing it would replace RabbitMesh), so there's no update address, no download,
+// nothing here that writes the firmware. RabbitMesh's own WiFi updates are in updcheck.cpp (only
+// signed releases from its own GitHub, only when the user presses install); USB flashing always works.
 namespace ota {
 static const char* const NOPE = "RabbitMesh updates by flashing";
 bool supported() { return false; }
