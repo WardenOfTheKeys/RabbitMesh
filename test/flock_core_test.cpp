@@ -112,6 +112,18 @@ int main() {
     CHECK(!strcmp(w, "camera echo (weak)"));
     hitWords(w, sizeof w, T_PROBE, flock, false, false);
     CHECK(!strcmp(w, "likely camera"));
+    // riding along: heard 600 m apart, unless a mapped camera is right there
+    CHECK(!travelling(0, false) && !travelling(599, false));
+    CHECK(travelling(600, false) && travelling(5000, false));
+    CHECK(!travelling(5000, true));
+    // only a camera's own behaviour is worth mapping
+    CHECK(!worthMapping(T_OUI, atheros, false, false, false));     // the prefix alone: no
+    CHECK(!worthMapping(T_ECHO, flock, false, false, false));
+    CHECK(worthMapping(T_PROBE, flock, false, false, false));
+    CHECK(worthMapping(T_FINGERPRINT, liteon, false, false, false));
+    CHECK(!worthMapping(T_PROBE, liteon, false, false, false));    // a laptop probing
+    CHECK(!worthMapping(T_FINGERPRINT, flock, false, false, true)); // riding with you
+    CHECK(!worthMapping(T_FINGERPRINT, flock, false, true, false)); // already mapped
   }
   printf(fails ? "%d FAILED\n" : "all flock_core tests passed\n", fails);
   return fails != 0;

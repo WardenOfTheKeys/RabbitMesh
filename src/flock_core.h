@@ -108,6 +108,16 @@ inline bool vendorOnly(uint8_t tier, const uint8_t* mac, bool ble, bool confirme
 inline uint8_t rank(uint8_t tier, const uint8_t* mac, bool ble, bool confirmed) {
   return (uint8_t)(tier + (vendorOnly(tier, mac, ble, confirmed) ? 0 : 4));
 }
+// Heard at places this far apart, it's riding with you: a camera can't be heard that far off,
+// so it's a gadget in your own car (a dash cam, a hotspot) on a radio the cameras use too. A Flock
+// probe carries a few hundred metres at most; a mapped camera nearby overrides it.
+constexpr double TRAVEL_M = 600;
+inline bool travelling(double spreadM, bool confirmed) { return !confirmed && spreadM >= TRAVEL_M; }
+// Worth telling the user to add to OpenStreetMap: a probe or the fingerprint (a camera's own
+// behaviour), not just the maker's prefix, an echo or something riding along.
+inline bool worthMapping(uint8_t tier, const uint8_t* mac, bool ble, bool confirmed, bool travels) {
+  return !confirmed && !travels && tier >= T_PROBE && !vendorOnly(tier, mac, ble, confirmed);
+}
 // The words for the screen.
 inline void hitWords(char* out, size_t cap, uint8_t tier, const uint8_t* mac, bool ble, bool confirmed) {
   if (vendorOnly(tier, mac, ble, confirmed)) {

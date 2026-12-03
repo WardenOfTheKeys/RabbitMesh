@@ -294,7 +294,13 @@ struct Heard {
   float loggedLat, loggedLon;
   bool confirmed;
   int mappedM;                   // distance to the nearest mapped camera when heard, -1 none
+  float seenLat, seenLon;        // where it was first heard with a fix
+  bool seenHave;
+  float spreadM;                 // the furthest it has been heard from there: travelling() past 600 m
 };
+static bool rides(const Heard& h) { return travelling(h.spreadM, h.confirmed); }
+// The meter's order: a camera-grade hit first, and anything riding along with you last.
+static int rankOf(const Heard& h) { return rides(h) ? -1 : rank(h.tier, h.mac, h.ble, h.confirmed); }
 constexpr size_t HEARD_MAX = 32;
 static Heard s_heard[HEARD_MAX];
 static size_t s_heardN = 0;
@@ -438,6 +444,10 @@ static void heard(const Event& e) {
   const bool upgraded = e.tier > h->tier;
   if (upgraded) h->tier = e.tier;
   h->ble = e.ble; h->rssi = e.rssi; h->ch = e.ch; h->last = now;
+  if (have) {
+    if (!h->seenHave) { h->seenHave = true; h->seenLat = (float)la; h->seenLon = (float)lo; }
+    else h->spreadM = max(h->spreadM, (float)metres(h->seenLat, h->seenLon, la, lo));
+  }
   if (have && s_camN) {
     const Near n = nearestFast(s_cams, s_camN, la, lo);
     h->mappedM = n.index >= 0 ? (int)lround(n.m) : -1;
@@ -447,7 +457,7 @@ static void heard(const Event& e) {
   const int idx = (int)(h - s_heard);
   const Heard& cur = s_heard[s_lock < 0 ? 0 : s_lock];
   if (s_lock < 0 || s_lock == idx || now - cur.last > 15000 ||
-      rank(h->tier, h->mac, h->ble, h->confirmed) > rank(cur.tier, cur.mac, cur.ble, cur.confirmed)) {
+      rankOf(*h) > rankOf(cur)) {
     if (s_lock != idx) { s_meter.clear(); s_grad.clear(); s_gradSm.clear(); }
     s_lock = idx;
     s_meter.feed(e.rssi, now);
@@ -460,7 +470,7 @@ static void heard(const Event& e) {
     h->loggedAt = now; h->loggedTier = h->tier; h->loggedLat = (float)la; h->loggedLon = (float)lo;
   }
   // the alarm: camera-grade only (a Liteon laptop's probe for WiFi isn't one: flock_core.h)
-  if ((isNew || upgraded) && h->tier >= T_PROBE && !vendorOnly(h->tier, h->mac, h->ble, h->confirmed)) {
+  if ((isNew || upgraded) && h->tier >= T_PROBE && !vendorOnly(h->tier, h->mac, h->ble, h->confirmed) && !rides(*h)) {
     if (s_sound) jingle.play(&NEW_J);
     char msg[64];
     snprintf(msg, sizeof msg, "%s%s", tierWords(h->tier), h->confirmed ? " - CONFIRMED on the map" : (h->mappedM < 0 || h->mappedM > CONFIRM_M) ? " - not on the map" : "");
@@ -682,7 +692,7 @@ public:
     if (s_listen) {
       unsigned cams = 0;                          // of those in the table now, the camera-grade ones
       for (size_t i = 0; i < s_heardN; i++)
-        if (!vendorOnly(s_heard[i].tier, s_heard[i].mac, s_heard[i].ble, s_heard[i].confirmed)) cams++;
+        if (!vendorOnly(s_heard[i].tier, s_heard[i].mac, s_heard[i].ble, s_heard[i].confirmed) && !rides(s_heard[i])) cams++;
       snprintf(line, sizeof line, "LISTENING  ch %u  %lu heard, %u camera-like", HOP[s_chIdx], (unsigned long)s_heardTotal, cams);
     }
     else snprintf(line, sizeof line, "%s", s_radioNote[0] ? s_radioNote : "radio idle (wifi must be off to listen)");
@@ -690,10 +700,11 @@ public:
     // the camera the meter follows
     if (s_lock >= 0 && now - s_heard[s_lock].last < 60000) {
       const Heard& h = s_heard[s_lock];
-      const bool maker = vendorOnly(h.tier, h.mac, h.ble, h.confirmed);
-      g.setTextColor(maker ? t.dim : h.tier >= T_PROBE ? t.red : t.amber);
+      const bool maker = vendorOnly(h.tier, h.mac, h.ble, h.confirmed), along = rides(h);
+      g.setTextColor(maker || along ? t.dim : h.tier >= T_PROBE ? t.red : t.amber);
       char words[48];
-      hitWords(words, sizeof words, h.tier, h.mac, h.ble, h.confirmed);
+      if (along) snprintf(words, sizeof words, "riding with you: your own gear?");
+      else hitWords(words, sizeof words, h.tier, h.mac, h.ble, h.confirmed);
       snprintf(line, sizeof line, "%s  %s", words, h.ble ? "(bluetooth)" : "");
       g.drawString(line, 6, y); y += 16;
       g.setTextColor(t.txt);
@@ -708,10 +719,13 @@ public:
       y += mh + 4;
       // which way is stronger: "GO AHEAD-RIGHT" with an arrow up your way (direction_draw.h)
       y = dirdraw::draw(g, t, 6, y, L::W, s_grad, s_gradSm, gps.hasFix(), s_meter.have, now, gps.heard(), gps.bestSignal());
-      g.setTextColor(h.confirmed ? t.green : t.amber);
+      const bool mapIt = worthMapping(h.tier, h.mac, h.ble, h.confirmed, along);
+      g.setTextColor(h.confirmed ? t.green : mapIt ? t.amber : t.dim);
       if (h.confirmed) snprintf(line, sizeof line, "CONFIRMED: mapped camera %d m away", h.mappedM);
+      else if (along) snprintf(line, sizeof line, "heard %.1f km apart: not a fixed camera", h.spreadM / 1000.0f);
       else if (!s_camN) snprintf(line, sizeof line, "no camera map loaded to check against");
-      else snprintf(line, sizeof line, "not on the map: worth adding to OpenStreetMap");
+      else if (mapIt) snprintf(line, sizeof line, "not on the map: worth adding to OpenStreetMap");
+      else snprintf(line, sizeof line, "not on the map; a weak match: check first");
       g.drawString(line, 6, y); y += 18;
     } else {
       g.setTextColor(t.dim);
