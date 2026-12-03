@@ -137,13 +137,17 @@ inline const char* line(Kind k, unsigned n = 0) {
     return b;
   }
   const bool rabbit = rabbitScene(nav.theme().scene);
-  if (rabbit && rabbitChatKind(k) && random(3) == 0) {             // RabbitMesh: a holiday's own lines, a third of the time
-    const char* hl = rabbitHolidayLine(nav.theme().scene);
-    if (hl) return hl;
-  }
-  if (rabbit && rabbitChatKind(k) && random(RARE_ODDS) == 0) {    // RabbitMesh: now and then, a rare line
-    static Deck rare;
+  const ThemeTalk* tt = rabbit ? themeTalk(nav.theme().scene) : nullptr;
+  if (rabbit && rabbitChatKind(k) && random(RARE_ODDS) == 0) {    // RabbitMesh: now and then, the roll call
+    static Deck rare, rareTheme;
+    if (tt && random(2) == 0) return tt->rare.l[deal(rareTheme, tt->rare.n)];
     return R_RARE_L[deal(rare, (uint8_t)(sizeof(R_RARE_L) / sizeof(R_RARE_L[0])))];
+  }
+  if (tt && rabbitChatKind(k) && random(tt->oneIn) == 0) {         // RabbitMesh: the theme's own lines
+    static Deck themed;
+    static uint8_t themedScene = 0xFF;
+    if (themedScene != tt->scene) { themed = Deck(); themedScene = tt->scene; }
+    return tt->lines.l[deal(themed, tt->lines.n)];
   }
   const Set& s = (rabbit ? RABBIT_SETS : SETS)[k];
   return s.l[deal(decks[k], s.n)];

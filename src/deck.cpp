@@ -576,7 +576,6 @@ bool tripOn() { return s_trip.on; }
 void tripSet(bool on) { if (on && !s_trip.on) tripStart(); else if (!on && s_trip.on) tripStop(); }
 double tripDistM() { return s_trip.distM; }
 uint32_t tripMovingS() { return s_trip.movingS; }
-double tripMaxMps() { return s_trip.maxMps; }
 const char* tripGpx() { return s_gpxPath; }
 
 void openMonitor() { nav.push(new MonitorView()); }

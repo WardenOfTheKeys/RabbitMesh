@@ -7,6 +7,9 @@
 #include "app.h"
 #include "fieldtools.h"
 #include "wardrive.h"   // RabbitMesh: the coverage overlay
+#include "watch.h"      // RabbitMesh: where Watch found things
+#include "flock.h"      // RabbitMesh: mapped plate readers
+#include "mapsym.h"
 #include "node.h"
 #include "dataio.h"
 #include "netwifi.h"
@@ -504,6 +507,37 @@ public:
         g.fillCircle(x, y, 4, t.bg);
         g.fillCircle(x, y, 3, g.color565(c >> 16, (c >> 8) & 0xFF, c & 0xFF));
       }
+    }
+    // Finds (RabbitMesh): mapped plate readers round you, then where Watch heard something while
+    // there was a GPS fix: a symbol per kind (mapsym.h), and a tracker that may be following you
+    // in red, its places joined. The switch is in Watch's menu.
+    if (watch::onMap()) {
+      // The area shown, in degrees with a margin, so the thousands of mapped cameras loaded
+      // are skipped with two compares instead of each being projected.
+      const double w0 = p.ox, s0 = (double)L::W / p.k, h0 = (double)MAP_H / p.k, mg = 20 / p.k;
+      const float loW = (float)x2lon(w0 - mg, p.z), loE = (float)x2lon(w0 + s0 + mg, p.z);
+      const float laN = (float)y2lat(p.oy - mg, p.z), laS = (float)y2lat(p.oy + h0 + mg, p.z);
+      struct Ctx { Canvas& g; const Theme& t; const Proj& p; int lx, ly; bool lf; float loW, loE, laN, laS; };
+      Ctx c{g, t, p, 0, 0, false, loW, loE, laN, laS};
+      flockhunt::eachMapped([](void* v, float la, float lo, int dir) {
+        Ctx& c = *(Ctx*)v;
+        if (lo < c.loW || lo > c.loE || la > c.laN || la < c.laS) return;
+        const int x = scrX(c.p, lo), y = scrY(c.p, la);
+        if (x < -16 || x > L::W + 16 || y < MAP_Y - 16 || y > L::H + 16) return;
+        mapsym::mappedCamera(c.g, c.t, x, y, dir);
+      }, &c);
+      watch::eachPlace([](void* v, float la, float lo, uint8_t gr, bool fol, int k) {
+        Ctx& c = *(Ctx*)v;
+        const int x = scrX(c.p, lo), y = scrY(c.p, la);
+        if (fol && k && c.lf) {                                 // join a follower's places, dashed
+          const int dx = x - c.lx, dy = y - c.ly, n = (abs(dx) + abs(dy)) / 6 + 1;
+          for (int s = 0; s < n; s += 2)
+            c.g.drawLine(c.lx + dx * s / n, c.ly + dy * s / n, c.lx + dx * (s + 1) / n, c.ly + dy * (s + 1) / n, tooldraw::BAD);
+        }
+        c.lx = x; c.ly = y; c.lf = fol;
+        if (x < -12 || x > L::W + 12 || y < MAP_Y - 12 || y > L::H + 12) return;
+        mapsym::find(c.g, c.t, x, y, gr, fol);
+      }, &c);
     }
     // Breadcrumb trail (field tools): the path walked, and a flag at the start.
     size_t tn = 0;

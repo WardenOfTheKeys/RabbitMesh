@@ -155,13 +155,14 @@ inline double radarStep(double rangeM, bool miles, int d) {
 // ---- trip --------------------------------------------------------------------------------------
 // Distance only counts a step of at least STEP_M (GPS wander parked in one spot is not a
 // walk), and a jump of more than JUMP_M in one fix is a glitch, not a drive. Moving time
-// counts the seconds spent above MOVING_MPS.
+// counts the seconds spent above MOVING_MPS. No speed is kept or shown: the vehicle shows it, and it
+// tells you nothing about the mesh.
 struct Trip {
   static constexpr double STEP_M = 8, JUMP_M = 1500, MOVING_MPS = 0.7;
   bool on = false, have = false;
   double lat0 = 0, lon0 = 0;                  // the start
   double lat = 0, lon = 0;                    // the last counted point
-  double distM = 0, maxMps = 0, curMps = 0;
+  double distM = 0;
   uint32_t startS = 0, movingS = 0, lastS = 0;
   float alt = 0, altMin = 0, altMax = 0, climbM = 0, altRef = 0;
   bool haveAlt = false;
@@ -183,20 +184,15 @@ struct Trip {
     const double d = metres(lat, lon, la, lo);
     const uint32_t dt = nowS > lastS ? nowS - lastS : 0;
     if (d > JUMP_M && dt < 30) return false;
-    if (d < STEP_M) { if (dt > 5) curMps = 0; return false; }
+    if (d < STEP_M) return false;
     distM += d;
     const double mps = dt ? d / dt : 0;
-    curMps = mps;
-    if (mps > maxMps && mps < 90) maxMps = mps;          // 90 m/s: a GPS glitch, not a car
-    if (mps >= MOVING_MPS) movingS += dt;
+    if (mps >= MOVING_MPS) movingS += dt;                // only to tell moving from parked
     lat = la; lon = lo; lastS = nowS;
     return true;
   }
-  double avgMps() const { return movingS ? distM / movingS : 0; }
 };
 
-inline double speedUnits(double mps, bool miles) { return miles ? mps * 2.236936 : mps * 3.6; }
-inline const char* speedName(bool miles) { return miles ? "mph" : "km/h"; }
 
 // ---- GPX ---------------------------------------------------------------------------------------
 // A track file that is complete after every point: the closing tags are written after

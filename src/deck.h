@@ -7,7 +7,7 @@
 //               the region's duty-cycle limit where there is one
 //   Nearby      contacts with a position on a radar scope round you, nearest first,
 //               distance and bearing; open one for its details
-//   Trip        distance, moving time, top speed and a GPX track: no screen of its own since
+//   Trip        distance, moving time and a GPX track: no screen of its own since
 //               v0.2.0 (a truck cab blocks the GPS too often for a speedometer); Drive runs it
 //
 // Batch 2 added the Spectrum analyzer (spectrum.h) and MECP (mecp.h). The hub also opens
@@ -38,7 +38,6 @@ namespace deck {
   void tripSet(bool on);       // start a fresh trip / stop it
   double tripDistM();
   uint32_t tripMovingS();
-  double tripMaxMps();
   const char* tripGpx();       // the GPX track's path, "" if none
 }
 

@@ -71,8 +71,8 @@ esptool.py --chip esp32s3 write_flash 0x10000 rabbitmesh-0.1.0-tdeck-update.bin 
 | ![Drive](docs/tool-drive.png) | ![Watch](docs/tool-watch.png) | ![Fox hunt](docs/tool-fox.png) |
 | **Drive summary** | **Flock cameras** | **Skimmer check** |
 | ![Drive summary](docs/tool-drive-summary.png) | ![Flock cameras](docs/tool-flock.png) | ![Skimmer check](docs/tool-skimmer.png) |
-| **WiFi + BT wardrive** | **Mesh wardrive** | |
-| ![WiFi + BT wardrive](docs/tool-wifibt.png) | ![Mesh wardrive](docs/tool-wardrive.png) | |
+| **WiFi + BT wardrive** | **Mesh wardrive** | **Finds on the map** |
+| ![WiFi + BT wardrive](docs/tool-wifibt.png) | ![Mesh wardrive](docs/tool-wardrive.png) | ![Finds on the map](docs/tool-map-finds.png) |
 
 Each tool says what it's waiting for, such as `needs: gps fix ok, sd card NO`. The details of every tool are in **[docs/TOOLS.md](docs/TOOLS.md)**.
 

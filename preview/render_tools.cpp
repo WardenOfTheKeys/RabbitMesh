@@ -2,6 +2,7 @@
 // names and addresses are made up to fill the screens.
 #include "themes.h"
 #include "tool_draw.h"
+#include "mapsym.h"
 #include <cstdio>
 #include <string>
 #include <cstdlib>
@@ -117,5 +118,27 @@ int main(int argc, char** argv) {
     x.link = x.hasWe && n.w < n.u ? n.w : n.u; x.seen = n.s; }
   mw.more = 3; mw.phase = 0.4f;
   clear(); meshWd(d, t, mw); save(d, "tool_meshwd", t, "Wardrive");
+
+  // The map with finds on it (mapview.cpp draws these over the tiles): roads, the route
+  // driven, a symbol where each kind was heard, a follower's places joined, mapped cameras.
+  clear();
+  d.fillRect(0, BODY_Y, W, H - BODY_Y, t.panel);
+  for (int y = BODY_Y + 30; y < H; y += 62) d.fillRect(0, y, W, 5, mix(t.panel, t.dim, 0.35f));
+  for (int x = 40; x < W; x += 90) d.fillRect(x, BODY_Y, 5, H - BODY_Y, mix(t.panel, t.dim, 0.35f));
+  for (int i = 0; i < 6; i++) { d.drawLine(20 + i * 50, 200 - i * 22, 70 + i * 50, 178 - i * 22, t.amber); d.drawLine(20 + i * 50, 201 - i * 22, 70 + i * 50, 179 - i * 22, t.amber); }
+  mapsym::mappedCamera(d, t, 133, 64, 135);
+  mapsym::mappedCamera(d, t, 223, 126, 270);
+  mapsym::find(d, t, 60, 180, 1, false);
+  mapsym::find(d, t, 200, 196, 3, false);
+  mapsym::find(d, t, 290, 92, 5, false);
+  mapsym::find(d, t, 262, 205, 6, false);
+  mapsym::find(d, t, 30, 92, 4, false);
+  { const int px[] = {84, 168, 246}, py[] = {146, 110, 70};
+    for (int k = 1; k < 3; k++) { const int dx = px[k] - px[k - 1], dy = py[k] - py[k - 1], n = (abs(dx) + abs(dy)) / 6 + 1;
+      for (int s2 = 0; s2 < n; s2 += 2) d.drawLine(px[k - 1] + dx * s2 / n, py[k - 1] + dy * s2 / n, px[k - 1] + dx * (s2 + 1) / n, py[k - 1] + dy * (s2 + 1) / n, BAD); }
+    for (int k = 0; k < 3; k++) mapsym::find(d, t, px[k], py[k], 2, true); }
+  mapsym::find(d, t, 110, 218, 2, false);
+  d.fillCircle(296, 164, 7, t.white); d.fillCircle(296, 164, 5, t.blue);
+  save(d, "tool_map_finds", t, "Map", "Watch finds shown");
   return 0;
 }

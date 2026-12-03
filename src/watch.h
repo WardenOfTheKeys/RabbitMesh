@@ -32,6 +32,10 @@ namespace watch {
   // What Watch made of this address, if it recognised it ("Ring camera", "AirTag / Find My"), or
   // null: for the WiFi + BT wardrive's lists.
   const char* labelFor(const uint8_t* mac, bool ble);
+  // For the map: every place a find was heard with a GPS fix (up to 4 each), with its group and
+  // whether it may be following you. Your own gear is left out. place counts 0.. per find.
+  bool onMap();                                           // the switch in the Watch menu
+  void eachPlace(void (*fn)(void* ctx, float lat, float lon, uint8_t group, bool follow, int place), void* ctx);
   // For the Watch menu (flock.cpp): what's around, alert switches, and the live list.
   void addMenuRows(MenuView& v);
   void openLive();

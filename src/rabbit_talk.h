@@ -59,23 +59,61 @@ static const char* const R_RARE_L[] = {
 constexpr uint8_t RARE_ODDS = 25;
 inline bool rabbitChatKind(uint8_t k) { return k == MORNING || k == DAY || k == EVENING || k == LATE || k == POKE; }
 
-// The holidays: on a holiday's scene, a third of his greetings and pokes are the season's.
-static const char* const R_HAL_L[] = {"Trick or treat, choom!", "Spooky packets tonight.", "Boo! Did I scare you?", "Ghosts on the mesh..."};
-static const char* const R_THX_L[] = {"Grateful for repeaters.", "Pass the carrots, choom.", "Thankful for good SNR.", "Happy Thanksgiving!"};
-static const char* const R_XMS_L[] = {"Merry Christmas, choom!", "Snow on the antennas.", "Jingle all the packets.", "Ho ho hop!"};
-static const char* const R_NYR_L[] = {"Happy New Year, choom!", "New year, new hops.", "3... 2... 1... Hop!", "Resolution: more nodes."};
-static const char* const R_EAS_L[] = {"Happy Easter!", "Found any eggs yet?", "Easter bunny on duty.", "Egg hunt: still looking."};
-static const char* const R_JUL_L[] = {"Happy 4th of July!", "Fireworks on the grid!", "Red, white and packets.", "Light up the mesh!"};
-inline const char* rabbitHolidayLine(uint8_t scene) {
-  const char* const* L = nullptr;
-  switch (scene) {
-    case SCENE_RHALLOWEEN: L = R_HAL_L; break;
-    case SCENE_RTHANKS:    L = R_THX_L; break;
-    case SCENE_RXMAS:      L = R_XMS_L; break;
-    case SCENE_RNEWYEAR:   L = R_NYR_L; break;
-    case SCENE_REASTER:    L = R_EAS_L; break;
-    case SCENE_RJULY4:     L = R_JUL_L; break;
-    default: return nullptr;
-  }
-  return L[random(4)];
+// Each theme's own lines, for greetings and pokes (rabbitChatKind): half the time in Red Team and
+// Blue Team (they are the theme), a third of the time on a holiday. And now and then (RARE_ODDS)
+// the Shiftylab roll call, in the theme's own words as often as the plain ones.
+static const char* const R_RED_L[] = {
+  "Shh. We're in scope.", "Who left SSH open?", "Password123? Classic.", "Red team, ready team.",
+  "Phish? I prefer carrots.", "Pivoting to the kitchen.", "Root before breakfast.", "Exfil: one (1) carrot.",
+  "Stealth mode: ears down.", "Read the scope. Twice.", "Tailgating the packets.", "Badge cloned. Kidding.",
+  "Lockpicks? Never met 'em.", "Persistence: I'm a rabbit."};
+static const char* const R_RED_RARE[] = {"Shiftylab: still in scope?", "Shiftylab owes me a shell.", "Got creds for Shiftylab?"};
+static const char* const R_BLUE_L[] = {
+  "SOC's quiet. Too quiet.", "Patch Tuesday again?", "Logs don't lie, choom.", "Alert fatigue is real.",
+  "Coffee, then triage.", "Who clicked the link?", "Firewall: still a wall.", "MFA or no carrots.",
+  "False positive. Again.", "SIEM says hi.", "Ticket closed. Hop!", "Rotating keys and ears.",
+  "Least privilege, max hop.", "Blue team: no sleep."};
+static const char* const R_BLUE_RARE[] = {"Alert: Shiftylab went dark.", "Shiftylab: unknown device?", "Open a ticket: Shiftylab."};
+static const char* const R_HAL_L[] = {
+  "Trick or treat, choom!", "Spooky packets tonight.", "Boo! Did I scare you?", "Ghosts on the mesh...",
+  "Ears up: something moved.", "This mesh is haunted.", "Candy for packets?", "Zombie node detected.",
+  "Costume: a repeater.", "The moon's huge tonight.", "Beware the dead zone.", "Bats in the antenna."};
+static const char* const R_HAL_RARE[] = {"Shiftylab ghosted us.", "Is Shiftylab a ghost now?"};
+static const char* const R_THX_L[] = {
+  "Grateful for repeaters.", "Pass the carrots, choom.", "Thankful for good SNR.", "Happy Thanksgiving!",
+  "Gobble gobble, choom.", "Stuffed. Like a buffer.", "Leftovers for days.", "Carrot casserole?",
+  "Pie first. Packets after.", "Grateful for 4 hops.", "Turkey nap: low power."};
+static const char* const R_THX_RARE[] = {"Save Shiftylab a plate?", "Shiftylab: pie or packets?"};
+static const char* const R_XMS_L[] = {
+  "Merry Christmas, choom!", "Snow on the antennas.", "Jingle all the packets.", "Ho ho hop!",
+  "Deck the mesh!", "Naughty or nice node?", "All I want is SNR.", "Elves run the repeaters.",
+  "Silent night, busy mesh.", "Unwrap your messages!", "Sleigh bells, LoRa bells."};
+static const char* const R_XMS_RARE[] = {"Shiftylab: naughty list?", "Shiftylab's gift: a node?"};
+static const char* const R_NYR_L[] = {
+  "Happy New Year, choom!", "New year, new hops.", "3... 2... 1... Hop!", "Resolution: more nodes.",
+  "Auld lang syne, choom.", "Champagne for repeaters!", "Same mesh, new year.", "Midnight hop incoming!",
+  "Confetti in my ears.", "Year of the rabbit? Yes."};
+static const char* const R_NYR_RARE[] = {"Shiftylab: missed midnight?", "Shiftylab's resolution: mesh"};
+static const char* const R_EAS_L[] = {
+  "Happy Easter!", "Found any eggs yet?", "Easter bunny on duty.", "Egg hunt: still looking.",
+  "Hop season is open.", "Not that kind of bunny.", "Eggs-cellent signal.", "Chocolate? For me?",
+  "Basket full of packets.", "Hunting eggs and nodes.", "Peeps on the mesh."};
+static const char* const R_EAS_RARE[] = {"Shiftylab hid the eggs?", "Shiftylab took my basket!"};
+static const char* const R_JUL_L[] = {
+  "Happy 4th of July!", "Fireworks on the grid!", "Red, white and packets.", "Light up the mesh!",
+  "Boom! New repeater!", "Sparklers and packets.", "Grill's on. Mesh too.", "Land of the free mesh.",
+  "Ears plugged. Fireworks.", "Hot dogs, hot nodes.", "Ooooh. Aaaah. Packets."};
+static const char* const R_JUL_RARE[] = {"Shiftylab brought sparklers?", "Shiftylab: BBQ or mesh?"};
+
+struct ThemeTalk { uint8_t scene; Set lines; Set rare; uint8_t oneIn; };   // oneIn: how often its own lines come
+#define TS(a) {a, (uint8_t)(sizeof(a) / sizeof(a[0]))}
+static const ThemeTalk THEME_TALK[] = {
+  {SCENE_REDTEAM, TS(R_RED_L), TS(R_RED_RARE), 2},     {SCENE_BLUETEAM, TS(R_BLUE_L), TS(R_BLUE_RARE), 2},
+  {SCENE_RHALLOWEEN, TS(R_HAL_L), TS(R_HAL_RARE), 3},  {SCENE_RTHANKS, TS(R_THX_L), TS(R_THX_RARE), 3},
+  {SCENE_RXMAS, TS(R_XMS_L), TS(R_XMS_RARE), 3},       {SCENE_RNEWYEAR, TS(R_NYR_L), TS(R_NYR_RARE), 3},
+  {SCENE_REASTER, TS(R_EAS_L), TS(R_EAS_RARE), 3},     {SCENE_RJULY4, TS(R_JUL_L), TS(R_JUL_RARE), 3}};
+#undef TS
+inline const ThemeTalk* themeTalk(uint8_t scene) {
+  for (const auto& tt : THEME_TALK) if (tt.scene == scene) return &tt;
+  return nullptr;                                  // the Neon Rabbit: its lines are the usual ones
 }

@@ -54,6 +54,7 @@ static bool s_loaded = false, s_sound = true;
 static bool s_alertOn[G_COUNT] = {false, true, true, false, true, true, false};
 static uint8_t s_mineMacs[16][6];
 static uint8_t s_mineN = 0;
+static bool s_onMap = true;                   // show finds on the map
 static void load() {
   if (s_loaded) return;
   s_loaded = true;
@@ -61,6 +62,7 @@ static void load() {
   if (!p.begin("rm-watch", true)) return;
   for (int g = 1; g < G_COUNT; g++) { char k[4] = {'a', (char)('0' + g), 0}; s_alertOn[g] = p.getBool(k, s_alertOn[g]); }
   s_sound = p.getBool("snd", true);
+  s_onMap = p.getBool("map", true);
   s_mineN = (uint8_t)(p.getBytes("mine", s_mineMacs, sizeof s_mineMacs) / 6);
   p.end();
 }
@@ -69,6 +71,7 @@ static void save() {
   if (!p.begin("rm-watch", false)) return;
   for (int g = 1; g < G_COUNT; g++) { char k[4] = {'a', (char)('0' + g), 0}; p.putBool(k, s_alertOn[g]); }
   p.putBool("snd", s_sound);
+  p.putBool("map", s_onMap);
   p.putBytes("mine", s_mineMacs, s_mineN * 6);
   p.end();
 }
@@ -688,6 +691,20 @@ private:
 
 void openSkimmerCheck() { nav.push(new SkimmerView()); }
 
+bool onMap() { load(); return s_onMap; }
+void eachPlace(void (*fn)(void* ctx, float lat, float lon, uint8_t group, bool follow, int place), void* ctx) {
+  Seen* t = s_seen;
+  if (!t) return;
+  for (int i = 0; i < CAP; i++) {
+    const Seen& s = t[i];
+    if (!s.used || s.mine) continue;
+    const uint8_t gr = groupOf(s.kind);
+    if (gr == G_NONE) continue;
+    const bool fol = followingNow(s);
+    for (int k = 0; k < s.trail.n; k++) fn(ctx, s.trail.lat[k], s.trail.lon[k], gr, fol, k);
+  }
+}
+
 void addMenuRows(MenuView& v) {
   load();
   v.header("what's around");
@@ -708,6 +725,7 @@ void addMenuRows(MenuView& v) {
     v.toggle(LABEL[g], [g] { return s_alertOn[g]; }, [g] { s_alertOn[g] = !s_alertOn[g]; save(); });
   }
   v.toggle("alert sounds", [] { return s_sound; }, [] { s_sound = !s_sound; save(); });
+  v.toggle("finds on the map", [] { return s_onMap; }, [] { s_onMap = !s_onMap; save(); });
   v.info("yours", []() -> String { return String(s_mineN) + " marked: no alerts"; });
 }
 

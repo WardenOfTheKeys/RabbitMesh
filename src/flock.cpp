@@ -122,6 +122,9 @@ static void readInfo() {
   f.close();
 }
 uint32_t mappedCount() { if (!s_infoRead) readInfo(); return s_info.count; }
+void eachMapped(void (*fn)(void* ctx, float lat, float lon, int dir), void* ctx) {
+  for (size_t i = 0; i < s_camN; i++) fn(ctx, s_cams[i].lat, s_cams[i].lon, s_cams[i].dir);
+}
 
 static void loadAround(double la, double lo) {
   s_loadedKey = cellKey(la, lo);
