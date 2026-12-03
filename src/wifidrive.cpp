@@ -17,6 +17,7 @@
 #include "regional.h"
 #include "netwifi.h"
 #include "ui.h"
+#include "tool_draw.h"
 #include "wigle_core.h"
 #include "btmaker_core.h"
 #include "flock.h"
@@ -58,7 +59,7 @@ static wifi_event_id_t s_wifiEvtId = 0;
 static uint32_t s_wifiScanStart = 0;
 static uint16_t s_wifiNow = 0, s_bleNow = 0;   // in range in the last scan, fix or not
 static String s_buf;
-static String s_recent[6];
+static tooldraw::WbRow s_recent[6];       // the latest seen, for the live page
 // Lately seen, one per address, for "follow one" (the fox hunt); see recent().
 static constexpr size_t CANDS = 24;
 static Recent s_cands[CANDS];
@@ -145,14 +146,15 @@ static void flush() {
 // address (most phones, for privacy) says so: that address changes, it isn't the device's own.
 static void remember(bool ble, const uint8_t mac[6], int ch, int rssi, bool open, bool randomAddr, const char* name, int mfgr) {
   noteCand(ble, mac, ch, rssi, randomAddr, name, mfgr);
-  char top[48], m[18], sub[72], shown[32];
-  shownName(shown, sizeof shown, ble, name, mfgr);
-  snprintf(top, sizeof top, "%s %4d  %.30s", ble ? "BT  " : (open ? "OPEN" : "WiFi"), rssi, shown);
+  char m[18];
+  tooldraw::WbRow& r = s_recent[s_recentNext];
+  r.kind = ble ? 2 : open ? 1 : 0;
+  r.rssi = rssi;
+  shownName(r.name, sizeof r.name, ble, name, mfgr);
   macString(m, mac);
   const char* what = watch::labelFor(mac, ble);           // what Watch recognised it as, if anything
-  if (ble) snprintf(sub, sizeof sub, "#      %s%s%s%s", m, randomAddr ? "  (random)" : "", what ? "  " : "", what ? what : "");
-  else snprintf(sub, sizeof sub, "#      %s  ch %d%s%s", m, ch, what ? "  " : "", what ? what : "");
-  s_recent[s_recentNext] = String(top) + "\n" + sub;
+  if (ble) snprintf(r.sub, sizeof r.sub, "%s%s%s%s", m, randomAddr ? "  (random)" : "", what ? "  " : "", what ? what : "");
+  else snprintf(r.sub, sizeof r.sub, "%s  ch %d%s%s", m, ch, what ? "  " : "", what ? what : "");
   s_recentNext = (s_recentNext + 1) % 6;
 }
 
@@ -245,7 +247,7 @@ static void start() {
   if (!s_wifiEvtId) s_wifiEvtId = WiFi.onEvent([](arduino_event_id_t, arduino_event_info_t) { s_wifiDoneEvt = true; },
                                                ARDUINO_EVENT_WIFI_SCAN_DONE);
   s_buf = "";
-  for (auto& r : s_recent) r = "";
+  for (auto& r : s_recent) r = tooldraw::WbRow();
   s_startedAt = s_flushAt = millis();
   logs.add(LOG_INFO, "wifi/bt wardrive started: %s", s_path);
 }
@@ -390,41 +392,45 @@ static String elapsed(uint32_t ms) {
   return String(b);
 }
 
-static void livePage() {
-  auto* v = new TextPageView("WiFi + BT wardrive", [](std::vector<String>& out) {
-    out.push_back(s_on ? String(">> SCANNING  ") + elapsed(millis() - s_startedAt) : String("stopped"));
-    if (!needs::met(needs::GPS | needs::SD_CARD)) out.push_back(String("#") + needs::line(needs::GPS | needs::SD_CARD) + " (to log)");
+class LiveView : public View {
+public:
+  void tick() override { if (millis() - _at > (s_on ? 150u : 1000u)) { _at = millis(); dirty = true; } }   // the dot pulses
+  void draw(Canvas& g) override {
+    drawHeader(g, "WiFi + BT wardrive", "");
+    tooldraw::WifiBtModel m;
+    m.on = s_on;
+    strlcpy(m.time, elapsed(millis() - s_startedAt).c_str(), sizeof m.time);
     double la, lo;
-    out.push_back(fix(la, lo) ? String("gps   ") + String(la, 5) + ", " + String(lo, 5) + "  " + gps.fix().satellites + " sats"
-                              : String("gps   no fix yet - scanning, logging starts with one"));
-    if (!fix(la, lo)) out.push_back(String("#      ") + needs::gpsWait());
-    out.push_back(String("wifi  ") + s_wifiNow + " in range, " + s_wifiN + " logged, " + s_openN + " open" +
-                  (s_wifiOn ? (s_wifiNote[0] ? String("  (") + s_wifiNote + ")" : String("")) : String("  (scanning off)")));
-    out.push_back(String("bt    ") + s_bleNow + " in range, " + s_bleN + " logged" +
-                  (s_bleOn ? (s_bleNote[0] ? String("  (") + s_bleNote + ")" : String("")) : String("  (scanning off)")));
-    out.push_back(String("rows  ") + s_rows + (s_full ? String("  (table full: ") + s_full + " not logged)" : String("")));
-    const uint32_t let = (s_wifiSeen ? s_wifiSeen->forgotten : 0) + (s_bleSeen ? s_bleSeen->forgotten : 0);
-    if (let) out.push_back(String("#") + let + " far behind you let go to make room (seen again: a new row)");
+    m.fix = fix(la, lo);
+    if (m.fix) snprintf(m.gps, sizeof m.gps, "GPS %u sats", (unsigned)gps.fix().satellites);
+    else strlcpy(m.gps, "NO GPS FIX", sizeof m.gps);
+    m.wifiOn = s_wifiOn; m.bleOn = s_bleOn;
+    m.wifiNow = s_wifiNow; m.wifiN = s_wifiN; m.openN = s_openN; m.bleNow = s_bleNow; m.bleN = s_bleN; m.rows = s_rows;
     const char* file = strrchr(s_path, '/');        // the name only: the folder is on the menu
-    out.push_back(s_path[0] ? String("log   ") + (file ? file + 1 : s_path) : String("log   none (") + needs::sdShort() + ")");
-    out.push_back("");
-    bool any = false;
+    m.fileOk = s_path[0];
+    if (m.fileOk) strlcpy(m.file, file ? file + 1 : s_path, sizeof m.file);
+    else snprintf(m.file, sizeof m.file, "no log: %s", needs::sdShort());
+    auto note = [&](const String& n) { if (m.nNotes < 3) strlcpy(m.notes[m.nNotes++], n.c_str(), sizeof m.notes[0]); };
+    if (!m.fix) note(String("logging starts with a gps fix: ") + needs::gpsWait());
+    if (s_wifiOn && s_wifiNote[0]) note(String("wifi: ") + s_wifiNote);
+    if (s_bleOn && s_bleNote[0]) note(String("bluetooth: ") + s_bleNote);
+    if (s_full) note(String("table full: ") + s_full + " not logged");
+    const uint32_t let = (s_wifiSeen ? s_wifiSeen->forgotten : 0) + (s_bleSeen ? s_bleSeen->forgotten : 0);
+    if (let) note(String("#") + let + " far behind you let go to make room");
     for (int i = 0; i < 6; i++) {
-      const String& r = s_recent[(s_recentNext + 5 - i) % 6];
-      if (!r.length()) continue;
-      const int nl = r.indexOf('\n');                // the name line, then its address line
-      out.push_back(nl < 0 ? r : r.substring(0, nl));
-      if (nl >= 0) out.push_back(r.substring(nl + 1));
-      any = true;
+      const tooldraw::WbRow& r = s_recent[(s_recentNext + 5 - i) % 6];
+      if (r.name[0]) m.recent[m.nRecent++] = r;
     }
-    if (!any) out.push_back(s_on ? "nothing seen yet" : "");
-    out.push_back("");
-    out.push_back(s_on ? "press: stop" : "press: start");
-    out.push_back("#to walk one down with the arrow: menu > follow one");
-  }, 1000);
-  v->onPress = [] { if (s_on) stop(); else start(); };
-  nav.push(v);
-}
+    m.phase = millis() / 1000.0f;
+    tooldraw::drawName = drawUtf8;
+    tooldraw::wifiBt(g, nav.theme(), m);
+  }
+  void press() override { if (s_on) stop(); else start(); dirty = true; }
+  bool coasts() override { return false; }
+private:
+  uint32_t _at = 0;
+};
+static void livePage() { nav.push(new LiveView()); }
 
 // Pick one of what it has seen lately and follow it in the fox hunt: the signal meter, the
 // Geiger click and, walking with a GPS fix, the "which way is stronger" arrow.

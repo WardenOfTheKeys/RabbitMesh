@@ -5,4 +5,5 @@
 
 namespace bricks {
   void open();
+  unsigned long best();        // the best score kept (0: never played), for the Deck tile
 }

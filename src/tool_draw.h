@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "deck_draw.h"
+#include "wardrive_core.h"
 
 namespace tooldraw {
 using deckdraw::W;
@@ -93,7 +94,7 @@ inline void card(G& g, const Theme& t, int x, int y, int w, int h, const char* l
   if (detail && *detail) {
     g.setFont(&fonts::Font0);
     g.setTextColor(dc, t.panel);
-    fitString(g, detail, x + 5, y + h - 11, w - 9);
+    fitString(g, detail, x + 5, y + h - 10, w - 9);
   }
 }
 
@@ -563,6 +564,192 @@ inline int fox(G& g, const Theme& t, const FoxModel& m) {
   snprintf(b, sizeof b, "m: mode   </>: target   s: sound %s   p: reset peak", m.sound ? "off" : "on");
   g.drawString(b, (W - g.textWidth(b)) / 2, H - 11);
   return slot;
+}
+
+// ---- the running strip, shared by the wardrives ---------------------------------------------
+// "● SCANNING 12m03s" (the dot pulses) or "STOPPED", and the GPS on the right. Returns y under it.
+template <class G>
+inline int runStrip(G& g, const Theme& t, int y, bool on, const char* word, const char* time, bool fix, const char* gpsText, float phase) {
+  char b[40];
+  if (on) {
+    const float p = sinf(phase * 4) * 0.5f + 0.5f;
+    g.fillCircle(11, y + 8, 4, mix(t.red, t.panel, 0.5f * p));
+  } else g.drawCircle(11, y + 8, 4, t.dim);
+  g.setFont(&fonts::Font2);
+  g.setTextColor(on ? t.white : t.dim);
+  snprintf(b, sizeof b, on ? "%s  %s" : "%s", on ? word : "STOPPED", time);
+  g.drawString(b, 20, y);
+  const int cw = 8 + 6 * (int)strlen(gpsText);
+  chip(g, t, W - 6 - cw, y + 2, gpsText, fix ? t.green : t.amber);
+  return y + 19;
+}
+
+// ---- the WiFi + BT wardrive's live page ---------------------------------------------------------
+struct WbRow { uint8_t kind = 0; int rssi = -100; char name[34] = ""; char sub[48] = ""; };   // kind: 0 wifi, 1 open wifi, 2 bluetooth
+struct WifiBtModel {
+  bool on = false, fix = false, wifiOn = true, bleOn = true;
+  char time[16] = "", gps[24] = "";
+  uint32_t wifiNow = 0, wifiN = 0, openN = 0, bleNow = 0, bleN = 0, rows = 0;
+  char file[40] = "";               // the log's name, or why there's none
+  bool fileOk = true;
+  char notes[3][72] = {};           // what's wrong or worth knowing; "#..." in dim
+  int nNotes = 0;
+  WbRow recent[6];
+  int nRecent = 0;
+  float phase = 0;
+};
+
+template <class G>
+inline void wifiBt(G& g, const Theme& t, const WifiBtModel& m) {
+  char a[24], b[48];
+  int y = runStrip(g, t, BODY_Y + 3, m.on, "SCANNING", m.time, m.fix, m.gps, m.phase);
+  const int c3 = (W - 16) / 3, ch = 40;
+  char u[20];
+  snprintf(a, sizeof a, "%lu", (unsigned long)m.wifiN);
+  snprintf(u, sizeof u, "%lu open", (unsigned long)m.openN);
+  snprintf(b, sizeof b, "%lu in range", (unsigned long)m.wifiNow);
+  card(g, t, 4, y, c3, ch, "WIFI LOGGED", m.wifiOn ? a : "off", m.wifiOn ? t.green : t.dim, m.wifiOn ? u : "", m.wifiOn ? b : "turned off",
+       t.dim, t.amber);
+  snprintf(a, sizeof a, "%lu", (unsigned long)m.bleN);
+  snprintf(b, sizeof b, "%lu in range", (unsigned long)m.bleNow);
+  card(g, t, 8 + c3, y, c3, ch, "BT LOGGED", m.bleOn ? a : "off", m.bleOn ? t.blue : t.dim, "", m.bleOn ? b : "turned off", t.dim);
+  snprintf(a, sizeof a, "%lu", (unsigned long)m.rows);
+  card(g, t, 12 + 2 * c3, y, c3, ch, "ROWS SAVED", a, m.fileOk ? t.txt : t.amber, "", m.file, m.fileOk ? t.dim : t.amber);
+  y += ch + 4;
+  g.setFont(&fonts::Font0);
+  for (int i = 0; i < m.nNotes; i++) {
+    const bool dim = m.notes[i][0] == '#';
+    g.setTextColor(dim ? t.dim : t.amber);
+    fitString(g, m.notes[i] + (dim ? 1 : 0), 6, y, W - 12);
+    y += 10;
+  }
+  if (m.nNotes) y += 2;
+  const int ph = H - 15 - y;
+  panel(g, t, 4, y, W - 8, ph, "LATEST SEEN");
+  int ry = y + 15;
+  if (!m.nRecent) {
+    g.setFont(&fonts::Font0);
+    g.setTextColor(t.dim, t.panel);
+    const char* e = m.on ? "nothing seen yet" : "press to start scanning";
+    g.drawString(e, (W - g.textWidth(e)) / 2, y + ph / 2 - 4);
+  }
+  for (int k = 0; k < m.nRecent && ry + 22 <= y + ph - 1; k++, ry += 23) {
+    const WbRow& r = m.recent[k];
+    const uint16_t c = r.kind == 2 ? t.blue : r.kind == 1 ? t.amber : t.green;
+    const int cw = chip(g, t, 9, ry + 2, r.kind == 2 ? "BT" : r.kind == 1 ? "OPEN" : "WIFI", c);
+    g.setFont(&fonts::Font2);
+    g.setTextColor(t.txt, t.panel);
+    fitName(g, r.name, 14 + cw, ry - 2, W - 52 - (14 + cw));
+    g.setFont(&fonts::Font0);
+    g.setTextColor(t.dim, t.panel);
+    fitName(g, r.sub, 14 + cw, ry + 14, W - 24 - (14 + cw));
+    snprintf(a, sizeof a, "%d", r.rssi);
+    g.drawString(a, W - 34 - g.textWidth(a), ry + 3);
+    bars(g, t, W - 28, ry + 1, r.rssi, c);
+  }
+  g.setFont(&fonts::Font0);
+  g.setTextColor(t.dim);
+  const char* k = m.on ? "press: stop    walk one down: menu > follow one" : "press: start    walk one down: menu > follow one";
+  g.drawString(k, (W - g.textWidth(k)) / 2, H - 11);
+}
+
+// ---- the mesh wardrive's live page --------------------------------------------------------------
+struct MwNode {
+  char name[24] = "";
+  float hearsUs = 0, weHear = 0;    // the best SNR each way, dB
+  bool hasUs = false, hasWe = false;
+  float link = 0;                   // the weaker way at its best: what the colour shows
+  uint16_t seen = 0;                // stops it answered
+};
+struct MeshWdModel {
+  bool on = false, fix = false;
+  char time[16] = "", gps[24] = "";
+  char probe[48] = "";              // "probe out, listening 4 s", "last stop: 3 answers"
+  uint32_t probes = 0, answered = 0, dead = 0, dropped = 0, newFound = 0;
+  char newName[24] = "";
+  char colour[24] = "";             // what the map's dots show
+  char file[40] = "";
+  bool fileOk = true;
+  char note[72] = "";
+  MwNode nodes[8];
+  int nNodes = 0, more = 0;         // shown, and not shown for room
+  float phase = 0;
+};
+
+inline uint16_t linkColor(float db) {
+  const uint32_t c = wdcore::rampRgb(wdcore::quality(db));
+  return deckdraw::rgb(c);
+}
+
+template <class G>
+inline void meshWd(G& g, const Theme& t, const MeshWdModel& m) {
+  char a[24], b[64];
+  int y = runStrip(g, t, BODY_Y + 3, m.on, "SURVEYING", m.time, m.fix, m.gps, m.phase);
+  const int c4 = (W - 20) / 4, ch = 40;
+  snprintf(a, sizeof a, "%lu", (unsigned long)m.probes);
+  card(g, t, 4, y, c4, ch, "STOPS", a, t.txt, "", "", t.dim);
+  snprintf(a, sizeof a, "%lu", (unsigned long)m.answered);
+  card(g, t, 8 + c4, y, c4, ch, "ANSWERED", a, t.green, "", "", t.dim);
+  snprintf(a, sizeof a, "%lu", (unsigned long)m.dead);
+  card(g, t, 12 + 2 * c4, y, c4, ch, "NO ANSWER", a, m.dead ? t.red : t.txt, "", "", t.dim);
+  snprintf(a, sizeof a, "%lu", (unsigned long)m.newFound);
+  card(g, t, 16 + 3 * c4, y, c4, ch, "NEW", a, m.newFound ? t.amber : t.txt, "repeaters", m.newFound ? m.newName : "", t.amber,
+       m.newFound ? t.amber : t.dim);
+  y += ch + 3;
+  g.setFont(&fonts::Font0);
+  g.setTextColor(t.txt);
+  fitString(g, m.probe, 6, y, W - 12);
+  if (m.dropped) {
+    snprintf(b, sizeof b, "%lu stops not counted", (unsigned long)m.dropped);   // the radio was busy or you moved too far
+    g.setTextColor(t.amber);
+    g.drawString(b, W - 6 - g.textWidth(b), y);
+  }
+  y += 10;
+  g.setTextColor(m.fileOk ? t.dim : t.amber);
+  snprintf(b, sizeof b, "log %s   map colour: %s", m.file, m.colour);
+  fitString(g, b, 6, y, W - 12);
+  y += 10;
+  if (m.note[0]) { g.setTextColor(t.amber); fitString(g, m.note, 6, y, W - 12); y += 10; }
+  y += 2;
+  const int ph = H - 3 - y;
+  panel(g, t, 4, y, W - 8, ph, "ANSWERED  (SNR dB)");
+  // the columns, right-aligned: how well they hear us, how well we hear them, stops answered
+  const int rUs = W - 104, rWe = W - 46, rN = W - 10;
+  g.setFont(&fonts::Font0);
+  g.setTextColor(t.dim, t.panel);
+  g.drawString("HEARS US", rUs - g.textWidth("HEARS US"), y + 4);
+  g.drawString("WE HEAR", rWe - g.textWidth("WE HEAR"), y + 4);
+  g.drawString("STOPS", rN - g.textWidth("STOPS"), y + 4);
+  int ry = y + 16;
+  if (!m.nNodes) {
+    g.setTextColor(t.dim, t.panel);
+    const char* e = m.on ? "nothing has answered a probe yet" : "press to start a survey";
+    g.drawString(e, (W - g.textWidth(e)) / 2, y + ph / 2 - 4);
+  }
+  for (int k = 0; k < m.nNodes && ry + 16 <= y + ph - 2; k++, ry += 17) {
+    const MwNode& n = m.nodes[k];
+    g.fillRect(9, ry + 1, 3, 13, linkColor(n.link));
+    g.setFont(&fonts::Font2);
+    g.setTextColor(t.txt, t.panel);
+    fitName(g, n.name, 16, ry - 1, rUs - 54 - 16);
+    g.setFont(&fonts::Font0);
+    auto val = [&](int right, bool has, float v) {
+      if (has) snprintf(a, sizeof a, "%+.1f", v); else snprintf(a, sizeof a, "--");
+      g.setTextColor(has ? linkColor(v) : t.dim, t.panel);
+      g.drawString(a, right - g.textWidth(a), ry + 4);
+    };
+    val(rUs, n.hasUs, n.hearsUs);
+    val(rWe, n.hasWe, n.weHear);
+    snprintf(a, sizeof a, "%u", n.seen);
+    g.setTextColor(t.txt, t.panel);
+    g.drawString(a, rN - g.textWidth(a), ry + 4);
+  }
+  if (m.more) {
+    snprintf(b, sizeof b, "+%d more", m.more);
+    g.setFont(&fonts::Font0);
+    g.setTextColor(t.dim, t.panel);
+    g.drawString(b, W - 10 - g.textWidth(b), y + ph - 11);
+  }
 }
 
 }  // namespace tooldraw

@@ -27,6 +27,8 @@ static const Jingle OVER_J = {"bb-over", s_over, 3, WAVE_TRIANGLE, false};
 static constexpr uint32_t STEP_MS = 8;            // the game moves in steps of 8 ms
 static constexpr float ROLL_PX = 18.0f;           // one trackball click moves the board this far
 
+static long s_bestKnown = -1;              // the best score, for the Deck tile (-1: not read yet)
+
 class BricksView : public View {
 public:
   BricksView() {
@@ -123,11 +125,21 @@ private:
     p.end();
     _saved = _best;
     _savedSound = _sound;
+    s_bestKnown = _best;
   }
   bool _savedSound = true;
   bool _soundDirty() const { return _sound != _savedSound; }
 };
 
 void open() { nav.push(new BricksView()); }
+
+unsigned long best() {
+  if (s_bestKnown < 0) {                         // read once; save() keeps it current after that
+    Preferences p;
+    s_bestKnown = p.begin("rm-game", true) ? (long)p.getULong("best", 0) : 0;
+    p.end();
+  }
+  return (unsigned long)s_bestKnown;
+}
 
 }  // namespace bricks

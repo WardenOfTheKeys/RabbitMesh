@@ -13,6 +13,7 @@
 #include "regional.h"
 #include "fieldtools.h"
 #include "ui.h"
+#include "tool_draw.h"
 #include "audio_jingle.h"
 #include "needs.h"
 #include "spectrum.h"   // the analyzer borrows the LoRa radio: no probing meanwhile
@@ -347,42 +348,53 @@ static String elapsed(uint32_t ms) {
   return String(b);
 }
 
-static void livePage() {
-  auto* v = new TextPageView("Wardrive", [](std::vector<String>& out) {
-    out.push_back(s_on ? String(">> SURVEY RUNNING  ") + elapsed(millis() - s_startedAt) : String("survey stopped"));
-    if (!needs::met(needs::GPS | needs::SD_CARD)) out.push_back(String("#") + needs::line(needs::GPS | needs::SD_CARD));
+class LiveView : public View {
+public:
+  void tick() override { if (millis() - _at > (s_on ? 150u : 1000u)) { _at = millis(); dirty = true; } }   // the dot pulses
+  void draw(Canvas& g) override {
+    drawHeader(g, "Wardrive", "");
+    tooldraw::MeshWdModel m;
+    m.on = s_on;
+    strlcpy(m.time, elapsed(millis() - s_startedAt).c_str(), sizeof m.time);
     double la, lo;
-    out.push_back(fixNow(la, lo) ? String("gps   ") + String(la, 5) + ", " + String(lo, 5) + "  " + gps.fix().satellites + " sats"
-                                 : String("gps   no fix yet - probing starts with one"));
-    if (!fixNow(la, lo)) out.push_back(String("#      ") + needs::gpsWait());
-    if (s_probeAt) out.push_back(String("probe out, listening ") + (HARVEST_MS - min<uint32_t>(HARVEST_MS, millis() - s_probeAt)) / 1000 + " s");
-    else if (s_probes) out.push_back(String("last stop: ") + s_lastHits + (s_lastHits == 1 ? " answer" : " answers"));
-    out.push_back(String("probes ") + s_probes + "  answered " + s_answered + "  dead " + (s_liveN - s_answered) +
-                  (s_dropped ? String("  dropped ") + s_dropped : String("")));
-    out.push_back(String("colour  ") + dirName(s_dir));
-    if (s_newFound) out.push_back(String("new repeaters this run: ") + s_newFound + "  (last: " + s_newName + ")");
+    m.fix = fixNow(la, lo);
+    if (m.fix) snprintf(m.gps, sizeof m.gps, "GPS %u sats", (unsigned)gps.fix().satellites);
+    else strlcpy(m.gps, "NO GPS FIX", sizeof m.gps);
+    if (!m.fix && s_on) snprintf(m.probe, sizeof m.probe, "probing starts with a gps fix");
+    else if (s_probeAt) snprintf(m.probe, sizeof m.probe, "probe out, listening %lu s",
+                                 (unsigned long)((HARVEST_MS - min<uint32_t>(HARVEST_MS, millis() - s_probeAt)) / 1000));
+    else if (s_probes) snprintf(m.probe, sizeof m.probe, "last stop: %u answer%s", (unsigned)s_lastHits, s_lastHits == 1 ? "" : "s");
+    else snprintf(m.probe, sizeof m.probe, "%s", s_on ? "first probe coming up" : "press to start a survey");
+    m.probes = s_probes; m.answered = s_answered; m.dead = s_liveN - s_answered; m.dropped = s_dropped;
+    m.newFound = s_newFound;
+    strlcpy(m.newName, s_newName, sizeof m.newName);
+    strlcpy(m.colour, dirName(s_dir), sizeof m.colour);
     const char* file = strrchr(s_path, '/');      // the name only: it's in /rabbit/wardrive
-    out.push_back(s_path[0] ? String("log   ") + (file ? file + 1 : s_path) : String("log   none (") + needs::sdShort() + ")");
-    out.push_back("");
-    if (s_nodes.empty()) out.push_back("nothing has answered a probe yet");
-    else {
-      out.push_back("node         best/worst  us>  >us  n");   // fits 320 px unwrapped
-      std::vector<NodeSeen> sorted(s_nodes);
-      std::sort(sorted.begin(), sorted.end(), [](const NodeSeen& a, const NodeSeen& b) { return a.bestLink4 > b.bestLink4; });
-      for (const auto& n : sorted) {
-        char row[96];
-        snprintf(row, sizeof(row), "%-12.12s %5s/%-5s %4s %4s %u", n.name, db(n.bestLink4).c_str(), db(n.worstLink4).c_str(),
-                 db(n.bestThey4).c_str(), db(n.bestWe4).c_str(), (unsigned)n.seen);
-        out.push_back(row);
-      }
-      out.push_back("us> = they hear us   >us = we hear them (dB SNR)");
+    m.fileOk = s_path[0];
+    if (m.fileOk) strlcpy(m.file, file ? file + 1 : s_path, sizeof m.file);
+    else snprintf(m.file, sizeof m.file, "none (%s)", needs::sdShort());
+    if (!m.fix) strlcpy(m.note, needs::gpsWait().c_str(), sizeof m.note);
+    std::vector<NodeSeen> sorted(s_nodes);
+    std::sort(sorted.begin(), sorted.end(), [](const NodeSeen& a, const NodeSeen& b) { return a.bestLink4 > b.bestLink4; });
+    for (const auto& n : sorted) {
+      if (m.nNodes >= 8) { m.more++; continue; }
+      tooldraw::MwNode& x = m.nodes[m.nNodes++];
+      strlcpy(x.name, n.name, sizeof x.name);
+      x.hasUs = n.bestThey4 != -128; x.hearsUs = n.bestThey4 / 4.0f;
+      x.hasWe = n.bestWe4 != -128; x.weHear = n.bestWe4 / 4.0f;
+      x.link = n.bestLink4 / 4.0f;
+      x.seen = n.seen;
     }
-    out.push_back("");
-    out.push_back(s_on ? "press: stop the survey" : "press: start a survey");
-  }, 1000);
-  v->onPress = [] { if (s_on) stop(); else start(); };
-  nav.push(v);
-}
+    m.phase = millis() / 1000.0f;
+    tooldraw::drawName = drawUtf8;
+    tooldraw::meshWd(g, nav.theme(), m);
+  }
+  void press() override { if (s_on) stop(); else start(); dirty = true; }
+  bool coasts() override { return false; }
+private:
+  uint32_t _at = 0;
+};
+static void livePage() { nav.push(new LiveView()); }
 
 // Every run on the card, newest first: ours, and Squatch range tests.
 static void listRuns(std::vector<String>& out) {
@@ -551,8 +563,8 @@ void openMenu() {
       savePrefs();
     });
     v.toggle("coverage on the map", [] { return s_mapOn; }, [] { s_mapOn = !s_mapOn; savePrefs(); });
-    v.info("legend", []() -> String { return String("cyan strong / yellow ok / red weak"); });
-    v.info("ring", []() -> String { return String("none heard"); });
+    v.info("dots", []() -> String { return String("green strong / yellow ok / red weak"); });   // wardrive_core.h rampRgb
+    v.info("hollow ring", []() -> String { return String("nothing answered there"); });
     v.info("gps", []() -> String { return s_on ? String("kept on while surveying") : String("as set in settings"); });
   };
   m->rebuild(*m);

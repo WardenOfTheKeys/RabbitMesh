@@ -86,5 +86,25 @@ int main() {
   clear(); { int s = fox(d, t, xm); fakeDir(d, t, s); } save(d, "tool_fox", t, "Fox hunt", "m: mode");
   FoxModel xe; strcpy(xe.target, "every packet heard  (0 so far)"); strcpy(xe.wait, "waiting for a packet");
   clear(); fox(d, t, xe); save(d, "tool_fox_wait", t, "Fox hunt", "m: mode");
+  WifiBtModel wb; wb.on = wb.fix = true; strcpy(wb.time, "12m03s"); strcpy(wb.gps, "GPS 9 sats");
+  wb.wifiNow = 14; wb.wifiN = 412; wb.openN = 37; wb.bleNow = 8; wb.bleN = 96; wb.rows = 508; strcpy(wb.file, "wigle-1702.csv");
+  strcpy(wb.notes[0], "#120 far behind you let go to make room"); wb.nNotes = 1;
+  struct { uint8_t k; int r; const char* n; const char* s; } ws[] = {
+    {0, -58, "CoffeeShop-Guest", "xx:xx:xx:12:9a:3c  ch 6"}, {2, -71, "Apple, no name", "xx:xx:xx:77:01:fe  (random)"},
+    {1, -80, "xfinitywifi", "xx:xx:xx:40:b2:11  ch 11"}, {0, -86, "hidden network", "xx:xx:xx:0c:55:e0  ch 1"},
+    {2, -90, "Tile", "xx:xx:xx:d4:20:8b  Tile tracker"}};
+  for (auto& w : ws) { WbRow& r = wb.recent[wb.nRecent++]; r.kind = w.k; r.rssi = w.r; strcpy(r.name, w.n); strcpy(r.sub, w.s); }
+  wb.phase = 0.4f;
+  clear(); wifiBt(d, t, wb); save(d, "tool_wifibt", t, "WiFi + BT wardrive");
+
+  MeshWdModel mw; mw.on = mw.fix = true; strcpy(mw.time, "24m10s"); strcpy(mw.gps, "GPS 11 sats");
+  strcpy(mw.probe, "last stop: 3 answers"); mw.probes = 83; mw.answered = 61; mw.dead = 22; mw.newFound = 2; strcpy(mw.newName, "Dock 12");
+  strcpy(mw.colour, "both ways"); strcpy(mw.file, "wardrive-1702.csv");
+  struct { const char* n; float u, w; uint16_t s; } ns[] = {{"Hilltop RPT", 9.5f, 7.25f, 31}, {"Ocean View Rm", 4.0f, 6.5f, 18},
+    {"WardenBase", -2.5f, 1.0f, 9}, {"Ghent Repeater", -8.75f, -4.0f, 4}, {"Dock 12", -12.0f, 0, 1}};
+  for (auto& n : ns) { MwNode& x = mw.nodes[mw.nNodes++]; strcpy(x.name, n.n); x.hearsUs = n.u; x.weHear = n.w; x.hasUs = true; x.hasWe = n.w != 0;
+    x.link = x.hasWe && n.w < n.u ? n.w : n.u; x.seen = n.s; }
+  mw.more = 3; mw.phase = 0.4f;
+  clear(); meshWd(d, t, mw); save(d, "tool_meshwd", t, "Wardrive");
   return 0;
 }
