@@ -40,6 +40,21 @@ int main() {
   CHECK(seasonKey(2026, 12, H_NEWYEAR) == seasonKey(2027, 1, H_NEWYEAR));
   CHECK(seasonKey(2026, 12, H_CHRISTMAS) != seasonKey(2027, 12, H_CHRISTMAS) && seasonKey(2026, 5, H_NONE) == 0);
 
+  // birthdays
+  uint8_t bm = 9, bd = 9;
+  CHECK(birthdayParse("07-14", bm, bd) && bm == 7 && bd == 14);
+  CHECK(birthdayParse("3/9", bm, bd) && bm == 3 && bd == 9);
+  CHECK(birthdayParse(" 12 25 ", bm, bd) && bm == 12 && bd == 25);
+  CHECK(birthdayParse("2-29", bm, bd) && bm == 2 && bd == 29);
+  CHECK(birthdayParse("", bm, bd) && bm == 0 && bd == 0);
+  CHECK(birthdayParse("-", bm, bd) && bm == 0);
+  CHECK(!birthdayParse("2-30", bm, bd) && !birthdayParse("13-1", bm, bd) && !birthdayParse("0-5", bm, bd));
+  CHECK(!birthdayParse("4-31", bm, bd) && !birthdayParse("july 4", bm, bd) && !birthdayParse("7-", bm, bd));
+  CHECK(!birthdayParse("7-4-1990", bm, bd) && !birthdayParse("7", bm, bd));
+  CHECK(birthdayOn(7, 14, 2026, 7, 14) && !birthdayOn(7, 14, 2026, 7, 15) && !birthdayOn(0, 0, 2026, 1, 1));
+  CHECK(birthdayOn(2, 29, 2028, 2, 29) && !birthdayOn(2, 29, 2028, 2, 28));
+  CHECK(birthdayOn(2, 29, 2027, 2, 28) && !birthdayOn(2, 29, 2027, 3, 1));
+
   printf(fails ? "%d FAILED\n" : "all holiday_core tests passed\n", fails);
   return fails != 0;
 }

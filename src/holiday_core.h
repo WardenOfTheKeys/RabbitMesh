@@ -78,4 +78,29 @@ inline uint32_t seasonKey(int y, int m, uint8_t h) {
   return (uint32_t)y * 10 + h;
 }
 
+// ---- the owner's birthday (Settings > Display > my birthday): the rabbit wishes them a happy one
+// A birthday typed as "MM-DD", "M/D" or "M D" (no year: nobody needs it). true and m, d set when
+// it's a real date (Feb 29 allowed). Empty or "-" clears it: true with m = d = 0.
+inline bool birthdayParse(const char* s, uint8_t& m, uint8_t& d) {
+  while (*s == ' ') s++;
+  if (!*s || (s[0] == '-' && !s[1])) { m = d = 0; return true; }
+  int a = 0, b = 0, na = 0, nb = 0;
+  while (*s >= '0' && *s <= '9' && na < 3) { a = a * 10 + (*s++ - '0'); na++; }
+  if (!na || (*s != '-' && *s != '/' && *s != ' ' && *s != '.')) return false;
+  s++;
+  while (*s >= '0' && *s <= '9' && nb < 3) { b = b * 10 + (*s++ - '0'); nb++; }
+  while (*s == ' ') s++;
+  if (!nb || *s || a < 1 || a > 12 || b < 1 || b > daysInMonth(2024, a)) return false;   // 2024: a leap year
+  m = (uint8_t)a; d = (uint8_t)b;
+  return true;
+}
+// Is y-mo-dd the birthday m/d? Feb 29 birthdays are kept on Feb 28 when there's no Feb 29.
+inline bool birthdayOn(uint8_t m, uint8_t d, int y, int mo, int dd) {
+  if (!m || !d) return false;
+  if (m == 2 && d == 29 && !leap(y)) return mo == 2 && dd == 28;
+  return mo == m && dd == d;
+}
+// Set by holiday.cpp each time it checks the date; read by the rabbit's talk (squatch_talk.h).
+inline bool& birthdayToday() { static bool b = false; return b; }
+
 }  // namespace holidaycore

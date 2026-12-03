@@ -119,3 +119,5 @@ It is tested on 111 real towns either side of the lines. Within a few km of a zo
 | New Year's | Dec 31 - Jan 1 |
 | Easter | the week before Easter Sunday (worked out each year) to Easter Monday |
 | 4th of July | Jul 3-5 |
+
+**Your birthday.** Settings > Display > "my birthday": type the month and day (`07-14`, `7/14`; no year). On the day, about half of what the rabbit says when it greets you or you poke it is a birthday line, in the theme's own voice, so a Red Team birthday sounds different from a Halloween one. A Feb 29 birthday is kept on Feb 28 in other years. Leave it empty to clear it. It's kept on the T-Deck only, never sent anywhere, and like the holidays it needs the clock set.

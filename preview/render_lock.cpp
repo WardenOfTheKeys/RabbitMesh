@@ -69,6 +69,7 @@ int main(int argc, char** argv) {
   if (argc > 1) { walkFrames(d); return 0; }
   lock(d, "lock_idle", 0.2f, false, nullptr, SquatchPose(), nullptr);
   lock(d, "lock_talk", 1.3f, false, "Hey choom!", talkp, nullptr);
+  lock(d, "lock_birthday", 0.9f, false, talk::birthdayTalk(nav.th.scene).l[0], talkp, nullptr);
   lock(d, "lock_unread", 2.1f, true, "Incoming transmission!", wave, "2 unread messages");
   // poses side by side, at the size he's drawn
   const Theme& t = nav.th;

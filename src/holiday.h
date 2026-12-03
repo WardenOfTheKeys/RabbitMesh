@@ -13,4 +13,7 @@ namespace holiday {
   void setAuto(bool on);
   void picked(uint8_t themeId);   // the owner chose a theme in the menu
   const char* current();       // today's holiday's name, or ""
+  // The owner's birthday, month and day (0, 0: not set). On it the rabbit wishes them a happy one.
+  void birthday(uint8_t& m, uint8_t& d);
+  void setBirthday(uint8_t m, uint8_t d);
 }

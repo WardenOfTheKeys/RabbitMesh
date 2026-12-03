@@ -26,6 +26,7 @@
 #endif
 #if RABBITMESH
 #include "holiday.h"
+#include "holiday_core.h"
 #include "tzauto.h"
 #include "meshclock.h"      // what set the clock
 #include "meshclock_core.h"
@@ -837,6 +838,25 @@ static void displayMenu() {
   // The lock screen's sasquatch and his speech bubble (squatch_talk.h).
   m->toggle(RABBITMESH ? "rabbit talks" : "sasquatch talks", [] { return !ui_settings.squatchQuiet; },
             [] { ui_settings.squatchQuiet = !ui_settings.squatchQuiet; markUiDirty(); });
+#if RABBITMESH
+  // The owner's birthday, month and day: on it the rabbit wishes them a happy one, in the
+  // theme's voice (rabbit_talk.h). No year asked: it isn't needed.
+  m->value("my birthday", []() -> String {
+    static const char* const MON[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+    uint8_t bm, bd;
+    holiday::birthday(bm, bd);
+    if (!bm) return String("not set");
+    return String(MON[bm - 1]) + " " + bd + (holidaycore::birthdayToday() ? "  today!" : "");
+  }, [] {
+    prompt("My birthday", "month-day, e.g. 07-14 (empty: none)", "", 6, [](const String& s) {
+      uint8_t bm, bd;
+      if (!holidaycore::birthdayParse(s.c_str(), bm, bd)) { nav.toast("use month-day, like 07-14"); return; }
+      holiday::setBirthday(bm, bd);
+      if (!bm) nav.toast("birthday cleared");
+      else nav.toast(holidaycore::birthdayToday() ? "it's today?! happy birthday!" : "the rabbit's got it written down", 3000);
+    });
+  });
+#endif
   // Each theme animates the change from one screen to the next, about half a second a
   // time. Off: screens change at once (waking, sleeping and locking still animate).
   m->toggle("animate screen changes", [] { return app::screenChangesAnimate(); }, [] {

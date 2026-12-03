@@ -117,3 +117,66 @@ inline const ThemeTalk* themeTalk(uint8_t scene) {
   for (const auto& tt : THEME_TALK) if (tt.scene == scene) return &tt;
   return nullptr;                                  // the Neon Rabbit: its lines are the usual ones
 }
+
+// ---- the owner's birthday (Settings > Display > my birthday; holiday_core.h birthdayToday) ----
+// On the day, half of what the rabbit says to greet you or when poked is a birthday line, in
+// the theme's own voice.
+static const char* const R_BD_NEON[] = {
+  "HBD, choom! You leveled up.", "Another year, zero patches.", "cake.exe is running.",
+  "Old enough for chrome now.", "Birthday mode: overclocked.", "Make a wish. I'll mesh it.",
+  "Age is just a hop count.", "Neon cake. No DRM.", "Candles beat my battery.",
+  "Born to mesh, forced to age.", "Firmware update: you v.NEXT", "Your RAM's fine. Mostly.",
+  "I'd bake, but I'm a pixel."};
+static const char* const R_BD_REDTEAM[] = {
+  "Scope today: the cake.", "Pwned another year. HBD!", "Cake exfil in progress.",
+  "Phished you a present.", "Found your age in a dump.", "Priv esc: +1 year.",
+  "Brute-forced the candles.", "Social-engineered a party.", "Persistence: one more year.",
+  "Lateral move to the cake.", "Your gift is a 0-day. Jk.", "Rules of engagement: eat."};
+static const char* const R_BD_BLUETEAM[] = {
+  "Alert: user aged +1 year.", "Birthday: true positive.", "Cake OK'd by change board.",
+  "Incident: too many candles.", "Logged: you got older.", "Patched you to a new ver.",
+  "Ticket: eat cake. Closed.", "SIEM flagged a party.", "MFA on the cake: you only.",
+  "Retention: you, +1 year.", "Least privilege, max cake.", "Zero trust. Except cake."};
+static const char* const R_BD_RHALLOWEEN[] = {
+  "HBD, you old bag of bones!", "One year closer to ghost.", "Your cake is haunted.",
+  "Candles or a bonfire?", "Creepin' it real. HBD!", "Still not a zombie. Nice.",
+  "The crypt sends regards.", "Bones creak? It's cake day.", "I carved you a cake.",
+  "Aged like a cursed wine.", "Boo! You're older!", "Witch way to the cake?"};
+static const char* const R_BD_RTHANKS[] = {
+  "Thankful you got born. HBD!", "Birthday AND leftovers?!", "Stuffing, cake, then nap.",
+  "Gobble gobble, you're old.", "Pie with a candle counts.", "Stretchy pants: party mode.",
+  "Pass the gravy and cake.", "The turkey sang. Badly.", "Grateful for cake. And you.",
+  "Carve the cake. Not me."};
+static const char* const R_BD_RXMAS[] = {
+  "HBD! Santa's jealous.", "Combo gift? Classic scam.", "Ho ho... HBD, actually!",
+  "The elves baked you a cake.", "Naughty list? Not today.", "Sleigh the cake!",
+  "Fruitcake. As a joke. HBD!", "Older than the tree now.", "Jingle bells, you got old.",
+  "Rudolph lit your candles.", "Born in the gift rush. Oof."};
+static const char* const R_BD_RNEWYEAR[] = {
+  "New year, older you!", "Countdown to cake: 3, 2, 1!", "Resolution: eat this cake.",
+  "The confetti's for you too.", "Ball drop? Candle drop!", "Champagne plus cake. Legend.",
+  "You + 1. Happy birthday!", "New year, new candle.", "Midnight cake. No regrets.",
+  "Auld lang... birthday!"};
+static const char* const R_BD_REASTER[] = {
+  "Hoppy birthday!", "Hare today, older tomorrow.", "I hid your gift. Good luck.",
+  "Some bunny's having a party.", "Egg-cellent birthday!", "Chocolate bunny? Not me.",
+  "Peeps for breakfast. Earned.", "Find the egg. It's cake.", "A basket full of candles.",
+  "Born to hop. HBD!", "You're a year more eggy."};
+static const char* const R_BD_RJULY4[] = {
+  "Land of the free cake!", "Fireworks? For you? Sure.", "Red, white and older.",
+  "Independence from adulting.", "Sparklers for candles!", "Freedom tastes like cake.",
+  "Uncle Sam says HBD!", "Boom! Another year!", "Grill's hot. Cake's hotter.",
+  "Bald eagle brought cake."};
+#define BD_SET(a) {a, (uint8_t)(sizeof(a) / sizeof(a[0]))}
+struct BirthdayTalk { uint8_t scene; Set lines; };
+static const BirthdayTalk BIRTHDAY_TALK[] = {
+  {SCENE_NEONRABBIT, BD_SET(R_BD_NEON)},      {SCENE_REDTEAM, BD_SET(R_BD_REDTEAM)},
+  {SCENE_BLUETEAM, BD_SET(R_BD_BLUETEAM)},    {SCENE_RHALLOWEEN, BD_SET(R_BD_RHALLOWEEN)},
+  {SCENE_RTHANKS, BD_SET(R_BD_RTHANKS)},      {SCENE_RXMAS, BD_SET(R_BD_RXMAS)},
+  {SCENE_RNEWYEAR, BD_SET(R_BD_RNEWYEAR)},    {SCENE_REASTER, BD_SET(R_BD_REASTER)},
+  {SCENE_RJULY4, BD_SET(R_BD_RJULY4)}};
+#undef BD_SET
+inline const Set& birthdayTalk(uint8_t scene) {
+  for (const auto& b : BIRTHDAY_TALK) if (b.scene == scene) return b.lines;
+  return BIRTHDAY_TALK[0].lines;
+}

@@ -10,6 +10,7 @@
 #include "mascot.h"      // SquatchPose
 #include "scenes.h"      // where the character stands on this screen
 #include "ui.h"          // L::W
+#include "holiday_core.h" // RabbitMesh: birthdayToday (the owner's birthday)
 
 namespace talk {
 
@@ -138,6 +139,13 @@ inline const char* line(Kind k, unsigned n = 0) {
   }
   const bool rabbit = rabbitScene(nav.theme().scene);
   const ThemeTalk* tt = rabbit ? themeTalk(nav.theme().scene) : nullptr;
+  if (rabbit && rabbitChatKind(k) && ::holidaycore::birthdayToday() && random(2) == 0) {   // RabbitMesh: their birthday
+    static Deck bday;
+    static uint8_t bdayScene = 0xFF;
+    if (bdayScene != nav.theme().scene) { bday = Deck(); bdayScene = nav.theme().scene; }
+    const Set& bs = birthdayTalk(nav.theme().scene);
+    return bs.l[deal(bday, bs.n)];
+  }
   if (rabbit && rabbitChatKind(k) && random(RARE_ODDS) == 0) {    // RabbitMesh: now and then, the roll call
     static Deck rare, rareTheme;
     if (tt && random(2) == 0) return tt->rare.l[deal(rareTheme, tt->rare.n)];
