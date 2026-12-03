@@ -147,7 +147,7 @@ static void rangeTick() {
       const DiscoverHit& h = g_node->discovered[i];
       char nm[36], key[10];
       ContactInfo* c = g_node->contact(h.pub);
-      if (c) sanitize(c->name, nm, sizeof(nm)); else strlcpy(nm, "(unknown)", sizeof(nm));
+      if (c) sanitize(c->name, nm, sizeof(nm)); else snprintf(nm, sizeof(nm), "not in contacts %02x%02x%02x%02x", h.pub[0], h.pub[1], h.pub[2], h.pub[3]);
       for (char* p = nm; *p; p++) if (*p == ',' || *p == '"') *p = ' ';
       snprintf(key, sizeof(key), "%02x%02x%02x%02x", h.pub[0], h.pub[1], h.pub[2], h.pub[3]);
       appendLine(s_rangePath, where + "," + nm + "," + key + "," + String(h.theirSnr4 / 4.0, 1) + "," +

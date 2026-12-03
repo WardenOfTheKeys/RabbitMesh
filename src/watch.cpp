@@ -433,6 +433,7 @@ const char* labelFor(const uint8_t* mac, bool ble) {
     if (t[i].used && t[i].ble == ble && !memcmp(t[i].mac, mac, 6)) return kindName(t[i].kind);
   return nullptr;
 }
+const char* logPath() { return s_logPath; }
 uint16_t following() {
   Seen* t = s_seen;
   if (!t) return 0;
@@ -485,7 +486,7 @@ static void openDetail(int idx) {
   m->rebuild = [idx](MenuView& v) {
     Seen& s = s_seen[idx];
     v.info("what", [idx]() -> String { return String(kindWhat(s_seen[idx].kind)); });
-    v.info("whose", [idx]() -> String { return String(s_seen[idx].label ? s_seen[idx].label : "?"); });
+    if (s.label) v.info("whose", [idx]() -> String { return String(s_seen[idx].label ? s_seen[idx].label : ""); });
     v.info("confidence", [idx]() -> String {
       const Seen& s = s_seen[idx];
       return String(confName(s.conf)) + ((s.flags & F_EXACT) ? ": an exact signature" : s.conf == C_LOW ? ": a maker's prefix or a name" : "");

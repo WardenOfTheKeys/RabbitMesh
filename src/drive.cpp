@@ -5,6 +5,8 @@
 #include "wardrive.h"
 #include "wifidrive.h"
 #include "flock.h"
+#include "watch.h"
+#include "watch_core.h"
 #include "fieldtools.h"
 #include "logstore.h"
 #include "settings.h"
@@ -17,14 +19,17 @@ namespace drive {
 
 static bool s_on = false;
 static uint32_t s_startedAt = 0, s_alerts0 = 0;
+static uint32_t s_watch0[watchcore::G_COUNT];    // Watch's counts when the drive started
 static bool s_startedTrip = false, s_startedWd = false, s_startedWifi = false, s_raisedAlerts = false;
 static char s_skipped[80] = "";              // what couldn't start, and why
 
 // The figures at the end, kept for the summary page.
 struct Summary {
   uint32_t secs = 0, movingS = 0, stops = 0, answered = 0, newRep = 0, wifi = 0, open = 0, bt = 0, rows = 0, cams = 0;
+  uint32_t watch[watchcore::G_COUNT] = {};    // Watch's finds on this drive, by group
+  uint16_t following = 0;
   double distM = 0, maxMps = 0;
-  char trip[64] = "", wd[64] = "", wigle[64] = "";
+  char trip[64] = "", wd[64] = "", wigle[64] = "", watchLog[64] = "";
 };
 static Summary s_last;
 
@@ -59,6 +64,7 @@ static void start() {
   s_raisedAlerts = !flockhunt::alertsOn();
   if (s_raisedAlerts) flockhunt::setAlerts(true);
   s_alerts0 = flockhunt::alertsGiven();
+  for (uint8_t g = 0; g < watchcore::G_COUNT; g++) s_watch0[g] = watch::count(g);
   s_startedAt = millis();
   s_on = true;
   logs.add(LOG_INFO, "drive mode on");
@@ -73,6 +79,9 @@ static void stop() {
   m.stops = wardrive::stops(); m.answered = wardrive::answeredStops(); m.newRep = wardrive::newRepeaters();
   m.wifi = wifidrive::wifiCount(); m.open = wifidrive::openCount(); m.bt = wifidrive::bleCount(); m.rows = wifidrive::rowsLogged();
   m.cams = flockhunt::alertsGiven() - s_alerts0;
+  for (uint8_t g = 1; g < watchcore::G_COUNT; g++) m.watch[g] = watch::count(g) - s_watch0[g];
+  m.following = watch::following();
+  strlcpy(m.watchLog, watch::logPath(), sizeof m.watchLog);
   strlcpy(m.trip, deck::tripGpx(), sizeof m.trip);
   strlcpy(m.wd, wardrive::logPath(), sizeof m.wd);
   strlcpy(m.wigle, wifidrive::logPath(), sizeof m.wigle);
@@ -85,19 +94,34 @@ static void stop() {
            (unsigned long)m.wifi, (unsigned long)m.bt);
 }
 
+// What Watch picked out, by group, only the ones it found ("3 surveillance, 12 trackers"); a
+// tracker that looks like it's following you gets a line of its own, first.
+static void watchLines(std::vector<String>& out, const uint32_t* n, uint16_t following) {
+  if (following) out.push_back(String("!! ") + following + (following == 1 ? " tracker" : " trackers") + " may be following you: watch > watch live");
+  String w;
+  for (uint8_t g = 1; g < watchcore::G_COUNT; g++) {
+    if (!n[g]) continue;
+    if (w.length()) w += ", ";
+    w += String(n[g]) + " " + watchcore::groupName(g);
+  }
+  out.push_back(String("watch  ") + (w.length() ? w : String("nothing flagged")));
+}
+
 static void summaryLines(std::vector<String>& out, const Summary& m) {
   const bool mi = ui_settings.miles;
   out.push_back(String("time   ") + hms(m.secs) + "   moving " + hms(m.movingS));
   out.push_back(String("drove  ") + dist(m.distM) + "   top " + String(deckcore::speedUnits(m.maxMps, mi), 0) + " " + deckcore::speedName(mi));
   out.push_back(String("mesh   ") + m.stops + " stops, " + m.answered + " answered" + (m.newRep ? String(", ") + m.newRep + " NEW repeaters" : String("")));
   out.push_back(String("wifi   ") + m.wifi + " networks (" + m.open + " open)   bt " + m.bt);
-  out.push_back(String("alpr   ") + m.cams + (m.cams == 1 ? " camera passed" : " cameras passed"));
+  out.push_back(String("cams   ") + m.cams + (m.cams == 1 ? " mapped camera passed" : " mapped cameras passed"));
+  watchLines(out, m.watch, m.following);
   out.push_back("");
   out.push_back("#saved on the sd card:");
   if (m.trip[0]) out.push_back(String("#  track  ") + fileOf(m.trip));
   if (m.wd[0]) out.push_back(String("#  mesh   ") + fileOf(m.wd));
   if (m.wigle[0]) out.push_back(String("#  wigle  ") + fileOf(m.wigle) + " (upload at wigle.net)");
-  if (!m.trip[0] && !m.wd[0] && !m.wigle[0]) out.push_back(String("#  nothing (") + needs::sdShort() + ")");
+  if (m.watchLog[0]) out.push_back(String("#  watch  ") + fileOf(m.watchLog));
+  if (!m.trip[0] && !m.wd[0] && !m.wigle[0] && !m.watchLog[0]) out.push_back(String("#  nothing (") + needs::sdShort() + ")");
 }
 
 static void showSummary() {
@@ -115,7 +139,8 @@ void open() {
     if (!s_on) {
       out.push_back("one press starts, together:");
       out.push_back("  trip + gpx track, mesh coverage survey,");
-      out.push_back("  wifi + bt wardrive (wigle), camera warnings");
+      out.push_back("  wifi + bt wardrive (wigle), camera warnings,");
+      out.push_back("  and watch checks what the wardrive hears");
       out.push_back(needs::met(want) ? needs::line(want) : String("#") + needs::line(want) + " (it starts anyway)");
       if (s_last.secs) { out.push_back(""); out.push_back("#last drive:"); summaryLines(out, s_last); }
       out.push_back("");
@@ -132,8 +157,11 @@ void open() {
                                    : String("off")));
     out.push_back(String("wifi   ") + (wifidrive::running() ? String(wifidrive::wifiCount()) + " networks, " + wifidrive::openCount() +
                                       " open   bt " + wifidrive::bleCount() : String("off")));
-    out.push_back(String("alpr   ") + (flockhunt::alertsGiven() - s_alerts0) + " cameras passed" +
-                  (flockhunt::mappedCount() ? String("") : String("  (no camera map: flock > update)")));
+    out.push_back(String("cams   ") + (flockhunt::alertsGiven() - s_alerts0) + " mapped passed" +
+                  (flockhunt::mappedCount() ? String("") : String("  (no camera map on the card)")));
+    uint32_t wn[watchcore::G_COUNT] = {};
+    for (uint8_t g = 1; g < watchcore::G_COUNT; g++) wn[g] = watch::count(g) - s_watch0[g];
+    watchLines(out, wn, watch::following());
     if (s_skipped[0]) out.push_back(String("#skipped: ") + s_skipped);
     out.push_back("");
     out.push_back("the screen can go off - it keeps going");

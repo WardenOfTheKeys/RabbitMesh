@@ -28,6 +28,7 @@ namespace watch {
   uint32_t total();
   uint16_t following();                                   // trackers that look like they're following you now
   uint32_t alertsGiven();
+  const char* logPath();                                  // this session's log on the card, "" if none yet
   // What Watch made of this address, if it recognised it ("Ring camera", "AirTag / Find My"), or
   // null: for the WiFi + BT wardrive's lists.
   const char* labelFor(const uint8_t* mac, bool ble);

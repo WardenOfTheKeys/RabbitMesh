@@ -601,7 +601,9 @@ static void mapTick(uint32_t now) {
   if (s_sound) jingle.play(&NEAR_J);
   char msg[72];
   static const char* C[] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
-  snprintf(msg, sizeof msg, "%s camera %d m %s%s%s", brandName(r.brand), (int)lround(n.m), C[(int)((n.bearing + 22.5) / 45) % 8],
+  // the map says it's a plate reader; when it doesn't say whose, neither do we
+  snprintf(msg, sizeof msg, "%s%s %d m %s%s%s", r.brand == B_UNKNOWN ? "" : brandName(r.brand),
+           r.brand == B_UNKNOWN ? "plate reader" : " camera", (int)lround(n.m), C[(int)((n.bearing + 22.5) / 45) % 8],
            r.dir >= 0 ? ", faces " : "", r.dir >= 0 ? C[((r.dir + 22) / 45) % 8] : "");
   nav.toast(msg, 4000);
 }
@@ -755,7 +757,8 @@ public:
     if (!mappedCount()) snprintf(line, sizeof line, "no camera map: menu > update camera map");
     else if (s_nearIdx >= 0) {
       const Record& r = s_cams[s_nearIdx];
-      snprintf(line, sizeof line, "nearest mapped: %.1f km %s  %s", s_nearM / 1000.0, compass(s_nearBearing), brandName(r.brand));
+      snprintf(line, sizeof line, "nearest mapped: %.1f km %s  %s", s_nearM / 1000.0, compass(s_nearBearing),
+               r.brand == B_UNKNOWN ? "" : brandName(r.brand));
     } else snprintf(line, sizeof line, "%lu cameras mapped; waiting for a gps fix", (unsigned long)mappedCount());
     g.drawString(line, 6, y); y += 16;
     if (s_nearIdx >= 0) {

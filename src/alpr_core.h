@@ -33,7 +33,13 @@
 namespace alprcore {
 
 // ---- records ----------------------------------------------------------------------------------
-enum Brand : uint8_t { B_UNKNOWN = 0, B_FLOCK, B_MOTOROLA, B_GENETEC, B_AXIS, B_LEONARDO, B_REKOR, B_AXON, B_OTHER };
+// Codes are on the card: new makers go on the end, after B_OTHER, so older files keep their meaning.
+enum Brand : uint8_t { B_UNKNOWN = 0, B_FLOCK, B_MOTOROLA, B_GENETEC, B_AXIS, B_LEONARDO, B_REKOR, B_AXON, B_OTHER,
+                       B_MORE };   // B_MORE + i: MORE_BRANDS[i]
+// The other makers the DeFlock map names more than a few dozen times (checked against its data).
+struct MoreBrand { const char* key; const char* name; };
+constexpr MoreBrand MORE_BRANDS[] = {{"vigilant", "Vigilant"}, {"avigilon", "Avigilon"}, {"verkada", "Verkada"}, {"platesmart", "PlateSmart"}, {"neology", "Neology"}, {"ubicquia", "Ubicquia"}, {"ekin", "Ekin"}, {"ndi recognition", "NDI"}, {"turing", "Turing"}, {"mav (", "Mav"}, {"redspeed", "Redspeed"}, {"liveview", "LiveView"}, {"uniview", "Uniview"}, {"insight lpr", "Insight LPR"}, {"bosch", "Bosch"}, {"costar", "CoStar"}, {"kapsch", "Kapsch"}, {"packetalk", "Packetalk"}, {"hanwha", "Hanwha"}, {"pelco", "Pelco"}, {"mobotix", "Mobotix"}};
+constexpr uint8_t MORE_N = sizeof(MORE_BRANDS) / sizeof(MORE_BRANDS[0]);
 inline uint8_t brandCode(const char* s) {
   if (!s || !*s) return B_UNKNOWN;
   struct { const char* key; uint8_t code; } T[] = {{"flock", B_FLOCK}, {"motorola", B_MOTOROLA}, {"genetec", B_GENETEC},
@@ -42,12 +48,16 @@ inline uint8_t brandCode(const char* s) {
   size_t i = 0;
   for (; s[i] && i < sizeof low - 1; i++) low[i] = (char)((s[i] >= 'A' && s[i] <= 'Z') ? s[i] + 32 : s[i]);
   low[i] = 0;
+  if (!strcmp(low, "unknown")) return B_UNKNOWN;          // mappers who typed it in: the same as not saying
   for (auto& t : T) if (strstr(low, t.key)) return t.code;
+  for (uint8_t i = 0; i < MORE_N; i++) if (strstr(low, MORE_BRANDS[i].key)) return (uint8_t)(B_MORE + i);
   return B_OTHER;
 }
 inline const char* brandName(uint8_t b) {
-  static const char* N[] = {"unknown", "Flock Safety", "Motorola", "Genetec", "Axis", "Leonardo", "Rekor", "Axon", "other"};
-  return b <= B_OTHER ? N[b] : "other";
+  static const char* N[] = {"maker not mapped", "Flock Safety", "Motorola", "Genetec", "Axis", "Leonardo", "Rekor", "Axon",
+                            "other maker"};
+  if (b <= B_OTHER) return N[b];
+  return b - B_MORE < MORE_N ? MORE_BRANDS[b - B_MORE].name : "other maker";
 }
 
 #pragma pack(push, 1)

@@ -18,6 +18,7 @@
 #include "netwifi.h"
 #include "ui.h"
 #include "wigle_core.h"
+#include "btmaker_core.h"
 #include "flock.h"
 #include "needs.h"
 #include "fox.h"
@@ -62,7 +63,13 @@ static String s_recent[6];
 static constexpr size_t CANDS = 24;
 static Recent s_cands[CANDS];
 static bool s_paused = false;
-static void noteCand(bool ble, const uint8_t mac[6], int ch, int rssi, bool rnd, const char* name) {
+// What a list shows for one: a network's name, or "(hidden network)" when it hides it; a Bluetooth
+// device's own name, or who made it as its company id says (btmaker_core.h).
+static void shownName(char* out, size_t cap, bool ble, const char* name, int mfgr) {
+  if (ble) btmaker::describe(out, cap, name, mfgr);
+  else snprintf(out, cap, "%s", name && name[0] ? name : "(hidden network)");
+}
+static void noteCand(bool ble, const uint8_t mac[6], int ch, int rssi, bool rnd, const char* name, int mfgr) {
   size_t slot = 0;
   for (size_t i = 0; i < CANDS; i++) {
     if (s_cands[i].at && !memcmp(s_cands[i].mac, mac, 6) && s_cands[i].ble == ble) { slot = i; break; }
@@ -72,7 +79,8 @@ static void noteCand(bool ble, const uint8_t mac[6], int ch, int rssi, bool rnd,
   Recent& c = s_cands[slot];
   memcpy(c.mac, mac, 6);
   c.ch = (uint8_t)ch; c.ble = ble; c.randomAddr = rnd; c.rssi = (int8_t)rssi; c.at = millis() | 1;
-  snprintf(c.name, sizeof c.name, "%s", name && name[0] ? name : "(no name)");
+  c.named = name && name[0];
+  shownName(c.name, sizeof c.name, ble, name, mfgr);
   for (char* p = c.name; *p; p++) if ((uint8_t)*p < 32 || (uint8_t)*p > 126) *p = '?';
 }
 static uint8_t s_recentNext = 0;
@@ -135,10 +143,11 @@ static void flush() {
 // One of the latest seen, for the live page: the name and signal, and under it (dimmed) its
 // address and channel, as the flock hunt shows a camera's. A Bluetooth device on a random
 // address (most phones, for privacy) says so: that address changes, it isn't the device's own.
-static void remember(bool ble, const uint8_t mac[6], int ch, int rssi, bool open, bool randomAddr, const char* name) {
-  noteCand(ble, mac, ch, rssi, randomAddr, name);
-  char top[48], m[18], sub[72];
-  snprintf(top, sizeof top, "%s %4d  %.30s", ble ? "BT  " : (open ? "OPEN" : "WiFi"), rssi, name && name[0] ? name : "(no name)");
+static void remember(bool ble, const uint8_t mac[6], int ch, int rssi, bool open, bool randomAddr, const char* name, int mfgr) {
+  noteCand(ble, mac, ch, rssi, randomAddr, name, mfgr);
+  char top[48], m[18], sub[72], shown[32];
+  shownName(shown, sizeof shown, ble, name, mfgr);
+  snprintf(top, sizeof top, "%s %4d  %.30s", ble ? "BT  " : (open ? "OPEN" : "WiFi"), rssi, shown);
   macString(m, mac);
   const char* what = watch::labelFor(mac, ble);           // what Watch recognised it as, if anything
   if (ble) snprintf(sub, sizeof sub, "#      %s%s%s%s", m, randomAddr ? "  (random)" : "", what ? "  " : "", what ? what : "");
@@ -156,7 +165,7 @@ static void sighting(bool ble, const uint8_t mac[6], const char* name, const cha
   if (r < 0) { s_full++; return; }
   if (r == 1) {
     if (ble) s_bleN++; else { s_wifiN++; if (open) s_openN++; }
-    remember(ble, mac, ch, rssi, open, randomAddr, name);
+    remember(ble, mac, ch, rssi, open, randomAddr, name, mfgr);
   }
   char m[18], line[256];
   macString(m, mac);
@@ -166,8 +175,8 @@ static void sighting(bool ble, const uint8_t mac[6], const char* name, const cha
 }
 
 // Seen without a GPS fix: shown on the live page, not counted or logged (WiGLE needs a position).
-static void glimpse(bool ble, const uint8_t mac[6], int ch, int rssi, bool open, bool randomAddr, const char* name) {
-  remember(ble, mac, ch, rssi, open, randomAddr, name);
+static void glimpse(bool ble, const uint8_t mac[6], int ch, int rssi, bool open, bool randomAddr, const char* name, int mfgr) {
+  remember(ble, mac, ch, rssi, open, randomAddr, name, mfgr);
 }
 
 static void bleDone(BLEScanResults) { s_bleDone = true; }
@@ -273,9 +282,9 @@ static void wifiTick(uint32_t now, bool have, double la, double lo, const char* 
       const uint8_t a = (uint8_t)WiFi.encryptionType(i);
       const int ch = WiFi.channel(i);
       watch::seenWifi(b, WiFi.SSID(i).c_str(), a != AUTH_OPEN, (int8_t)WiFi.RSSI(i), (uint8_t)ch);   // Watch hears it too
-      noteCand(false, b, ch, WiFi.RSSI(i), false, WiFi.SSID(i).c_str());
+      noteCand(false, b, ch, WiFi.RSSI(i), false, WiFi.SSID(i).c_str(), -1);
       if (have) sighting(false, b, WiFi.SSID(i).c_str(), authString(a), ch, wifiFreqMHz(ch), -1, WiFi.RSSI(i), a == AUTH_OPEN, la, lo, when);
-      else glimpse(false, b, ch, WiFi.RSSI(i), a == AUTH_OPEN, false, WiFi.SSID(i).c_str());
+      else glimpse(false, b, ch, WiFi.RSSI(i), a == AUTH_OPEN, false, WiFi.SSID(i).c_str(), -1);
     }
     WiFi.scanDelete();
     return;
@@ -315,9 +324,9 @@ static void bleTick(uint32_t now, bool have, double la, double lo, const char* w
         }
         const bool rnd = d.getAddressType() == BLE_ADDR_TYPE_RANDOM;
         watch::seenBle(mac, d.getAddressType() == BLE_ADDR_TYPE_PUBLIC, nm.c_str(), d.getPayload(), d.getPayloadLength(), (int8_t)d.getRSSI());
-        noteCand(true, mac, 0, d.getRSSI(), rnd, nm.c_str());
+        noteCand(true, mac, 0, d.getRSSI(), rnd, nm.c_str(), mfgr);
         if (have) sighting(true, mac, nm.c_str(), BLE_CAPS, 0, 0, mfgr, d.getRSSI(), false, la, lo, when, rnd);
-        else glimpse(true, mac, 0, d.getRSSI(), false, rnd, nm.c_str());
+        else glimpse(true, mac, 0, d.getRSSI(), false, rnd, nm.c_str(), mfgr);
       }
     }
     sc->clearResults();
@@ -428,7 +437,7 @@ static void followMenu() {
       const Recent c = list[i];
       char label[48];
       const char* what = watch::labelFor(c.mac, c.ble);
-      snprintf(label, sizeof label, "%s %4d  %.20s%s", c.ble ? "BT  " : "WiFi", c.rssi, what && !c.name[0] ? what : c.name,
+      snprintf(label, sizeof label, "%s %4d  %.20s%s", c.ble ? "BT  " : "WiFi", c.rssi, what && !c.named ? what : c.name,
                c.randomAddr ? " (random)" : "");
       v.action(label, [c] {
         if (c.ble && c.randomAddr) nav.toast("a random address: it may change and vanish", 3000);

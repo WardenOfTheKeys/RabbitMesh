@@ -253,7 +253,13 @@ static void bank(double drift) {
     if ((int32_t)(h.at - s_probeAt) < 0) continue;      // an answer to somebody else's discover
     char nm[36], key[10];
     ContactInfo* c = g_node->contact(h.pub);
-    if (c) sanitize(c->name, nm, sizeof(nm)); else strlcpy(nm, "(unknown)", sizeof(nm));
+    // not in contacts: what it is and its key, both from its answer
+    if (c) sanitize(c->name, nm, sizeof(nm));
+    else {                                              // short: the survey's table shows 12 characters
+      const char* k = h.type == ADV_TYPE_REPEATER ? "rpt" : h.type == ADV_TYPE_ROOM ? "room" : h.type == ADV_TYPE_SENSOR ? "sens"
+                    : h.type == ADV_TYPE_CHAT ? "chat" : "node";
+      snprintf(nm, sizeof(nm), "%s %02x%02x%02x", k, h.pub[0], h.pub[1], h.pub[2]);
+    }
     for (char* p = nm; *p; p++) if (*p == ',' || *p == '"' || *p == '\n' || *p == '\r') *p = ' ';
     snprintf(key, sizeof(key), "%02x%02x%02x%02x", h.pub[0], h.pub[1], h.pub[2], h.pub[3]);
     out += where + "," + typeName(h.type) + "," + nm + "," + key + "," + String(h.theirSnr4 / 4.0, 2) + "," +

@@ -1,6 +1,7 @@
 // Host tests for the Flock hunt's camera map (src/alpr_core.h). With ALPR_GZ set to a copy of
 // the published cameras.geojson.gz it also runs the whole download path on the real file:
 // gunzip in odd-sized pieces -> feature scanner -> grid file -> read back.
+#include <string.h>
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
@@ -13,6 +14,10 @@ static int fails = 0;
 int main() {
   CHECK(brandCode("Flock Safety") == B_FLOCK && brandCode("FLOCK") == B_FLOCK && brandCode("Motorola Solutions") == B_MOTOROLA);
   CHECK(brandCode("") == B_UNKNOWN && brandCode(nullptr) == B_UNKNOWN && brandCode("Acme") == B_OTHER);
+  CHECK(brandCode("Unknown") == B_UNKNOWN && strcmp(brandName(B_UNKNOWN), "maker not mapped") == 0);
+  CHECK(strcmp(brandName(brandCode("Verkada Inc.")), "Verkada") == 0 && strcmp(brandName(brandCode("Vigilant Solutions")), "Vigilant") == 0);
+  CHECK(strcmp(brandName(brandCode("Avigilon")), "Avigilon") == 0 && strcmp(brandName(brandCode("Ekin x spotter")), "Ekin") == 0);
+  CHECK(strcmp(brandName(B_OTHER), "other maker") == 0 && strcmp(brandName(250), "other maker") == 0);
   CHECK(cellKey(36.85, -76.29) == (36 + 90) * 360 + (-77 + 180));
 
   // the scanner, fed one character at a time across features

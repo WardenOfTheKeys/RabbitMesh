@@ -1,5 +1,6 @@
 // RabbitMesh fox hunt (see fox.h).
 #include "fox.h"
+#include "btmaker_core.h"
 #include <vector>
 #include "app.h"
 #include "node.h"
@@ -347,7 +348,14 @@ private:
           a.rssi = (int8_t)d.getRSSI();
           a.rnd = d.getAddressType() == BLE_ADDR_TYPE_RANDOM;
           const std::string nm = d.haveName() ? d.getName() : std::string();
-          snprintf(a.name, sizeof a.name, "%.18s %02x%02x", nm.empty() ? "(no name)" : nm.c_str(), mac[4], mac[5]);
+          int mfgr = -1;                         // the company id: who made it, as it says itself
+          if (d.haveManufacturerData()) {
+            const std::string md = d.getManufacturerData();
+            if (md.size() >= 2) mfgr = (uint8_t)md[0] | ((uint8_t)md[1] << 8);
+          }
+          char shown[24];
+          btmaker::describe(shown, sizeof shown, nm.c_str(), mfgr, true);
+          snprintf(a.name, sizeof a.name, "%.18s %02x%02x", shown, mac[4], mac[5]);
           for (char* p = a.name; *p; p++) if ((uint8_t)*p < 32 || (uint8_t)*p > 126) *p = '?';
           _aps.push_back(a);
         }
