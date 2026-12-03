@@ -4,7 +4,10 @@
 #include "tool_draw.h"
 #include <cstdio>
 #include <string>
+#include <cstdlib>
 using namespace tooldraw;
+
+static std::string g_prefix;          // "themes/7_" when rendering one theme of many
 
 static void save(lgfx::LovyanGFX& d, const char* stem, const Theme& t, const char* title, const char* hint = "") {
   d.fillRect(0, 0, W, 18, t.panel);
@@ -13,12 +16,12 @@ static void save(lgfx::LovyanGFX& d, const char* stem, const Theme& t, const cha
   d.setFont(&fonts::Font0); d.setTextColor(t.dim); d.drawString(hint, W - 6 - d.textWidth(hint), 27);
   d.drawFastHLine(0, BODY_Y - 1, W, t.line);
   d.setFont(&fonts::Font0); d.setTextColor(t.dim); d.drawString("9:41", W - 30, 5); d.drawString("RabbitMesh", 6, 5);
-  std::string p = std::string(stem) + ".ppm";
+  std::string p = g_prefix + stem + ".ppm";
   FILE* f = fopen(p.c_str(), "wb");
   fprintf(f, "P6 %d %d 255\n", d.W, d.H);
   for (uint16_t c : d.px) { unsigned char rgb[3] = {(unsigned char)((c >> 11) << 3), (unsigned char)(((c >> 5) & 63) << 2), (unsigned char)((c & 31) << 3)}; fwrite(rgb, 1, 3, f); }
   fclose(f);
-  p = std::string(stem) + ".txt";
+  p = g_prefix + stem + ".txt";
   f = fopen(p.c_str(), "w");
   for (auto& o : textOps()) fprintf(f, "%d\t%d\t%d\t%u\t%s\n", o.x, o.y, o.font, o.color, o.text.c_str());
   fclose(f);
@@ -26,15 +29,23 @@ static void save(lgfx::LovyanGFX& d, const char* stem, const Theme& t, const cha
 }
 // what direction_draw.h puts in the slot, for the look
 static void fakeDir(lgfx::LovyanGFX& d, const Theme& t, int y) {
-  d.fillTriangle(16, y + 2, 10, y + 16, 22, y + 16, t.green);
-  d.setFont(&fonts::Font2); d.setTextColor(t.green); d.drawString("GO AHEAD-RIGHT", 30, y);
+  d.fillTriangle(16, y + 2, 10, y + 16, 22, y + 16, GOOD);     // as direction_draw.h draws it
+  d.setFont(&fonts::Font2); d.setTextColor(GOOD); d.drawString("GO AHEAD-RIGHT", 30, y);
   d.setTextColor(t.dim); d.drawString("toward NE, +2.4 dB/10 m, up = ahead", 30, y + 18);
 }
 
-int main() {
+// ./render_tools            the Neon Rabbit (the default theme), as tool_*.png
+// ./render_tools <id> <pre> one theme by its id, the files named <pre>tool_*
+int main(int argc, char** argv) {
   LGFX d;
   Theme t;
-  const ThemeSpec& spec = THEMES[THEME_COUNT - 1];
+#if RABBITMESH
+  int ti = THEME_NEON;
+#else
+  int ti = THEME_COUNT - 1;
+#endif
+  if (argc > 2) { ti = atoi(argv[1]); g_prefix = argv[2]; }
+  const ThemeSpec& spec = THEMES[ti];
   t.apply(d, spec.palette, spec.style); t.scene = spec.scene;
   auto clear = [&] { d.fillRect(0, 0, W, H, t.bg); };
 
@@ -42,7 +53,7 @@ int main() {
   strcpy(dm.last, "12.4 mi in 0h42m: 83 mesh stops, 412 wifi, 96 bt, 3 cameras");
   clear(); drive(d, t, dm); save(d, "tool_drive_idle", t, "Drive mode");
   dm.page = DriveModel::DRIVING; dm.meshOn = dm.wifiOn = dm.camMap = true;
-  strcpy(dm.time, "0h42m"); strcpy(dm.moving, "0h37m"); strcpy(dm.dist, "12.4 mi"); strcpy(dm.top, "48 mph");
+  strcpy(dm.time, "0h42m"); strcpy(dm.moving, "0h37m"); strcpy(dm.dist, "12.4 mi");
   dm.stops = 83; dm.answered = 61; dm.newRep = 2; dm.wifi = 412; dm.open = 37; dm.bt = 96; dm.cams = 3;
   strcpy(dm.watch, "2 surveillance, 14 trackers, 1 drone"); dm.following = 1; dm.phase = 0.4f;
   clear(); drive(d, t, dm); save(d, "tool_drive_on", t, "Drive mode");

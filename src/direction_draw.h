@@ -9,6 +9,10 @@
 
 namespace dirdraw {
 
+// "GO" in the same green in every theme: in Red Team and 4th of July the accent is red, which
+// reads as stop (tool_draw.h GOOD, the map's strong-coverage green).
+constexpr uint16_t GO = (uint16_t)(((0x00FFAA >> 8) & 0xF800) | ((0x00FFAA >> 5) & 0x07E0) | ((0x00FFAA & 0xFF) >> 3));
+
 // Two lines (36 px) at y, across the screen; returns the y under them.
 template <class G, class T>
 inline int draw(G& g, const T& t, int x, int y, int screenW, const foxcore::Gradient& gr, foxcore::SmoothBearing& sm,
@@ -36,10 +40,10 @@ inline int draw(G& g, const T& t, int x, int y, int screenW, const foxcore::Grad
     const int tx = cx + (int)lroundf(sx * r), ty = cy + (int)lroundf(cyv * r);
     const int bx = cx - (int)lroundf(sx * (r - 3)), by = cy - (int)lroundf(cyv * (r - 3));
     const float px = -cyv, py = sx;                    // across the shaft
-    for (int k = -1; k <= 1; k++) g.drawLine(bx + (int)lroundf(px * k), by + (int)lroundf(py * k), tx + (int)lroundf(px * k), ty + (int)lroundf(py * k), t.green);
+    for (int k = -1; k <= 1; k++) g.drawLine(bx + (int)lroundf(px * k), by + (int)lroundf(py * k), tx + (int)lroundf(px * k), ty + (int)lroundf(py * k), GO);
     const int hx = cx + (int)lroundf(sx * (r - 9)), hy = cy + (int)lroundf(cyv * (r - 9));   // the head's base
-    g.fillTriangle(tx, ty, hx + (int)lroundf(px * 7), hy + (int)lroundf(py * 7), hx - (int)lroundf(px * 7), hy - (int)lroundf(py * 7), t.green);
-    g.setTextColor(t.green);
+    g.fillTriangle(tx, ty, hx + (int)lroundf(px * 7), hy + (int)lroundf(py * 7), hx - (int)lroundf(px * 7), hy - (int)lroundf(py * 7), GO);
+    g.setTextColor(GO);
     g.drawString(l1, x + 36, y);
     g.setTextColor(t.dim);
     g.drawString(l2, x + 36, y + 17);
@@ -48,7 +52,7 @@ inline int draw(G& g, const T& t, int x, int y, int screenW, const foxcore::Grad
   if (ok) {
     snprintf(l1, sizeof l1, "stronger toward %s (+%.1f dB / 10 m)", compass8(sm.deg()), s10);
     snprintf(l2, sizeof l2, "walk a few steps: then it points your way");
-    g.setTextColor(t.green);
+    g.setTextColor(GO);
   } else {
     if (!gpsFix) {
       snprintf(l1, sizeof l1, "direction: waiting for a gps fix");

@@ -29,7 +29,7 @@ struct Summary {
   uint32_t secs = 0, movingS = 0, stops = 0, answered = 0, newRep = 0, wifi = 0, open = 0, bt = 0, rows = 0, cams = 0;
   uint32_t watch[watchcore::G_COUNT] = {};    // Watch's finds on this drive, by group
   uint16_t following = 0;
-  double distM = 0, maxMps = 0;
+  double distM = 0;
   char trip[64] = "", wd[64] = "", wigle[64] = "", watchLog[64] = "";
 };
 static Summary s_last;
@@ -76,7 +76,7 @@ static void stop() {
   Summary& m = s_last;
   m = Summary();
   m.secs = (millis() - s_startedAt) / 1000;
-  m.distM = deck::tripDistM(); m.movingS = deck::tripMovingS(); m.maxMps = deck::tripMaxMps();
+  m.distM = deck::tripDistM(); m.movingS = deck::tripMovingS();
   m.stops = wardrive::stops(); m.answered = wardrive::answeredStops(); m.newRep = wardrive::newRepeaters();
   m.wifi = wifidrive::wifiCount(); m.open = wifidrive::openCount(); m.bt = wifidrive::bleCount(); m.rows = wifidrive::rowsLogged();
   m.cams = flockhunt::alertsGiven() - s_alerts0;
@@ -110,7 +110,6 @@ static void watchLines(std::vector<String>& out, const uint32_t* n, uint16_t fol
 
 // The dashboard (tool_draw.h): idle, driving, or the summary of the drive just stopped.
 static void fill(tooldraw::DriveModel& m, tooldraw::DriveModel::Page page) {
-  const bool mi = ui_settings.miles;
   const uint8_t want = needs::GPS | needs::SD_CARD;
   m.page = page;
   m.needsMet = needs::met(want);
@@ -120,7 +119,6 @@ static void fill(tooldraw::DriveModel& m, tooldraw::DriveModel::Page page) {
     strlcpy(m.time, hms(s.secs).c_str(), sizeof m.time);
     strlcpy(m.moving, hms(s.movingS).c_str(), sizeof m.moving);
     strlcpy(m.dist, dist(s.distM).c_str(), sizeof m.dist);
-    snprintf(m.top, sizeof m.top, "%.0f %s", deckcore::speedUnits(s.maxMps, mi), deckcore::speedName(mi));
     m.stops = s.stops; m.answered = s.answered; m.newRep = s.newRep;
     m.wifi = s.wifi; m.open = s.open; m.bt = s.bt; m.cams = s.cams;
     m.meshOn = m.wifiOn = true;
@@ -147,7 +145,6 @@ static void fill(tooldraw::DriveModel& m, tooldraw::DriveModel::Page page) {
   strlcpy(m.time, hms((millis() - s_startedAt) / 1000).c_str(), sizeof m.time);
   strlcpy(m.moving, hms(deck::tripMovingS()).c_str(), sizeof m.moving);
   strlcpy(m.dist, dist(deck::tripDistM()).c_str(), sizeof m.dist);
-  snprintf(m.top, sizeof m.top, "%.0f %s", deckcore::speedUnits(deck::tripMaxMps(), mi), deckcore::speedName(mi));
   m.meshOn = wardrive::running();
   m.stops = wardrive::stops(); m.answered = wardrive::answeredStops(); m.newRep = wardrive::newRepeaters();
   m.wifiOn = wifidrive::running();

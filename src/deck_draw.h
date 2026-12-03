@@ -27,6 +27,14 @@ inline uint16_t mix(uint16_t a, uint16_t b, float f) {
 }
 inline uint16_t rgb(uint32_t hex) { return (uint16_t)(((hex >> 8) & 0xF800) | ((hex >> 5) & 0x07E0) | ((hex & 0xFF) >> 3)); }
 
+// ---- colours that mean something ----------------------------------------------------------
+// The theme gives the look (accent, panels, text), but colours that carry a meaning stay the same
+// in every theme. In Red Team and 4th of July the accent is red, and in Halloween the palette's
+// "amber" is lime, so "stronger", "looks clear" or a warning can't come from the palette. These
+// are the map's coverage dots (wardrive_core.h rampRgb): red weak or bad, yellow so-so, green good.
+constexpr uint16_t rgb565(uint32_t h) { return (uint16_t)(((h >> 8) & 0xF800) | ((h >> 5) & 0x07E0) | ((h & 0xFF) >> 3)); }
+constexpr uint16_t GOOD = rgb565(0x00FFAA), WARN = rgb565(0xFFE14D), BAD = rgb565(0xFF3860);
+
 // ---- shared pieces -------------------------------------------------------------------------
 // A HUD panel: dark fill, hairline border, bright corner ticks, and a small caps label.
 template <class G>
@@ -278,7 +286,7 @@ inline void monitor(G& g, const Theme& t, const MonitorModel& m) {
   snprintf(b, sizeof b, "%d", m.noise);
   stat(g, t, 8 + cw, y0, cw, ch, "NOISE", b, t.greenDim, "dBm");
   snprintf(b, sizeof b, m.heard ? "%+.1f" : "--", m.marginDb);
-  stat(g, t, 12 + 2 * cw, y0, cw, ch, "MARGIN", b, !m.heard ? t.dim : m.marginDb >= 5 ? t.green : m.marginDb >= 0 ? t.amber : t.red, "dB");
+  stat(g, t, 12 + 2 * cw, y0, cw, ch, "MARGIN", b, !m.heard ? t.dim : m.marginDb >= 5 ? GOOD : m.marginDb >= 0 ? WARN : BAD, "dB");
   snprintf(b, sizeof b, "%d", m.perMin);
   stat(g, t, 16 + 3 * cw, y0, cw, ch, "PKT/MIN", b, t.txt);
 
@@ -337,7 +345,7 @@ inline void monitor(G& g, const Theme& t, const MonitorModel& m) {
     const PktRow& r = m.rows[i];
     const uint16_t bg = i == m.sel ? mix(t.panel, t.green, 0.28f) : t.panel;
     if (i == m.sel) g.fillRect(6, ly0 + 14 + i * 11, W - 12, 11, bg);
-    g.setTextColor(r.tx ? t.greenDim : (r.snr4 >= 0 ? t.green : r.snr4 >= -20 ? t.amber : t.red), bg);
+    g.setTextColor(r.tx ? t.greenDim : (r.snr4 >= 0 ? GOOD : r.snr4 >= -20 ? WARN : BAD), bg);
     g.drawString(r.tx ? ">>" : "<<", 9, ly0 + 15 + i * 11);
     g.setTextColor(i == m.sel ? t.white : t.txt, bg);
     g.drawString(r.text, 25, ly0 + 15 + i * 11);
@@ -360,7 +368,7 @@ inline void airtime(G& g, const Theme& t, const AirModel& m) {
   // The headline: load over the last minute, big.
   panel(g, t, 4, BODY_Y + 3, 130, 58, "CHANNEL LOAD  1 MIN");
   g.setFont(&fonts::Font4);
-  const uint16_t lc = m.load1 >= 30 ? t.red : m.load1 >= 10 ? t.amber : t.green;
+  const uint16_t lc = m.load1 >= 30 ? BAD : m.load1 >= 10 ? WARN : GOOD;
   g.setTextColor(lc, t.panel);
   snprintf(b, sizeof b, m.load1 < 10 ? "%.1f" : "%.0f", m.load1);
   g.drawString(b, 10, BODY_Y + 22);
@@ -628,7 +636,7 @@ inline void spectrum(G& g, const Theme& t, const SpecModel& m) {
   snprintf(b, sizeof b, "%.2f", m.span.stop());
   g.drawString(b, px + pw - g.textWidth(b), fy);
   // Whether the mesh is paused: a light in the left margin (the header says it in words).
-  const uint16_t sc = !m.owns ? t.green : m.frozen ? t.amber : (fmodf(m.phase, 1.0f) < 0.6f ? t.red : mix(t.bg, t.red, 0.4f));
+  const uint16_t sc = !m.owns ? GOOD : m.frozen ? WARN : (fmodf(m.phase, 1.0f) < 0.6f ? BAD : mix(t.bg, BAD, 0.4f));
   g.fillCircle(12, wy + 8, 4, sc);
   g.setTextColor(t.dim, t.bg);
   g.drawString(!m.owns ? "ON" : m.frozen ? "HLD" : "TX", 4, wy + 16);
@@ -649,7 +657,7 @@ struct MecpModel {
 };
 
 inline uint16_t sevColor(const Theme& t, int sev) {
-  switch (sev) { case 0: return t.red; case 1: return t.amber; case 2: return t.green; default: return t.dim; }
+  switch (sev) { case 0: return BAD; case 1: return WARN; case 2: return GOOD; default: return t.dim; }
 }
 
 // Word-wraps text into lines of at most cols characters; returns how many it drew.

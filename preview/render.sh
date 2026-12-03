@@ -18,12 +18,18 @@ for r in render render_deck render_tools render_lock render_game; do
   g++ -std=c++17 -Wno-misleading-indentation -I"$STAGE" "$HERE/$r.cpp" "$STAGE/rabbit_sprite.cpp" "$STAGE/holiday_sprite.cpp" "$STAGE/bricks_art.cpp" -o "$STAGE/$r"
   (cd "$OUT" && "$STAGE/$r" > /dev/null)
 done
+# The field tools in every RabbitMesh theme (ids 6-14), to check colours read right in each:
+# out/themes/<id>_tool_*.png.
+g++ -std=c++17 -DRABBITMESH=1 -Wno-misleading-indentation -I"$STAGE" "$HERE/render_tools.cpp" -o "$STAGE/render_tools_all"
+mkdir -p "$OUT/themes"
+for id in 6 7 8 9 10 11 12 13 14; do (cd "$OUT/themes" && "$STAGE/render_tools_all" "$id" "${id}_" > /dev/null); done
 # The walk: 40 frames of the lock screen at its own pace, then (with Pillow) a GIF of them.
 mkdir -p "$OUT/walk"
 (cd "$OUT/walk" && "$STAGE/render_lock" walk > /dev/null)
 if python3 -c "import PIL" 2>/dev/null; then
   python3 "$HERE/compose.py" "$OUT"
   python3 "$HERE/compose.py" "$OUT/walk"
+  python3 "$HERE/compose.py" "$OUT/themes"
   python3 - "$OUT/walk" <<'PY'
 import sys
 from PIL import Image
