@@ -1114,18 +1114,26 @@ void MenuView::draw(Canvas& g) {
     const int rx = L::W - 12;
     // The pager keeps a fixed column for values. A narrow screen (the T-Deck) can't
     // spare one, so each label gets whatever its row leaves free.
-    int labelW = L::W - 170;
+    int labelW = L::W - 170, valMax = 0;      // valMax: how wide the value may be, 0 no limit
     if (L::W < 400) {
       String v = r.value && r.kind != RowKind::Toggle ? r.value() : String();
       const int vw = v.length() ? widthUtf8(g, v.c_str()) : 0;
+      // Label and value share the row: when both don't fit, the label keeps up to 45% and
+      // the value is cut short with "...", so a long value never runs over its label.
+      auto share = [&](int room) {
+        const int lw = widthUtf8(g, r.label.c_str());
+        if (!vw || lw + 10 + vw <= room) { labelW = room - (vw ? vw + 10 : 0); return; }
+        labelW = max(min(lw, room * 45 / 100), room - 10 - vw);
+        valMax = room - 10 - labelW;
+      };
       switch (r.kind) {
         case RowKind::Toggle:  labelW = rx - 30 - 20; break;
-        case RowKind::Submenu: labelW = rx - 14 - (vw ? vw + 10 : 0) - 12; break;
+        case RowKind::Submenu: share(rx - 14 - 12); break;
         case RowKind::Value: case RowKind::Adjust: case RowKind::Info:
-          labelW = rx - vw - (on && _editing ? 30 : 0) - 24; break;
+          share(rx - 12 - (on && _editing ? 30 : 0)); break;
         default:               labelW = rx - 12; break;
       }
-      labelW = max(labelW, 60);
+      labelW = max(labelW, 40);
     }
     drawUtf8(g, r.label.c_str(), 12, ty, labelW);
     switch (r.kind) {
@@ -1136,7 +1144,10 @@ void MenuView::draw(Canvas& g) {
         String v = r.value ? r.value() : String();
         g.setTextColor(t.dim, bg);
         g.drawString(">", rx - 6, ty);
-        if (v.length()) drawUtf8(g, v.c_str(), rx - 14 - widthUtf8(g, v.c_str()), ty);
+        if (v.length()) {
+          const int vw = valMax ? valMax : widthUtf8(g, v.c_str());
+          drawUtf8(g, v.c_str(), rx - 14 - vw, ty, valMax);
+        }
         break;
       }
       case RowKind::Value: case RowKind::Adjust: case RowKind::Info: {
@@ -1150,7 +1161,8 @@ void MenuView::draw(Canvas& g) {
           g.drawString("<", rx - vw - 22, ty);
         } else {
           g.setTextColor(r.kind == RowKind::Info ? t.txt : t.dim, bg);
-          g.drawString(v, rx - vw, ty);
+          if (valMax && vw > valMax) drawUtf8(g, v.c_str(), rx - valMax, ty, valMax);   // too long: cut with "..."
+          else g.drawString(v, rx - vw, ty);
         }
         break;
       }

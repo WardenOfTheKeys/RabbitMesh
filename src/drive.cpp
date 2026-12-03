@@ -105,8 +105,8 @@ static void showSummary() {
 }
 
 String tileText() {
-  if (!s_on) return s_last.secs ? String("last ") + dist(s_last.distM) : String("one-press survey");
-  return dist(deck::tripDistM()) + "  " + hms((millis() - s_startedAt) / 1000);
+  if (!s_on) return s_last.secs ? String("last ") + dist(s_last.distM) : String("start a drive");
+  return dist(deck::tripDistM()) + " " + hms((millis() - s_startedAt) / 1000);
 }
 
 void open() {

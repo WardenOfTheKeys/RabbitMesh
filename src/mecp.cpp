@@ -327,8 +327,9 @@ void open() {
         nav.push(new TextPageView("Decoded", [](std::vector<String>& out) { out.push_back(words); }, 5000));
       });
     });
-    v.toggle("alerts: MAYDAY/URGENT sound even when muted", [] { return s_loud; }, [] { s_loud = !s_loud; savePrefs(); });
-    v.info("protocol", []() -> String { return String("MECP by xiang-dev-1 (CC0, codes CC BY 4.0)"); });
+    v.toggle("MAYDAY/URGENT: sound even muted", [] { return s_loud; }, [] { s_loud = !s_loud; savePrefs(); });
+    v.info("protocol", []() -> String { return String("MECP by xiang-dev-1"); });
+    v.info("licence", []() -> String { return String("CC0, codes CC BY 4.0"); });
   };
   m->rebuild(*m);
   nav.push(m);

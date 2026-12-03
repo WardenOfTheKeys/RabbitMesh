@@ -34,7 +34,7 @@ int main() {
 
   // hub
   Tile tiles[14] = {
-    {"DRIVE", "12.4 mi  0h42m", IC_DRIVE, true, 'd'},   {"WARDRV", "83 stops", IC_WARDRIVE, true, 'w'},
+    {"DRIVE", "12.4 mi 0h42m", IC_DRIVE, true, 'd'},   {"WARDRV", "83 stops", IC_WARDRIVE, true, 'w'},
     {"WIFI/BT", "412 wifi 96bt", IC_WIFI, true, 'b'},  {"WATCH", "37 heard", IC_FLOCK, true, 'f'},
     {"FOX", "find a signal", IC_FOX, false, 'x'},
     {"RF MON", "noise -121", IC_RF, false, 'r'},    {"SPECTRUM", "sweep band", IC_SPECTRUM, false, 's'},

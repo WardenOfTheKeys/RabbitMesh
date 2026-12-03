@@ -142,7 +142,7 @@ static void unreadable() {
   auto* m = new MenuView("SD card");
   m->info("card", []() -> String { return String("in, but can't be read"); });
   m->info("why", []() -> String { return String("not FAT32 (exFAT or a Mac format)"); });
-  m->info("fix", []() -> String { return String("format it here, or as FAT32 on a computer"); });
+  m->info("fix", []() -> String { return String("format here, or FAT32 on a pc"); });
   m->action("format it as FAT32 (erases it)", [] {
     confirm("Format the SD card?", "everything on the card is erased. it becomes FAT32, which the T-Deck reads. large cards take a minute",
             [] {

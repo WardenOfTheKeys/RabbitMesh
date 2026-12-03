@@ -540,7 +540,8 @@ void openMenu() {
       savePrefs();
     });
     v.toggle("coverage on the map", [] { return s_mapOn; }, [] { s_mapOn = !s_mapOn; savePrefs(); });
-    v.info("legend", []() -> String { return String("cyan strong / yellow ok / red weak / ring: none"); });
+    v.info("legend", []() -> String { return String("cyan strong / yellow ok / red weak"); });
+    v.info("ring", []() -> String { return String("none heard"); });
     v.info("gps", []() -> String { return s_on ? String("kept on while surveying") : String("as set in settings"); });
   };
   m->rebuild(*m);

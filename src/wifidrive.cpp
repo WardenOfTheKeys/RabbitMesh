@@ -419,7 +419,7 @@ static void followMenu() {
     Recent list[16];
     const size_t n = recent(list, 16);
     if (!n) { v.info("nothing", []() -> String { return String(s_on ? "seen in the last 2 minutes yet" : "start the wardrive first"); }); return; }
-    v.info("how", []() -> String { return String("pick one: the fox hunt follows it, with the arrow"); });
+    v.info("how", []() -> String { return String("pick one: the fox hunt follows it"); });
     for (size_t i = 0; i < n; i++) {
       const Recent c = list[i];
       char label[48];

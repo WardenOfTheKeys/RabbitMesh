@@ -800,10 +800,12 @@ void openMenu() {
     v.toggle("warn approaching a camera", [] { return s_alerts; }, [] { s_alerts = !s_alerts; savePrefs(); });
     v.toggle("sounds", [] { return s_sound; }, [] { s_sound = !s_sound; savePrefs(); });
     v.header("about");
-    v.info("map", []() -> String { return String("(c) OpenStreetMap contributors, via deflock-data"); });
+    v.info("map", []() -> String { return String("(c) OpenStreetMap contributors"); });
+    v.info("map data", []() -> String { return String("deflock-data"); });
     v.info("signatures", []() -> String { return String("SquachWatch-CYD; flock-you"); });
-    v.info("research", []() -> String { return String("NitekryDPaul, DeFlockJoplin, nyanBOX"); });
-    v.info("bigger map", []() -> String { return String("tools/alpr_extract.py on a computer"); });
+    v.info("research", []() -> String { return String("NitekryDPaul, DeFlockJoplin"); });
+    v.info("and", []() -> String { return String("nyanBOX"); });
+    v.info("bigger map", []() -> String { return String("alpr_extract.py on a pc"); });
   };
   m->rebuild(*m);
   nav.push(m);

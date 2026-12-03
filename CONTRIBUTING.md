@@ -37,6 +37,7 @@ Pull first (`git pull`): changes land on `main` from more than one machine.
 - Before committing: `pio run -e t-deck-rabbit` builds and `test/run.sh` passes (on Windows, run it in
   WSL). If a Deck screen changed, run `preview/render.sh` and copy the changed PNGs from `preview/out/`
   into `docs/`.
+- After changing menu text, `tools/check_text_fit.py` lists any row too long for the 320 px screen.
 - New logic goes in a `*_core.h` header with a host test in `test/` (see `watch_core.h`, `updcore.h`).
 - Each release gets `docs/releases/vX.Y.Z.md`, written for the people using it.
 - Releasing: run the Release workflow from the Actions tab with the tag (`vX.Y.Z`, matching

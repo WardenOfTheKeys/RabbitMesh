@@ -500,7 +500,7 @@ static void channelsMenu() {
 static void tidyContactsMenu() {
   auto* m = new MenuView("Tidy old contacts");
   m->rebuild = [](MenuView& v) {
-    if (!app::timeValid()) { v.info("clock not set yet", []() -> String { return String("needs the time to judge 'old'"); }); return; }
+    if (!app::timeValid()) { v.info("clock not set", []() -> String { return String("needed to judge 'old'"); }); return; }
     v.info("contacts", []() -> String { return String(g_node->getNumContacts()); });
     v.header("not heard in...");
     static const uint16_t DAYS[] = {30, 90, 180, 365};
@@ -520,7 +520,7 @@ static void tidyContactsMenu() {
                 });
       });
     }
-    v.info("kept always", []() -> String { return String("favourites, and contacts never heard by time"); });
+    v.info("always kept", []() -> String { return String("favourites, never-heard"); });
   };
   m->rebuild(*m);
   nav.push(m);
@@ -1003,7 +1003,7 @@ static void notifyMenu() {
   tg(*m, "channel messages", &ui_settings.notifyChannel);
   tg(*m, "  only when @mentioned", &ui_settings.channelMentionsOnly);
   tg(*m, "room messages", &ui_settings.notifyRoom);
-  m->info("per chat", []() -> String { return String("a channel or contact's menu overrides these"); });
+  m->info("per chat", []() -> String { return String("each chat's menu can override"); });
   tg(*m, "new contacts", &ui_settings.notifyNewContact);
   tg(*m, "light keyboard on message", &ui_settings.kbFlash);
   m->header("quiet hours");
@@ -1193,7 +1193,7 @@ static void batteryMenu() {
             [] { ui_settings.autoSaver = !ui_settings.autoSaver; markUiDirty(); });
   m->adjust("turn on at", []() -> String { return String(ui_settings.saverPct) + "%"; },
             [](int d) { ui_settings.saverPct = constrain(ui_settings.saverPct + d * 5, 5, 50); markUiDirty(); });
-  m->info("what it does", []() -> String { return String("gps, bluetooth, wi-fi off, dim screen"); });
+  m->info("does", []() -> String { return String("gps, bluetooth, wi-fi off, dim screen"); });
   // Experimental (from PR #13): off unless turned on here; off, it runs exactly as before.
   m->header("ECO mode (experimental)");
   m->toggle("ECO mode", [] { return power::eco(); }, [] {
@@ -1211,7 +1211,7 @@ static void batteryMenu() {
 #endif
             [] { if (!power::setEco(true)) nav.toast("could not save ECO setting", 3000); });
   });
-  m->info("what it does", []() -> String { return String("screen off: sleeps between messages"); });
+  m->info("does", []() -> String { return String("screen off: sleeps between messages"); });
   m->info("sleeps when", []() -> String { return String("wi-fi, bluetooth and gps are off"); });
   nav.push(m);
 }
@@ -1226,7 +1226,7 @@ static void systemMenu() {
   m->info("version", []() -> String { return String("RabbitMesh v" RABBITMESH_VERSION); });
   m->info("newest", []() -> String { return updcheck::status(); });
   m->action("check for updates", [] { updcheck::checkNow(); });
-  m->toggle("tell me about new versions (weekly, wi-fi)", [] { return updcheck::enabled(); }, [] {
+  m->toggle("weekly update check (wi-fi)", [] { return updcheck::enabled(); }, [] {
     updcheck::setEnabled(!updcheck::enabled());
     nav.toast(updcheck::enabled() ? "a weekly look at github for a newer version" : "no update checks", 3000);
   });
@@ -1238,9 +1238,9 @@ static void systemMenu() {
               [] { nav.toast(updcheck::install(), 5000); });
     });
   } else {
-    m->info("to update", []() -> String { return String("check for updates, or flash the update file"); });
+    m->info("to update", []() -> String { return String("check above, or flash by usb"); });
   }
-  m->info("releases", []() -> String { return String("github.com/WardenOfTheKeys/rabbitmesh"); });
+  m->info("web", []() -> String { return String("github.com/WardenOfTheKeys/rabbitmesh"); });
 #else
   m->info("version", []() -> String { return String(FW_VERSION); });
 #endif
