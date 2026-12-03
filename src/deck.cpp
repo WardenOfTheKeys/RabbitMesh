@@ -634,7 +634,6 @@ private:
 
   // Five rows of three (the last of two): driving, hunting, the radio, comms and the field, then the card, the game and the rest.
   void build(Tile* t) {
-    char d[20];
     setTile(t[T_DRIVE], "DRIVE", drive::tileText().c_str(), IC_DRIVE, drive::on(), TILE_KEY[T_DRIVE]);
     setTile(t[T_RF], "RF MON", "", IC_RF, false, TILE_KEY[T_RF]);
     if (g_node) snprintf(t[T_RF].stat, sizeof t[T_RF].stat, "noise %d", g_node->noiseFloor());

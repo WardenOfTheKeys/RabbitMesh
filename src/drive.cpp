@@ -54,7 +54,7 @@ static void start() {
   if (field::rangeOn()) strlcat(s_skipped, "mesh survey (range test on) ", sizeof s_skipped);
   else if (!wardrive::running()) { wardrive::setRunning(true); s_startedWd = wardrive::running(); }
   s_startedWifi = false;
-  if (flockhunt::listening()) strlcat(s_skipped, "wifi/bt (flock listening) ", sizeof s_skipped);
+  if (flockhunt::listening()) strlcat(s_skipped, "wifi/bt (watch listening) ", sizeof s_skipped);
   else if (!wifidrive::running()) { wifidrive::setRunning(true); s_startedWifi = wifidrive::running(); }
   s_raisedAlerts = !flockhunt::alertsOn();
   if (s_raisedAlerts) flockhunt::setAlerts(true);

@@ -32,6 +32,7 @@ namespace wifidrive {
   // (counts and the log stay as they are) and picks up again after.
   void setPaused(bool on);
   bool paused();
+  void fastBluetooth(bool on);  // a skimmer check (Watch): Bluetooth scans back to back
   // What it has seen lately (the last two minutes), strongest first, to pick one to follow.
   struct Recent { uint8_t mac[6]; uint8_t ch; bool ble, randomAddr; int8_t rssi; char name[24]; uint32_t at; };
   size_t recent(Recent* out, size_t max);

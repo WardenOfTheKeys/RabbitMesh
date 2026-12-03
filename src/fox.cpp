@@ -282,15 +282,17 @@ private:
     _wRaised = false;
     resumeWardrive();
   }
-  // The WiFi + BT wardrive pauses while this has the radios (it carries on after); the flock
-  // hunt's listening can't be paused like that, so it has to be stopped first.
-  const char* wifiBusy() const {
-    if (flockhunt::listening()) return "the flock hunt is listening: stop it first";
-    return nullptr;
+  // The WiFi + BT wardrive pauses while this has the radios, and Watch's listener stops (it is
+  // what found the device "walk it down" opens this for); both carry on after.
+  bool _pausedWd = false, _stoppedListen = false;
+  void pauseWardrive() {
+    if (wifidrive::running() && !wifidrive::paused()) { wifidrive::setPaused(true); _pausedWd = true; }
+    if (flockhunt::listening()) { flockhunt::listen(false); _stoppedListen = true; }
   }
-  bool _pausedWd = false;
-  void pauseWardrive() { if (wifidrive::running() && !wifidrive::paused()) { wifidrive::setPaused(true); _pausedWd = true; } }
-  void resumeWardrive() { if (_pausedWd) { wifidrive::setPaused(false); _pausedWd = false; } }
+  void resumeWardrive() {
+    if (_pausedWd) { wifidrive::setPaused(false); _pausedWd = false; }
+    if (_stoppedListen) { flockhunt::listen(true); _stoppedListen = false; }
+  }
   void enterMode() { if (_mode == WIFI) wifiEnter(); else if (_mode == BT) btEnter(); }
   void leaveMode() { if (_mode == WIFI) wifiLeave(); else if (_mode == BT) btLeave(); }
 
@@ -320,12 +322,10 @@ private:
     return true;
   }
   void listBt() {
-    if (const char* b = wifiBusy()) { strlcpy(_note, b, sizeof _note); return; }
     if (_wScanning) return;
     if (btScan(BT_LIST_S, millis())) { _wListing = true; _note[0] = 0; }
   }
   void btTick(uint32_t now) {
-    if (const char* b = wifiBusy()) { strlcpy(_note, b, sizeof _note); return; }
     if (_wScanning) {
       if (!s_btDone && now - _wStart < (_wListing ? BT_LIST_S : BT_FOLLOW_S) * 1000 + 3000) return;
       _wScanning = false;
@@ -390,12 +390,10 @@ private:
     return true;
   }
   void listNetworks() {
-    if (const char* b = wifiBusy()) { strlcpy(_note, b, sizeof _note); return; }
     if (_wScanning) return;                     // one at a time: the list comes after this one
     if (wifiScan(0, nullptr, millis())) { _wListing = true; _note[0] = 0; }
   }
   void wifiTick(uint32_t now) {
-    if (const char* b = wifiBusy()) { strlcpy(_note, b, sizeof _note); return; }
     if (_wScanning) {
       if (!s_wifiDone && now - _wStart < (_wListing ? 20000u : 4000u)) return;
       _wScanning = false;

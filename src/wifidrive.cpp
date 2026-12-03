@@ -203,7 +203,7 @@ static Seen::Slot* psAlloc(size_t n) {
 static void start() {
   loadPrefs();
   if (!s_wifiOn && !s_bleOn) { nav.toast("turn on wifi or bluetooth scanning first", 3000); return; }
-  if (flockhunt::listening()) { nav.toast("stop the flock hunt's listening first: they share the radios", 3000); return; }
+  if (flockhunt::listening()) { nav.toast("stop watch listening first: they share the radios", 3000); return; }
   if (!s_wifiMem) s_wifiMem = psAlloc(SEEN_SLOTS);
   if (!s_bleMem) s_bleMem = psAlloc(SEEN_SLOTS);
   if (!s_wifiMem || !s_bleMem) { nav.toast("out of memory"); return; }
@@ -253,6 +253,8 @@ static void stop() {
   logs.add(LOG_INFO, "wifi/bt wardrive stopped: %lu wifi, %lu bt, %lu rows", (unsigned long)s_wifiN,
            (unsigned long)s_bleN, (unsigned long)s_rows);
 }
+
+static bool s_fastBle = false;                // a skimmer check: Bluetooth every 3.5 s, not 10
 
 static void wifiTick(uint32_t now, bool have, double la, double lo, const char* when) {
   if (!s_wifiOn) { s_wifiNote = "off"; return; }
@@ -321,12 +323,14 @@ static void bleTick(uint32_t now, bool have, double la, double lo, const char* w
     sc->clearResults();
     return;
   }
-  if (now - s_bleAt < BLE_EVERY_MS) return;
+  if (now - s_bleAt < (s_fastBle ? 3500u : BLE_EVERY_MS)) return;
   s_bleAt = now;
   s_bleDone = false;
   if (sc->start(BLE_LISTEN_S, bleDone, false)) { s_bleScanning = true; s_bleNote = ""; }
   else s_bleNote = rabbit_ble::up() ? "couldn't start a scan, retrying" : "bluetooth wouldn't start";
 }
+
+void fastBluetooth(bool on) { s_fastBle = on; if (on) s_bleAt = 0; }
 
 void setPaused(bool on) {
   if (on == s_paused) return;

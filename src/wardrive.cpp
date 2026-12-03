@@ -15,6 +15,7 @@
 #include "ui.h"
 #include "audio_jingle.h"
 #include "needs.h"
+#include "spectrum.h"   // the analyzer borrows the LoRa radio: no probing meanwhile
 
 extern LogStore logs;
 
@@ -292,6 +293,9 @@ void tick() {
   double la = 0, lo = 0;
   const bool have = fixNow(la, lo);
 
+  // The spectrum analyzer has the radio: nothing goes out or comes in, so a probe in flight
+  // would come back as a false "no coverage" stop. Drop it, and wait.
+  if (spectrum::ownsRadio()) { if (s_probeAt) { s_probeAt = 0; s_dropped++; } return; }
   if (s_probeAt && now - s_probeAt >= HARVEST_MS) {
     const double drift = have ? metres(s_probeLat, s_probeLon, la, lo) : 0;
     if (harvestValid(now - s_probeAt, drift)) bank(drift);
@@ -312,6 +316,7 @@ void tick() {
 }
 
 void setRunning(bool on) { if (on && !s_on) start(); else if (!on && s_on) stop(); }
+bool probing() { return s_on && s_probeAt; }
 uint32_t stops() { return (uint32_t)s_liveN; }
 uint32_t answeredStops() { return s_answered; }
 uint32_t newRepeaters() { return s_newFound; }

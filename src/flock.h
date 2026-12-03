@@ -11,9 +11,9 @@
 //   Both        a camera heard within 150 m of a mapped one is CONFIRMED; one heard with
 //               nothing mapped near is "not on the map": worth adding to OpenStreetMap.
 //
-// While listening, the WiFi radio hops channels 11/6/1, so Squatch's WiFi must be off and the
-// WiFi + BT wardrive stopped. The strongest camera heard drives a Geiger click (fox_core.h) to
-// walk up to it. Detections go to /rabbit/flock/flock-<date>-<time>.csv.
+// While listening, the WiFi radio hops channels 11/6/1 and the WiFi + BT wardrive must be stopped;
+// with the T-Deck's WiFi on it listens on Bluetooth only. The strongest camera heard drives a Geiger
+// click (fox_core.h) to walk up to it. Detections go to /rabbit/flock/flock-<date>-<time>.csv.
 //
 // Nothing here transmits at a camera; the only thing ever sent is the one map download.
 #pragma once

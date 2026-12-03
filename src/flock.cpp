@@ -341,6 +341,7 @@ static void sniff(void* buf, wifi_promiscuous_pkt_type_t type) {
 }
 
 static bool s_listen = false, s_weRaisedWifi = false;
+static bool s_wifiListen = false;                // promiscuous WiFi too; false: Bluetooth only (the T-Deck's WiFi is on)
 static uint8_t s_chIdx = 0;
 static uint32_t s_hopAt = 0, s_bleAt = 0;
 static bool s_bleScanning = false;
@@ -480,21 +481,32 @@ static void heard(const Event& e) {
 
 static void startListening() {
   if (s_listen) return;
-  if (wifi::enabled()) { nav.toast("turn off wifi (settings) first: listening hops channels", 3500); return; }
   if (wifidrive::running()) { nav.toast("stop the wifi + bt wardrive first", 3000); return; }
   if (!openLog()) nav.toast((String(needs::sdShort()) + ": listening without a log").c_str(), 2500);
-  WiFi.mode(WIFI_STA);
-  WiFi.disconnect(false);
-  s_weRaisedWifi = true;
-  wifi_promiscuous_filter_t filt = {};
-  filt.filter_mask = WIFI_PROMIS_FILTER_MASK_MGMT | WIFI_PROMIS_FILTER_MASK_DATA;
-  esp_wifi_set_promiscuous_filter(&filt);
-  esp_wifi_set_promiscuous_rx_cb(&sniff);
-  if (esp_wifi_set_promiscuous(true) != ESP_OK) { s_radioNote = "the wifi radio wouldn't listen"; WiFi.mode(WIFI_OFF); return; }
-  s_chIdx = 0;
-  esp_wifi_set_channel(HOP[0], WIFI_SECOND_CHAN_NONE);
-  s_hopAt = millis();
+  // The T-Deck's WiFi on (a network joined): listening would hop it off its network, so
+  // Bluetooth only: trackers, skimmers, body cams and glasses still come through.
+  s_wifiListen = !wifi::enabled();
+  if (s_wifiListen) {
+    WiFi.mode(WIFI_STA);
+    WiFi.disconnect(false);
+    s_weRaisedWifi = true;
+    wifi_promiscuous_filter_t filt = {};
+    filt.filter_mask = WIFI_PROMIS_FILTER_MASK_MGMT | WIFI_PROMIS_FILTER_MASK_DATA;
+    esp_wifi_set_promiscuous_filter(&filt);
+    esp_wifi_set_promiscuous_rx_cb(&sniff);
+    if (esp_wifi_set_promiscuous(true) != ESP_OK) { s_wifiListen = false; WiFi.mode(WIFI_OFF); s_weRaisedWifi = false; }
+    else {
+      s_chIdx = 0;
+      esp_wifi_set_channel(HOP[0], WIFI_SECOND_CHAN_NONE);
+      s_hopAt = millis();
+    }
+  }
   const bool bleOk = rabbit_ble::up();
+  if (!bleOk && !s_wifiListen) {
+    s_radioNote = wifi::enabled() ? "wifi is on and bluetooth wouldn't start" : "neither radio would listen";
+    nav.toast(s_radioNote, 3000);
+    return;
+  }
   BLEScan* sc = BLEDevice::getScan();
   sc->setActiveScan(false);
   sc->setInterval(300);
@@ -503,7 +515,7 @@ static void startListening() {
   s_bleScanning = false;
   s_bleDone = false;
   s_listen = true;
-  s_radioNote = bleOk ? "" : "bluetooth wouldn't start: wifi only";
+  s_radioNote = !bleOk ? "bluetooth wouldn't start: wifi only" : !s_wifiListen ? "wifi is on: bluetooth only" : "";
   logs.add(LOG_INFO, "watch: listening%s%s", s_logPath[0] ? ", log " : "", s_logPath);
 }
 static bool s_fastBle = false;
@@ -516,8 +528,8 @@ bool listen(bool on) {
 static void stopListening() {
   if (!s_listen) return;
   s_listen = false;
-  esp_wifi_set_promiscuous(false);
-  esp_wifi_set_promiscuous_rx_cb(nullptr);
+  if (s_wifiListen) { esp_wifi_set_promiscuous(false); esp_wifi_set_promiscuous_rx_cb(nullptr); }
+  s_wifiListen = false;
   if (s_bleScanning) { BLEDevice::getScan()->stop(); BLEDevice::getScan()->clearResults(); s_bleScanning = false; }
   if (s_weRaisedWifi && !wifi::enabled()) WiFi.mode(WIFI_OFF);
   s_weRaisedWifi = false;
@@ -654,8 +666,14 @@ void tick() {
   loadPrefs();
   if (s_alerts || s_listen) mapTick(now);
   if (!s_listen) return;
-  if (wifi::enabled()) { stopListening(); nav.toast("wifi came on: watch listening stopped", 3000); return; }
-  if (now - s_hopAt >= 250) {
+  if (s_wifiListen && wifi::enabled()) {         // WiFi came on: it has the radio now; keep Bluetooth
+    esp_wifi_set_promiscuous(false);
+    esp_wifi_set_promiscuous_rx_cb(nullptr);
+    s_wifiListen = s_weRaisedWifi = false;
+    s_radioNote = "wifi is on: bluetooth only";
+    nav.toast("wifi came on: watch listens on bluetooth only", 3000);
+  }
+  if (s_wifiListen && now - s_hopAt >= 250) {
     s_hopAt = now;
     s_chIdx = (s_chIdx + 1) % sizeof HOP;
     esp_wifi_set_channel(HOP[s_chIdx], WIFI_SECOND_CHAN_NONE);
@@ -693,9 +711,10 @@ public:
       unsigned cams = 0;                          // of those in the table now, the camera-grade ones
       for (size_t i = 0; i < s_heardN; i++)
         if (!vendorOnly(s_heard[i].tier, s_heard[i].mac, s_heard[i].ble, s_heard[i].confirmed) && !rides(s_heard[i])) cams++;
-      snprintf(line, sizeof line, "LISTENING  ch %u  %lu heard, %u camera-like", HOP[s_chIdx], (unsigned long)s_heardTotal, cams);
+      if (s_wifiListen) snprintf(line, sizeof line, "LISTENING  ch %u  %lu heard, %u camera-like", HOP[s_chIdx], (unsigned long)s_heardTotal, cams);
+      else snprintf(line, sizeof line, "LISTENING  bt only  %lu heard, %u cam-like", (unsigned long)s_heardTotal, cams);
     }
-    else snprintf(line, sizeof line, "%s", s_radioNote[0] ? s_radioNote : "radio idle (wifi must be off to listen)");
+    else snprintf(line, sizeof line, "%s", s_radioNote[0] ? s_radioNote : "not listening: press to listen");
     g.drawString(line, 6, y); y += 18;
     // the camera the meter follows
     if (s_lock >= 0 && now - s_heard[s_lock].last < 60000) {
@@ -741,12 +760,15 @@ public:
     g.drawString(line, 6, y); y += 16;
     if (s_nearIdx >= 0) {
       const Record& r = s_cams[s_nearIdx];
-      snprintf(line, sizeof line, "%s%s%s%.20s", r.dir >= 0 ? "faces " : "", r.dir >= 0 ? compass(r.dir) : "", r.op[0] ? "  " : "", r.op);
+      // The map file keeps 19 letters of the operator: a name that long was cut there, so say so.
+      const bool cut = strnlen(r.op, sizeof r.op) >= sizeof r.op - 1;
+      snprintf(line, sizeof line, "%s%s%s%s%s", r.dir >= 0 ? "faces " : "", r.dir >= 0 ? compass(r.dir) : "", r.op[0] ? "  " : "", r.op, cut ? "..." : "");
       g.setTextColor(t.dim);
-      g.drawString(line, 6, y);
+      drawUtf8(g, line, 6, y, L::W - 12);         // a long operator's name ends in "..." rather than mid-word
     }
     g.setTextColor(t.dim);
-    g.drawString("map (c) OpenStreetMap contributors  sigs: flock-you", 6, L::H - 16);
+    g.setFont(&fonts::Font0);                     // the small print: it doesn't fit in the body font
+    g.drawString("map (c) OpenStreetMap contributors  sigs: flock-you", 6, L::H - 12);
   }
   void press() override { if (s_listen) stopListening(); else startListening(); dirty = true; }
   bool coasts() override { return false; }

@@ -644,9 +644,11 @@ public:
     else if (wifidrive::running()) _listening = true;          // its scans feed Watch too
     else { _listening = flockhunt::listen(true); _weStarted = _listening; }
     flockhunt::fastBluetooth(true);
+    wifidrive::fastBluetooth(true);
   }
   ~SkimmerView() override {
     flockhunt::fastBluetooth(false);
+    wifidrive::fastBluetooth(false);
     if (_weStarted) flockhunt::listen(false);
   }
   void tick() override { if (millis() - _at > 500) { _at = millis(); dirty = true; } }
@@ -668,7 +670,7 @@ public:
     // the verdict
     if (!_listening) {
       g.setTextColor(t.amber);
-      g.drawString("can't listen: turn wifi off (settings)", 6, y); y += 18;
+      g.drawString("can't listen: bluetooth won't start", 6, y); y += 18;
     } else if (_n && closest == CL_HERE) {
       g.setTextColor(t.red);
       g.drawString("A SERIAL MODULE RIGHT HERE", 6, y); y += 18;
@@ -702,7 +704,7 @@ public:
     }
     g.setFont(&fonts::Font0);
     g.setTextColor(t.dim);
-    g.drawString("finds BLE serial modules & ESP hotspots skimmers use", 6, L::H - 22);
+    g.drawString("hears the BLE serial modules and ESP hotspots", 6, L::H - 22);
     g.drawString("a find is a reason to look, not proof", 6, L::H - 12);
   }
   void rotate(int d) override { _sel = constrain(_sel + d, 0, _n ? _n - 1 : 0); dirty = true; }

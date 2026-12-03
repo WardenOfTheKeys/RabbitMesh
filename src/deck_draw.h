@@ -165,7 +165,7 @@ inline void icon(G& g, const Theme& t, uint8_t ic, int x, int y, uint16_t c, uin
       g.drawFastVLine(x + 4, y + 6, 14, c);
       g.fillRect(x + 4, y + 3, 11, 6, c);
       g.fillRect(x + 15, y + 4, 3, 4, c2);
-      const int r = 2 + (int)(fmodf(phase * 1.5f, 1.0f) * 3);
+      const int r = 1 + (int)(fmodf(phase * 1.5f, 1.0f) * 3);   // stays clear of the tile's title
       g.drawLine(x + 18, y + 6, x + 18 + r, y + 6 + r, c2);
       break;
     }

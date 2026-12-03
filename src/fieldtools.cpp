@@ -15,6 +15,7 @@
 #include "regional.h"
 #include "wardrive.h"   // RabbitMesh: runs from field::tick(), keeps the GPS on via wantsGps()
 #include "deck.h"       // RabbitMesh: the deck's airtime history and trip, the same way
+#include "spectrum.h"   // RabbitMesh: no rounds while the analyzer has the radio
 
 extern LogStore logs;
 
@@ -129,6 +130,8 @@ static void rangeStop() {
 static void rangeTick() {
   if (!s_range || !g_node) return;
   const uint32_t now = millis();
+  // RabbitMesh: the spectrum analyzer has the radio: a round now would log a false "none".
+  if (spectrum::ownsRadio()) { s_rangeAsked = 0; return; }
   // Results in: log every repeater that answered this round.
   if (s_rangeAsked && now - s_rangeAsked >= LISTEN_MS) {
     s_rangeAsked = 0;
@@ -157,6 +160,7 @@ static void rangeTick() {
   // Next round.
   if (!s_rangeAsked && (int32_t)(now - s_rangeNext) >= 0) {
     s_rangeNext = now + s_rangeEvery * 1000UL;
+    if (wardrive::probing()) { s_rangeNext = now + 2000; return; }   // its answers would mix with ours
     if (g_node->discover()) s_rangeAsked = now;
   }
 }

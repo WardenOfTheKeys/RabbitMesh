@@ -21,6 +21,7 @@
 namespace wardrive {
   void tick();                 // from field::tick()
   bool running();              // a survey is on
+  bool probing();              // a discover is in flight (its answers aren't in yet)
   bool wantsGps();             // running: keep the GPS on
 
   void openMenu();             // Tools > wardrive

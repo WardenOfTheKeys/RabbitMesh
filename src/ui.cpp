@@ -1390,7 +1390,12 @@ void TextPageView::tick() {
             if (g.textWidth(line.substring(0, i)) > maxW) break;
             cut = i;
           }
-          if (cut <= lead) break;                   // one long word: let it run
+          if (cut <= lead) {                        // one long word (a file's path): cut it by the letter
+            int i = lead + 1;
+            while (i < (int)line.length() && g.textWidth(line.substring(0, i + 1)) <= maxW) i++;
+            if (i <= lead + 1 || i >= (int)line.length()) break;
+            cut = i;
+          }
           out.push_back(line.substring(0, cut));
           String rest = line.substring(cut);
           rest.trim();
