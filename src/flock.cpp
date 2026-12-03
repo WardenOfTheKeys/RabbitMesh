@@ -29,6 +29,9 @@
 #include "direction_draw.h"
 #include "watch.h"
 #include "watch_core.h"
+#include "deck.h"
+#include "drive.h"
+#include "backlight.h"   // dimmer.asleep()
 
 extern LogStore logs;
 
@@ -609,7 +612,14 @@ static void mapTick(uint32_t now) {
   nav.toast(msg, 4000);
 }
 
-bool wantsGps() { return s_listen || (s_alerts && mappedCount() > 0); }
+// Camera warnings keep the GPS on (and the T-Deck awake) only while they can be used: the screen
+// on, or a trip, drive or wardrive under way. Before, with the map loaded and warnings on (the
+// default), the GPS ran around the clock and the T-Deck never slept, in a pocket or overnight.
+bool wantsGps() {
+  if (s_listen) return true;
+  if (!s_alerts || !mappedCount()) return false;
+  return !dimmer.asleep() || deck::tripOn() || drive::on() || wifidrive::running();
+}
 static bool listeningNow() { return s_listen; }
 bool alertsOn() { loadPrefs(); return s_alerts; }
 void setAlerts(bool on) { loadPrefs(); s_alerts = on; savePrefs(); }

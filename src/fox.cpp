@@ -317,6 +317,9 @@ private:
   }
   bool btScan(uint32_t secs, uint32_t now) {
     s_btDone = false;
+    // A nap with the screen off parks Bluetooth (blePrepareLightSleep) when the phone link is off;
+    // bring it back before each listen, or every retry after the screen wakes would fail.
+    if (!rabbit_ble::up()) { strlcpy(_note, "bluetooth wouldn't start, retrying", sizeof _note); return false; }
     if (!BLEDevice::getScan()->start(secs, btDone, false)) { strlcpy(_note, "couldn't start a bluetooth listen, retrying", sizeof _note); return false; }
     _wScanning = true;
     _wStart = now;
