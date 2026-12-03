@@ -12,6 +12,7 @@
 #include "settings.h"
 #include "needs.h"
 #include "ui.h"
+#include "tool_draw.h"
 
 extern LogStore logs;
 
@@ -107,71 +108,98 @@ static void watchLines(std::vector<String>& out, const uint32_t* n, uint16_t fol
   out.push_back(String("watch  ") + (w.length() ? w : String("nothing flagged")));
 }
 
-static void summaryLines(std::vector<String>& out, const Summary& m) {
+// The dashboard (tool_draw.h): idle, driving, or the summary of the drive just stopped.
+static void fill(tooldraw::DriveModel& m, tooldraw::DriveModel::Page page) {
   const bool mi = ui_settings.miles;
-  out.push_back(String("time   ") + hms(m.secs) + "   moving " + hms(m.movingS));
-  out.push_back(String("drove  ") + dist(m.distM) + "   top " + String(deckcore::speedUnits(m.maxMps, mi), 0) + " " + deckcore::speedName(mi));
-  out.push_back(String("mesh   ") + m.stops + " stops, " + m.answered + " answered" + (m.newRep ? String(", ") + m.newRep + " NEW repeaters" : String("")));
-  out.push_back(String("wifi   ") + m.wifi + " networks (" + m.open + " open)   bt " + m.bt);
-  out.push_back(String("cams   ") + m.cams + (m.cams == 1 ? " mapped camera passed" : " mapped cameras passed"));
-  watchLines(out, m.watch, m.following);
-  out.push_back("");
-  out.push_back("#saved on the sd card:");
-  if (m.trip[0]) out.push_back(String("#  track  ") + fileOf(m.trip));
-  if (m.wd[0]) out.push_back(String("#  mesh   ") + fileOf(m.wd));
-  if (m.wigle[0]) out.push_back(String("#  wigle  ") + fileOf(m.wigle) + " (upload at wigle.net)");
-  if (m.watchLog[0]) out.push_back(String("#  watch  ") + fileOf(m.watchLog));
-  if (!m.trip[0] && !m.wd[0] && !m.wigle[0] && !m.watchLog[0]) out.push_back(String("#  nothing (") + needs::sdShort() + ")");
+  const uint8_t want = needs::GPS | needs::SD_CARD;
+  m.page = page;
+  m.needsMet = needs::met(want);
+  strlcpy(m.needs, needs::line(want).c_str(), sizeof m.needs);
+  if (page == tooldraw::DriveModel::SUMMARY) {
+    const Summary& s = s_last;
+    strlcpy(m.time, hms(s.secs).c_str(), sizeof m.time);
+    strlcpy(m.moving, hms(s.movingS).c_str(), sizeof m.moving);
+    strlcpy(m.dist, dist(s.distM).c_str(), sizeof m.dist);
+    snprintf(m.top, sizeof m.top, "%.0f %s", deckcore::speedUnits(s.maxMps, mi), deckcore::speedName(mi));
+    m.stops = s.stops; m.answered = s.answered; m.newRep = s.newRep;
+    m.wifi = s.wifi; m.open = s.open; m.bt = s.bt; m.cams = s.cams;
+    m.meshOn = m.wifiOn = true;
+    m.camMap = flockhunt::mappedCount() > 0;
+    std::vector<String> w;
+    watchLines(w, s.watch, 0);
+    strlcpy(m.watch, w.back().c_str() + 7, sizeof m.watch);     // past "watch  "
+    m.following = s.following;
+    auto file = [&](const char* tag, const char* path) {
+      if (path[0] && m.nFiles < 5) snprintf(m.files[m.nFiles++], sizeof m.files[0], "%s  %s", tag, fileOf(path).c_str());
+    };
+    file("track", s.trip); file("mesh ", s.wd); file("wigle", s.wigle); file("watch", s.watchLog);
+    if (s.wigle[0] && m.nFiles < 5) strlcpy(m.files[m.nFiles++], "#upload the wigle file at wigle.net", sizeof m.files[0]);
+    if (!m.nFiles) snprintf(m.needs, sizeof m.needs, "nothing (%s)", needs::sdShort());
+    return;
+  }
+  if (page == tooldraw::DriveModel::IDLE) {
+    if (s_last.secs)
+      snprintf(m.last, sizeof m.last, "%s in %s: %lu mesh stops, %lu wifi, %lu bt, %lu cameras", dist(s_last.distM).c_str(),
+               hms(s_last.secs).c_str(), (unsigned long)s_last.stops, (unsigned long)s_last.wifi, (unsigned long)s_last.bt,
+               (unsigned long)s_last.cams);
+    return;
+  }
+  strlcpy(m.time, hms((millis() - s_startedAt) / 1000).c_str(), sizeof m.time);
+  strlcpy(m.moving, hms(deck::tripMovingS()).c_str(), sizeof m.moving);
+  strlcpy(m.dist, dist(deck::tripDistM()).c_str(), sizeof m.dist);
+  snprintf(m.top, sizeof m.top, "%.0f %s", deckcore::speedUnits(deck::tripMaxMps(), mi), deckcore::speedName(mi));
+  m.meshOn = wardrive::running();
+  m.stops = wardrive::stops(); m.answered = wardrive::answeredStops(); m.newRep = wardrive::newRepeaters();
+  m.wifiOn = wifidrive::running();
+  m.wifi = wifidrive::wifiCount(); m.open = wifidrive::openCount(); m.bt = wifidrive::bleCount();
+  m.cams = flockhunt::alertsGiven() - s_alerts0;
+  m.camMap = flockhunt::mappedCount() > 0;
+  uint32_t wn[watchcore::G_COUNT] = {};
+  for (uint8_t g = 1; g < watchcore::G_COUNT; g++) wn[g] = watch::count(g) - s_watch0[g];
+  std::vector<String> w;
+  watchLines(w, wn, 0);
+  strlcpy(m.watch, w.back().c_str() + 7, sizeof m.watch);
+  m.following = watch::following();
+  strlcpy(m.skipped, s_skipped, sizeof m.skipped);
+  m.phase = millis() / 1000.0f;
 }
 
-static void showSummary() {
-  nav.push(new TextPageView("Drive summary", [](std::vector<String>& out) { summaryLines(out, s_last); }, 60000));
-}
+class SummaryView : public View {
+public:
+  void draw(Canvas& g) override {
+    drawHeader(g, "Drive summary", "");
+    tooldraw::DriveModel m;
+    fill(m, tooldraw::DriveModel::SUMMARY);
+    tooldraw::drive(g, nav.theme(), m);
+  }
+  bool coasts() override { return false; }
+};
+static void showSummary() { nav.push(new SummaryView()); }
 
 String tileText() {
   if (!s_on) return s_last.secs ? String("last ") + dist(s_last.distM) : String("start a drive");
   return dist(deck::tripDistM()) + " " + hms((millis() - s_startedAt) / 1000);
 }
 
-void open() {
-  auto* v = new TextPageView("Drive mode", [](std::vector<String>& out) {
-    const uint8_t want = needs::GPS | needs::SD_CARD;
-    if (!s_on) {
-      out.push_back("one press starts, together:");
-      out.push_back("  trip + gpx track, mesh coverage survey,");
-      out.push_back("  wifi + bt wardrive (wigle), camera warnings,");
-      out.push_back("  and watch checks what the wardrive hears");
-      out.push_back(needs::met(want) ? needs::line(want) : String("#") + needs::line(want) + " (it starts anyway)");
-      if (s_last.secs) { out.push_back(""); out.push_back("#last drive:"); summaryLines(out, s_last); }
-      out.push_back("");
-      out.push_back("press: start driving");
-      return;
-    }
-    const bool mi = ui_settings.miles;
-    out.push_back(String(">> DRIVING  ") + hms((millis() - s_startedAt) / 1000));
-    if (!needs::met(want)) out.push_back(String("#") + needs::line(want));
-    out.push_back(String("trip   ") + dist(deck::tripDistM()) + "   moving " + hms(deck::tripMovingS()) + "   top " +
-                  String(deckcore::speedUnits(deck::tripMaxMps(), mi), 0) + " " + deckcore::speedName(mi));
-    out.push_back(String("mesh   ") + (wardrive::running() ? String(wardrive::stops()) + " stops, " + wardrive::answeredStops() + " answered" +
-                                     (wardrive::newRepeaters() ? String(", ") + wardrive::newRepeaters() + " NEW" : String(""))
-                                   : String("off")));
-    out.push_back(String("wifi   ") + (wifidrive::running() ? String(wifidrive::wifiCount()) + " networks, " + wifidrive::openCount() +
-                                      " open   bt " + wifidrive::bleCount() : String("off")));
-    out.push_back(String("cams   ") + (flockhunt::alertsGiven() - s_alerts0) + " mapped passed" +
-                  (flockhunt::mappedCount() ? String("") : String("  (no camera map on the card)")));
-    uint32_t wn[watchcore::G_COUNT] = {};
-    for (uint8_t g = 1; g < watchcore::G_COUNT; g++) wn[g] = watch::count(g) - s_watch0[g];
-    watchLines(out, wn, watch::following());
-    if (s_skipped[0]) out.push_back(String("#skipped: ") + s_skipped);
-    out.push_back("");
-    out.push_back("the screen can go off - it keeps going");
-    out.push_back("press: stop and see the summary");
-  }, 1000);
-  v->onPress = [] {
-    if (s_on) { stop(); showSummary(); }         // not nav.pop(): this page is running this very call
+class DriveView : public View {
+public:
+  void tick() override { if (millis() - _at > (s_on ? 150u : 1000u)) { _at = millis(); dirty = true; } }   // the dot pulses
+  void draw(Canvas& g) override {
+    drawHeader(g, "Drive mode", s_on ? "press: stop" : "press: start");
+    tooldraw::DriveModel m;
+    fill(m, s_on ? tooldraw::DriveModel::DRIVING : tooldraw::DriveModel::IDLE);
+    tooldraw::drive(g, nav.theme(), m);
+  }
+  void press() override {
+    if (s_on) { stop(); showSummary(); }
     else { start(); nav.toast("drive mode on", 2000); }
-  };
-  nav.push(v);
-}
+    dirty = true;
+  }
+  bool coasts() override { return false; }
+private:
+  uint32_t _at = 0;
+};
+
+void open() { nav.push(new DriveView()); }
 
 }  // namespace drive

@@ -66,6 +66,12 @@ esptool.py --chip esp32s3 write_flash 0x10000 rabbitmesh-0.1.0-tdeck-update.bin 
 | `g` | **Game** | Burrow Breaker: knock down the server wall with the rabbit's hoverboard (see below) |
 | `o` | **More** | every other tool and setting |
 
+| Drive | Watch | Fox hunt |
+|---|---|---|
+| ![Drive](docs/tool-drive.png) | ![Watch](docs/tool-watch.png) | ![Fox hunt](docs/tool-fox.png) |
+| **Drive summary** | **Flock cameras** | **Skimmer check** |
+| ![Drive summary](docs/tool-drive-summary.png) | ![Flock cameras](docs/tool-flock.png) | ![Skimmer check](docs/tool-skimmer.png) |
+
 Each tool says what it's waiting for, such as `needs: gps fix ok, sd card NO`. The details of every tool are in **[docs/TOOLS.md](docs/TOOLS.md)**.
 
 ### Burrow Breaker

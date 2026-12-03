@@ -12,6 +12,7 @@
 #include "regional.h"
 #include "ui.h"
 #include "watch_core.h"
+#include "tool_draw.h"
 #include "flock.h"
 #include "wifidrive.h"
 
@@ -593,44 +594,31 @@ class LiveView : public View {
 public:
   void tick() override { if (millis() - _at > 500) { _at = millis(); dirty = true; } }
   void draw(Canvas& g) override {
-    const Theme& t = nav.theme();
     drawHeader(g, "Watch", "press: details");
-    int y = L::BODY_Y + 2;
-    char line[80];
-    g.setFont(&fonts::Font2);
-    snprintf(line, sizeof line, "surv %lu  trk %lu  room %lu  hack %lu  drone %lu", (unsigned long)count(G_SURVEIL),
-             (unsigned long)count(G_TRACKER), (unsigned long)count(G_ROOM), (unsigned long)count(G_HACKER), (unsigned long)count(G_DRONE));
-    g.setTextColor(t.txt);
-    g.drawString(line, 6, y); y += 18;
-    const uint16_t fol = following();
-    if (fol) {
-      g.setTextColor(t.red);
-      snprintf(line, sizeof line, "%u tracker%s may be following you", fol, fol == 1 ? "" : "s");
-      g.drawString(line, 6, y); y += 18;
-    }
+    tooldraw::WatchModel m;
+    for (uint8_t gr = 1; gr <= 5; gr++) m.n[gr] = count(gr);
+    m.following = following();
+    m.live = flockhunt::listening() || wifidrive::running();
+    strlcpy(m.source, flockhunt::listening() ? "listening" : wifidrive::running() ? "from the wardrive" : "not listening", sizeof m.source);
     _n = listOf(G_NONE, _idx, 9);
     if (_sel >= _n) _sel = _n ? _n - 1 : 0;
-    if (!_n) {
-      g.setTextColor(t.dim);
-      g.drawString("nothing yet: listen (watch menu), wardrive", 6, y + 4);
-      g.drawString("or drive, and what's around shows here", 6, y + 22);
-      return;
-    }
-    for (int k = 0; k < _n && y < L::H - 18; k++) {
+    const uint32_t now = millis();
+    for (int k = 0; k < _n; k++) {
       const Seen& s = s_seen[_idx[k]];
-      const uint8_t gr = groupOf(s.kind);
-      const bool fol1 = followingNow(s);
-      const uint16_t c = fol1 ? t.red : gr == G_SURVEIL ? t.amber : gr == G_HACKER ? t.red : gr == G_TRACKER ? t.blue : gr == G_DRONE ? t.white : t.dim;
-      if (k == _sel) g.fillRect(2, y - 1, L::W - 4, 17, t.focus);
-      g.setTextColor(c);
-      String r = rowLabel(s);
-      if (r.length() > 30) r = r.substring(0, 30);
-      g.drawString(r.c_str(), 6, y);
-      snprintf(line, sizeof line, fol1 ? "FOLLOW" : "%d", s.rssi);
-      g.setTextColor(fol1 ? t.red : t.dim);
-      g.drawString(line, L::W - 6 - g.textWidth(line), y);
-      y += 18;
+      tooldraw::WatchRow& r = m.rows[k];
+      strlcpy(r.kind, kindName(s.kind), sizeof r.kind);
+      snprintf(r.sub, sizeof r.sub, "%s%s%s", s.label ? s.label : "", s.label && s.name[0] ? " " : "", s.name);
+      if (s.mine) strlcpy(r.sub, "yours", sizeof r.sub);
+      r.group = groupOf(s.kind);
+      r.rssi = s.rssi;
+      r.agoS = (now - s.lastMs) / 1000;
+      r.follow = followingNow(s);
+      r.mine = s.mine;
     }
+    m.nRows = _n;
+    m.sel = _sel;
+    tooldraw::drawName = drawUtf8;
+    tooldraw::watchLive(g, nav.theme(), m);
   }
   void rotate(int d) override { _sel = constrain(_sel + d, 0, _n ? _n - 1 : 0); dirty = true; }
   void press() override { if (_n) openDetail(_idx[_sel]); }
@@ -664,12 +652,8 @@ public:
   }
   void tick() override { if (millis() - _at > 500) { _at = millis(); dirty = true; } }
   void draw(Canvas& g) override {
-    const Theme& t = nav.theme();
     drawHeader(g, "Skimmer check", "press: details");
-    const uint32_t now = millis(), secs = (now - _start) / 1000;
-    int y = L::BODY_Y + 2;
-    char line[80];
-    g.setFont(&fonts::Font2);
+    const uint32_t now = millis();
     // what it found in the last half minute, closest first
     _n = 0;
     Seen* tb = s_seen;
@@ -677,46 +661,20 @@ public:
       if (tb[i].used && tb[i].kind == K_SKIMMER && tb[i].lastMs >= _start && now - tb[i].lastMs < 30000) _idx[_n++] = i;
     for (int a = 1; a < _n; a++)
       for (int b = a; b > 0 && tb[_idx[b]].rssi > tb[_idx[b - 1]].rssi; b--) { const int x = _idx[b]; _idx[b] = _idx[b - 1]; _idx[b - 1] = x; }
-    const uint8_t closest = _n ? skimmerCloseness(tb[_idx[0]].rssi) : (uint8_t)CL_FAR;
-    // the verdict
-    if (!_listening) {
-      g.setTextColor(t.amber);
-      g.drawString("can't listen: bluetooth won't start", 6, y); y += 18;
-    } else if (_n && closest == CL_HERE) {
-      g.setTextColor(t.red);
-      g.drawString("A SERIAL MODULE RIGHT HERE", 6, y); y += 18;
-      g.drawString("don't use this one: pay inside", 6, y); y += 18;
-    } else if (_n && closest == CL_NEAR) {
-      g.setTextColor(t.amber);
-      g.drawString("a serial module nearby, not at", 6, y); y += 18;
-      g.drawString("this spot: check the pumps around", 6, y); y += 18;
-    } else if (secs < 20) {
-      g.setTextColor(t.txt);
-      snprintf(line, sizeof line, "listening... %lu s (give it 20)", (unsigned long)secs);
-      g.drawString(line, 6, y); y += 18;
-      g.setTextColor(t.dim);
-      g.drawString("hold the t-deck at the card reader", 6, y); y += 18;
-    } else {
-      g.setTextColor(t.green);
-      snprintf(line, sizeof line, "nothing suspicious in %lu s", (unsigned long)secs);
-      g.drawString(line, 6, y); y += 18;
-      g.setTextColor(t.dim);
-      g.drawString("classic-bt & cell skimmers can't be heard", 6, y); y += 18;
-    }
-    y += 4;
-    for (int k = 0; k < _n && y < L::H - 34; k++) {
+    if (_sel >= _n) _sel = _n ? _n - 1 : 0;
+    tooldraw::SkimModel m;
+    m.listening = _listening;
+    m.secs = (now - _start) / 1000;
+    for (int k = 0; k < _n; k++) {
       const Seen& s = tb[_idx[k]];
-      const uint8_t c = skimmerCloseness(s.rssi);
-      if (k == _sel) g.fillRect(2, y - 1, L::W - 4, 17, t.focus);
-      g.setTextColor(c == CL_HERE ? t.red : c == CL_NEAR ? t.amber : t.dim);
-      snprintf(line, sizeof line, "%-10s %4d  %.20s", closenessName(c), s.rssi, s.name[0] ? s.name : (s.label ? s.label : "module"));
-      g.drawString(line, 6, y);
-      y += 18;
+      m.rows[k].rssi = s.rssi;
+      m.rows[k].close = skimmerCloseness(s.rssi);
+      strlcpy(m.rows[k].name, s.name[0] ? s.name : (s.label ? s.label : "serial module"), sizeof m.rows[k].name);
     }
-    g.setFont(&fonts::Font0);
-    g.setTextColor(t.dim);
-    g.drawString("hears the BLE serial modules and ESP hotspots", 6, L::H - 22);
-    g.drawString("a find is a reason to look, not proof", 6, L::H - 12);
+    m.n = _n;
+    m.sel = _sel;
+    tooldraw::drawName = drawUtf8;
+    tooldraw::skimmer(g, nav.theme(), m);
   }
   void rotate(int d) override { _sel = constrain(_sel + d, 0, _n ? _n - 1 : 0); dirty = true; }
   void press() override { if (_n) openDetail(_idx[_sel]); }

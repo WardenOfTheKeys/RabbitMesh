@@ -1,5 +1,6 @@
 // RabbitMesh fox hunt (see fox.h).
 #include "fox.h"
+#include "tool_draw.h"
 #include "btmaker_core.h"
 #include <vector>
 #include "app.h"
@@ -57,7 +58,7 @@ public:
     Ap a = {};
     memcpy(a.bssid, mac, 6);
     a.ch = ch; a.rnd = rnd;
-    snprintf(a.name, sizeof a.name, "%s %02x%02x", name && name[0] ? name : "(no name)", mac[4], mac[5]);
+    snprintf(a.name, sizeof a.name, "%s %02x%02x", name && name[0] ? name : ble ? "no name" : "hidden network", mac[4], mac[5]);
     _aps.clear();
     _aps.push_back(a);
     _apPick = 0;
@@ -86,72 +87,46 @@ public:
 
   void draw(Canvas& g) override {
     const Theme& t = nav.theme();
-    drawHeader(g, "Fox hunt", _mode == REP ? "repeater  m: wifi" : _mode == WIFI ? "wifi  m: bluetooth" : _mode == BT ? "bluetooth  m: any"
-                                                                                                         : "any signal  m: repeater");
+    drawHeader(g, "Fox hunt", "m: mode");
     const uint32_t now = millis();
-    const bool fresh = _m.fresh(now, staleMs());
-    int y = L::BODY_Y + 4;
+    tooldraw::FoxModel m;
+    m.mode = _mode;
     // what we're hunting
-    g.setFont(&fonts::Font2);
-    g.setTextColor(t.dim);
-    char line[64];
     if (_mode == WIFI || _mode == BT) {
-      if (_aps.empty()) snprintf(line, sizeof line, _wListing ? (_mode == BT ? "listening for bluetooth..." : "listing wifi networks...")
-                                                              : (_mode == BT ? "press: list bluetooth devices" : "press: list wifi networks"));
-      else if (_mode == BT) snprintf(line, sizeof line, "target  %.23s  %u/%u </>", _aps[_apPick].name, (unsigned)_apPick + 1, (unsigned)_aps.size());
-      else snprintf(line, sizeof line, "target  %.23s ch%u  %u/%u </>", _aps[_apPick].name, (unsigned)_aps[_apPick].ch,
-                    (unsigned)_apPick + 1, (unsigned)_aps.size());   // fits the screen: names are cut
+      if (_aps.empty()) strlcpy(m.target, _wListing ? (_mode == BT ? "listening for bluetooth..." : "listing wifi networks...")
+                                                    : (_mode == BT ? "press: list bluetooth devices" : "press: list wifi networks"), sizeof m.target);
+      else {
+        const Ap& a = _aps[_apPick];
+        if (_mode == BT) strlcpy(m.target, a.name, sizeof m.target);
+        else snprintf(m.target, sizeof m.target, "%s  ch %u", a.name, (unsigned)a.ch);
+        snprintf(m.pos, sizeof m.pos, "%u/%u  </>", (unsigned)_apPick + 1, (unsigned)_aps.size());
+      }
     } else if (_mode == REP) {
-      if (_targets.empty()) snprintf(line, sizeof line, _scanning ? "looking for repeaters in range..." : "press: look for repeaters");
-      else snprintf(line, sizeof line, "target  %s  (%u/%u, </>)", _targets[_pick].name, (unsigned)_pick + 1, (unsigned)_targets.size());
-    } else {
-      snprintf(line, sizeof line, "every packet heard  (%lu so far)", (unsigned long)_m.n);
-    }
-    g.drawString(line, 8, y);
-    y += 22;
+      if (_targets.empty()) strlcpy(m.target, _scanning ? "looking for repeaters in range..." : "press: look for repeaters", sizeof m.target);
+      else {
+        strlcpy(m.target, _targets[_pick].name, sizeof m.target);
+        snprintf(m.pos, sizeof m.pos, "%u/%u  </>", (unsigned)_pick + 1, (unsigned)_targets.size());
+      }
+    } else snprintf(m.target, sizeof m.target, "every packet heard  (%lu so far)", (unsigned long)_m.n);
     // the reading
-    g.setFont(&fonts::Font4);
-    g.setTextColor(fresh ? t.green : t.dim);
-    if (_m.have) snprintf(line, sizeof line, "%d dBm", (int)lroundf(_m.avg));
-    else snprintf(line, sizeof line, "-- dBm");
-    g.drawString(line, 8, y);
+    m.have = _m.have;
+    m.fresh = _m.fresh(now, staleMs());
+    m.avg = (int)lroundf(_m.avg);
+    m.last = (int)lroundf(_m.last);
+    m.peak = (int)lroundf(_m.peak);
+    m.level = _m.have ? level(_m.avg) : 0;
+    m.peakLevel = _m.have && _m.peak > -200 ? level(_m.peak) : 0;
+    m.trend = _m.trend > 0 ? 1 : _m.trend < 0 ? -1 : 0;
+    m.agoS = (now - _m.at) / 1000;
+    strlcpy(m.wait, _mode == REP ? "waiting for an answer" : (_mode == WIFI || _mode == BT) ? (_aps.empty() ? "" : "waiting for a reading")
+                                                                                          : "waiting for a packet", sizeof m.wait);
+    if (_mode == REP && _probeAt) strlcpy(m.note, "ping out, listening...", sizeof m.note);
+    else if (_mode != ANY && _note[0]) { strlcpy(m.note, _note, sizeof m.note); m.noteWarn = true; }
+    m.sound = _sound;
+    tooldraw::drawName = drawUtf8;
+    const int slot = tooldraw::fox(g, t, m);
     g.setFont(&fonts::Font2);
-    const char* tr = !_m.have || !fresh ? "" : _m.trend > 0 ? "STRONGER" : _m.trend < 0 ? "weaker" : "steady";
-    g.setTextColor(_m.trend > 0 ? t.green : _m.trend < 0 ? t.red : t.txt);
-    g.drawString(tr, L::W - 8 - g.textWidth(tr), y + 6);
-    y += 34;
-    // the meter: red (faint) to amber to the accent (close), the peak marked
-    const int mx = 8, mw = L::W - 16, mh = 18;
-    g.drawRect(mx, y, mw, mh, t.line);
-    const int segs = 32;
-    const float s = _m.have ? level(_m.avg) : 0;
-    for (int i = 0; i < segs; i++) {
-      const float f = (i + 0.5f) / segs;
-      if (f > s) break;
-      const uint16_t c = f < 0.33f ? t.red : f < 0.66f ? t.amber : t.green;
-      g.fillRect(mx + 2 + i * (mw - 4) / segs, y + 2, (mw - 4) / segs - 1, mh - 4, fresh ? c : t.dim);
-    }
-    if (_m.have && _m.peak > -200) {
-      const int px = mx + 2 + (int)(level(_m.peak) * (mw - 4));
-      g.drawFastVLine(px, y - 3, mh + 6, t.white);
-    }
-    y += mh + 8;
-    g.setTextColor(t.txt);
-    if (_m.have) {
-      const unsigned ago = (now - _m.at) / 1000;
-      snprintf(line, sizeof line, "last %d dBm  peak %d dBm  %us ago", (int)lroundf(_m.last), (int)lroundf(_m.peak), ago);
-    } else {
-      snprintf(line, sizeof line, _mode == REP ? "waiting for an answer" : (_mode == WIFI || _mode == BT) ? (_aps.empty() ? "" : "waiting for a reading")
-                                                                                  : "waiting for a packet");
-    }
-    g.drawString(line, 8, y);
-    y += 18;
-    y = drawDirection(g, t, y, now);
-    if (_mode == REP && _probeAt) { g.setTextColor(t.dim); g.drawString("ping out, listening...", 8, y); }
-    else if (_mode != ANY && _note[0]) { g.setTextColor(t.amber); g.drawString(_note, 8, y); }
-    // keys
-    g.setTextColor(t.dim);
-    g.drawString(_sound ? "s: sound off   p: reset peak" : "s: sound on   p: reset peak", 8, L::H - 18);
+    drawDirection(g, t, slot, now);
   }
 
   void press() override {

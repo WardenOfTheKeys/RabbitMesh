@@ -32,6 +32,8 @@
 #include "deck.h"
 #include "drive.h"
 #include "backlight.h"   // dimmer.asleep()
+#include "tool_draw.h"
+#include "deck_core.h"
 
 extern LogStore logs;
 
@@ -715,74 +717,57 @@ public:
     const Theme& t = nav.theme();
     drawHeader(g, "Flock cameras", s_listen ? "press: stop listening" : "press: listen");
     const uint32_t now = millis();
-    int y = L::BODY_Y + 2;
-    char line[80];
-    g.setFont(&fonts::Font2);
-    // the radio
-    g.setTextColor(s_listen ? t.green : t.dim);
-    if (s_listen) {
-      unsigned cams = 0;                          // of those in the table now, the camera-grade ones
-      for (size_t i = 0; i < s_heardN; i++)
-        if (!vendorOnly(s_heard[i].tier, s_heard[i].mac, s_heard[i].ble, s_heard[i].confirmed) && !rides(s_heard[i])) cams++;
-      if (s_wifiListen) snprintf(line, sizeof line, "LISTENING  ch %u  %lu heard, %u camera-like", HOP[s_chIdx], (unsigned long)s_heardTotal, cams);
-      else snprintf(line, sizeof line, "LISTENING  bt only  %lu heard, %u cam-like", (unsigned long)s_heardTotal, cams);
-    }
-    else snprintf(line, sizeof line, "%s", s_radioNote[0] ? s_radioNote : "not listening: press to listen");
-    g.drawString(line, 6, y); y += 18;
+    tooldraw::FlockModel m;
+    m.listening = s_listen;
+    m.wifi = s_wifiListen;
+    m.ch = HOP[s_chIdx];
+    m.heard = s_heardTotal;
+    for (size_t i = 0; i < s_heardN; i++)        // of those in the table now, the camera-grade ones
+      if (!vendorOnly(s_heard[i].tier, s_heard[i].mac, s_heard[i].ble, s_heard[i].confirmed) && !rides(s_heard[i])) m.camLike++;
+    strlcpy(m.note, s_radioNote[0] ? s_radioNote : "press to listen", sizeof m.note);
+    if (s_listen && s_radioNote[0]) strlcpy(m.note, s_radioNote, sizeof m.note);
     // the camera the meter follows
     if (s_lock >= 0 && now - s_heard[s_lock].last < 60000) {
       const Heard& h = s_heard[s_lock];
       const bool maker = vendorOnly(h.tier, h.mac, h.ble, h.confirmed), along = rides(h);
-      g.setTextColor(maker || along ? t.dim : h.tier >= T_PROBE ? t.red : t.amber);
-      char words[48];
-      if (along) snprintf(words, sizeof words, "riding with you: your own gear?");
-      else hitWords(words, sizeof words, h.tier, h.mac, h.ble, h.confirmed);
-      snprintf(line, sizeof line, "%s  %s", words, h.ble ? "(bluetooth)" : "");
-      g.drawString(line, 6, y); y += 16;
-      g.setTextColor(t.txt);
-      snprintf(line, sizeof line, "%02x:%02x:%02x:%02x:%02x:%02x  %d dBm  %lus ago", h.mac[0], h.mac[1], h.mac[2], h.mac[3],
-               h.mac[4], h.mac[5], (int)lroundf(s_meter.avg), (unsigned long)((now - h.last) / 1000));
-      g.drawString(line, 6, y); y += 16;
-      // the meter
-      const int mx = 6, mw = L::W - 12, mh = 12;
-      g.drawRect(mx, y, mw, mh, t.line);
-      const float s = foxcore::strength(s_meter.avg);
-      g.fillRect(mx + 2, y + 2, (int)((mw - 4) * s), mh - 4, s > 0.66f ? t.red : s > 0.33f ? t.amber : t.green);
-      y += mh + 4;
-      // which way is stronger: "GO AHEAD-RIGHT" with an arrow up your way (direction_draw.h)
-      y = dirdraw::draw(g, t, 6, y, L::W, s_grad, s_gradSm, gps.fresh(), s_meter.have, now, gps.heard(), gps.bestSignal());
+      m.target = true;
+      m.level = maker || along ? 0 : h.tier >= T_PROBE ? 2 : 1;
+      if (along) strlcpy(m.what, "riding with you: your own gear?", sizeof m.what);
+      else hitWords(m.what, sizeof m.what, h.tier, h.mac, h.ble, h.confirmed);
+      m.ble = h.ble;
+      snprintf(m.mac, sizeof m.mac, "%02x:%02x:%02x:%02x:%02x:%02x", h.mac[0], h.mac[1], h.mac[2], h.mac[3], h.mac[4], h.mac[5]);
+      m.dbm = (int)lroundf(s_meter.avg);
+      m.agoS = (now - h.last) / 1000;
+      m.strength = foxcore::strength(s_meter.avg);
       const bool mapIt = worthMapping(h.tier, h.mac, h.ble, h.confirmed, along);
-      g.setTextColor(h.confirmed ? t.green : mapIt ? t.amber : t.dim);
-      if (h.confirmed) snprintf(line, sizeof line, "CONFIRMED: mapped camera %d m away", h.mappedM);
-      else if (along) snprintf(line, sizeof line, "heard %.1f km apart: not a fixed camera", h.spreadM / 1000.0f);
-      else if (!s_camN) snprintf(line, sizeof line, "no camera map loaded to check against");
-      else if (mapIt) snprintf(line, sizeof line, "not on the map: worth adding to OpenStreetMap");
-      else snprintf(line, sizeof line, "not on the map; a weak match: check first");
-      g.drawString(line, 6, y); y += 18;
-    } else {
-      g.setTextColor(t.dim);
-      g.drawString(s_listen ? "nothing heard yet" : "", 6, y); y += 50;
+      m.vLevel = h.confirmed ? 2 : mapIt ? 1 : 0;
+      if (h.confirmed) snprintf(m.verdict, sizeof m.verdict, "CONFIRMED: mapped camera %d m away", h.mappedM);
+      else if (along) snprintf(m.verdict, sizeof m.verdict, "heard %.1f km apart: not a fixed camera", h.spreadM / 1000.0f);
+      else if (!s_camN) snprintf(m.verdict, sizeof m.verdict, "no camera map loaded to check against");
+      else if (mapIt) snprintf(m.verdict, sizeof m.verdict, "not on the map: worth adding to OpenStreetMap");
+      else snprintf(m.verdict, sizeof m.verdict, "not on the map; a weak match: check first");
     }
     // the map
-    g.setTextColor(t.txt);
-    if (!mappedCount()) snprintf(line, sizeof line, "no camera map: menu > update camera map");
+    m.mapped = mappedCount();
+    if (!m.mapped) snprintf(m.near1, sizeof m.near1, "no camera map: menu > update camera map");
     else if (s_nearIdx >= 0) {
       const Record& r = s_cams[s_nearIdx];
-      snprintf(line, sizeof line, "nearest mapped: %.1f km %s  %s", s_nearM / 1000.0, compass(s_nearBearing),
+      char d[16];
+      deckcore::distText(d, sizeof d, s_nearM, ui_settings.miles);
+      snprintf(m.near1, sizeof m.near1, "nearest %s %s%s%s", d, compass(s_nearBearing), r.brand == B_UNKNOWN ? "" : ": ",
                r.brand == B_UNKNOWN ? "" : brandName(r.brand));
-    } else snprintf(line, sizeof line, "%lu cameras mapped; waiting for a gps fix", (unsigned long)mappedCount());
-    g.drawString(line, 6, y); y += 16;
-    if (s_nearIdx >= 0) {
-      const Record& r = s_cams[s_nearIdx];
       // The map file keeps 19 letters of the operator: a name that long was cut there, so say so.
       const bool cut = strnlen(r.op, sizeof r.op) >= sizeof r.op - 1;
-      snprintf(line, sizeof line, "%s%s%s%s%s", r.dir >= 0 ? "faces " : "", r.dir >= 0 ? compass(r.dir) : "", r.op[0] ? "  " : "", r.op, cut ? "..." : "");
-      g.setTextColor(t.dim);
-      drawUtf8(g, line, 6, y, L::W - 12);         // a long operator's name ends in "..." rather than mid-word
+      snprintf(m.near2, sizeof m.near2, "%s%s%s%.*s%s", r.dir >= 0 ? "faces " : "", r.dir >= 0 ? compass(r.dir) : "", r.op[0] && r.dir >= 0 ? "   " : "",
+               (int)sizeof r.op, r.op, cut ? "..." : "");
+    } else snprintf(m.near1, sizeof m.near1, "%lu cameras mapped: waiting for a gps fix", (unsigned long)m.mapped);
+    tooldraw::drawName = drawUtf8;
+    const int slot = tooldraw::flock(g, t, m);
+    // which way is stronger: "GO AHEAD-RIGHT" with an arrow up your way (direction_draw.h)
+    if (slot >= 0) {
+      g.setFont(&fonts::Font2);
+      dirdraw::draw(g, t, 10, slot, L::W - 8, s_grad, s_gradSm, gps.fresh(), s_meter.have, now, gps.heard(), gps.bestSignal());
     }
-    g.setTextColor(t.dim);
-    g.setFont(&fonts::Font0);                     // the small print: it doesn't fit in the body font
-    g.drawString("map (c) OpenStreetMap contributors  sigs: flock-you", 6, L::H - 12);
   }
   void press() override { if (s_listen) stopListening(); else startListening(); dirty = true; }
   bool coasts() override { return false; }

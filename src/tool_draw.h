@@ -1,0 +1,568 @@
+// RabbitMesh: how the field tools' screens look (Drive, Watch, the skimmer check, Flock cameras,
+// the fox hunt), in the same HUD style as the Deck (deck_draw.h): panels, stat cells, chips. Each
+// tool fills a model with what it knows and the draw here lays it out, so the screens render on a
+// computer too (preview/render_tools.cpp) and can be checked by eye without flashing.
+//
+// The fox and Flock screens leave a slot for the "which way" lines (direction_draw.h), which keep
+// their own state; the draw returns where the slot is and the tool draws into it.
+#pragma once
+#include <stdio.h>
+#include <string.h>
+#include "deck_draw.h"
+
+namespace tooldraw {
+using deckdraw::W;
+using deckdraw::H;
+using deckdraw::BODY_Y;
+using deckdraw::mix;
+using deckdraw::panel;
+using deckdraw::stat;
+
+// ---- shared pieces -------------------------------------------------------------------------
+// Signal strength as four rising bars, 14 x 10 px, lit to how strong the reading is.
+inline int barsOf(int rssi) { return rssi >= -55 ? 4 : rssi >= -67 ? 3 : rssi >= -78 ? 2 : rssi >= -90 ? 1 : 0; }
+template <class G>
+inline void bars(G& g, const Theme& t, int x, int y, int rssi, uint16_t on) {
+  const int n = barsOf(rssi);
+  for (int i = 0; i < 4; i++) {
+    const int h = 3 + i * 2 + (i ? 1 : 0);
+    g.fillRect(x + i * 4, y + 10 - h, 3, h, i < n ? on : mix(t.panel, t.dim, 0.35f));
+  }
+}
+
+// A small tag: tinted fill, coloured border and text (Font0). Returns its width.
+template <class G>
+inline int chip(G& g, const Theme& t, int x, int y, const char* text, uint16_t c, bool solid = false) {
+  g.setFont(&fonts::Font0);
+  const int w = g.textWidth(text) + 8;
+  g.fillRoundRect(x, y, w, 12, 3, solid ? c : mix(t.panel, c, 0.22f));
+  g.drawRoundRect(x, y, w, 12, 3, c);
+  g.setTextColor(solid ? t.bg : c, solid ? c : mix(t.panel, c, 0.22f));
+  g.drawString(text, x + 4, y + 2);
+  return w;
+}
+
+// A strip across the screen that has to be seen: tinted, bordered, the text centred (Font2).
+template <class G>
+inline void alertBar(G& g, const Theme& t, int y, const char* text, uint16_t c, int h = 20) {
+  g.fillRoundRect(4, y, W - 8, h, 3, mix(t.bg, c, 0.28f));
+  g.drawRoundRect(4, y, W - 8, h, 3, c);
+  g.setFont(&fonts::Font2);
+  g.setTextColor(t.white, mix(t.bg, c, 0.28f));
+  g.drawString(text, (W - g.textWidth(text)) / 2, y + (h - 16) / 2 + 1);
+}
+
+// Text cut to fit w pixels in the current font, with ".." when it had to be cut.
+template <class G>
+inline void fitString(G& g, const char* s, int x, int y, int w) {
+  if (g.textWidth(s) <= w) { g.drawString(s, x, y); return; }
+  char b[96];
+  size_t n = strlen(s);
+  if (n > sizeof b - 3) n = sizeof b - 3;
+  while (n > 0) {
+    memcpy(b, s, n);
+    strcpy(b + n, "..");
+    if (g.textWidth(b) <= w) break;
+    n--;
+  }
+  if (n) g.drawString(b, x, y);
+}
+
+// Names heard over the air (network and Bluetooth names, a camera's operator) can carry UTF-8 and
+// emoji: on the T-Deck these go through ui's drawUtf8, set here by the tools; previews cut plainly.
+inline int (*drawName)(lgfx::LovyanGFX&, const char*, int, int, int) = nullptr;
+template <class G>
+inline void fitName(G& g, const char* s, int x, int y, int w) {
+  if (drawName) drawName(g, s, x, y, w); else fitString(g, s, x, y, w);
+}
+
+// A card: label, a big value (Font2) with a unit, and one line of detail under it (Font0).
+template <class G>
+inline void card(G& g, const Theme& t, int x, int y, int w, int h, const char* label, const char* value, uint16_t vc,
+                 const char* unit, const char* detail, uint16_t dc, uint16_t uc = 0) {
+  panel(g, t, x, y, w, h, label);
+  g.setFont(&fonts::Font2);
+  g.setTextColor(vc, t.panel);
+  g.drawString(value, x + 5, y + 14);
+  if (unit && *unit) {
+    const int vw = g.textWidth(value);
+    g.setFont(&fonts::Font0);
+    g.setTextColor(uc ? uc : t.dim, t.panel);
+    g.drawString(unit, x + 8 + vw, y + 20);
+  }
+  if (detail && *detail) {
+    g.setFont(&fonts::Font0);
+    g.setTextColor(dc, t.panel);
+    fitString(g, detail, x + 5, y + h - 11, w - 9);
+  }
+}
+
+// A segmented meter, faint (red) to close (the accent), with the peak marked.
+template <class G>
+inline void meter(G& g, const Theme& t, int x, int y, int w, int h, float level, float peak, bool fresh) {
+  g.drawRoundRect(x, y, w, h, 3, t.line);
+  const int segs = 30;
+  for (int i = 0; i < segs; i++) {
+    const float f = (i + 0.5f) / segs;
+    const uint16_t c = f < 0.33f ? t.red : f < 0.66f ? t.amber : t.green;
+    const bool lit = f <= level;
+    const int sx = x + 2 + i * (w - 4) / segs, ex = x + 2 + (i + 1) * (w - 4) / segs;   // to the end, no gap
+    g.fillRect(sx, y + 2, ex - sx - 1, h - 4, lit ? (fresh ? c : t.dim) : mix(t.panel, c, 0.12f));
+  }
+  if (peak > 0) {
+    const int px = x + 2 + (int)(peak * (w - 4));
+    g.drawFastVLine(px, y - 2, h + 4, t.white);
+  }
+}
+
+// ---- Drive -----------------------------------------------------------------------------------
+struct DriveModel {
+  enum Page : uint8_t { IDLE, DRIVING, SUMMARY } page = IDLE;
+  char time[16] = "", moving[16] = "", dist[16] = "", top[16] = "";
+  bool meshOn = false, wifiOn = false, camMap = false;
+  uint32_t stops = 0, answered = 0, newRep = 0, wifi = 0, open = 0, bt = 0, cams = 0;
+  char watch[72] = "";              // what Watch flagged, in words
+  uint16_t following = 0;
+  bool needsMet = true;
+  char needs[56] = "";              // what's missing (gps, sd card), when something is
+  char skipped[72] = "";            // what couldn't start, and why
+  char files[5][44] = {};           // the summary's saved files, "track  2026-..gpx"; "#..." in dim
+  int nFiles = 0;
+  char last[64] = "";               // IDLE: the last drive in a line
+  float phase = 0;                  // for the pulsing dot
+};
+
+template <class G>
+inline void drive(G& g, const Theme& t, const DriveModel& m) {
+  char a[40], b[96];
+  int y = BODY_Y + 3;
+  if (m.page == DriveModel::IDLE) {
+    panel(g, t, 4, y, W - 8, 118, "ONE PRESS STARTS, TOGETHER");
+    struct { const char* what; const char* why; } items[] = {
+        {"TRIP", "distance, speed, gpx track"},
+        {"MESH SURVEY", "which repeaters answer"},
+        {"WIFI + BT", "a log for wigle.net"},
+        {"CAMERA WARNINGS", "mapped plate readers ahead"},
+        {"WATCH", "trackers, surveillance gear"},
+    };
+    int iy = y + 18;
+    for (auto& it : items) {
+      g.fillCircle(14, iy + 7, 3, t.green);
+      g.setFont(&fonts::Font2);
+      g.setTextColor(t.txt, t.panel);
+      g.drawString(it.what, 24, iy);
+      g.setFont(&fonts::Font0);
+      g.setTextColor(t.dim, t.panel);
+      g.drawString(it.why, 150, iy + 5);
+      iy += 19;
+    }
+    y += 122;
+    if (!m.needsMet) { alertBar(g, t, y, m.needs, t.amber, 18); y += 22; }
+    if (m.last[0]) {
+      panel(g, t, 4, y, W - 8, 32, "LAST DRIVE");
+      g.setFont(&fonts::Font0);
+      g.setTextColor(t.txt, t.panel);
+      fitString(g, m.last, 10, y + 17, W - 20);
+      y += 36;
+    }
+    alertBar(g, t, H - 26, "press: start driving", t.green, 22);
+    return;
+  }
+  const bool sum = m.page == DriveModel::SUMMARY;
+  if (!sum) {                                             // the running strip
+    const float p = sinf(m.phase * 4) * 0.5f + 0.5f;
+    g.fillCircle(11, y + 8, 4, mix(t.red, t.panel, 0.5f * p));
+    g.setFont(&fonts::Font2);
+    g.setTextColor(t.white);
+    snprintf(a, sizeof a, "DRIVING  %s", m.time);
+    g.drawString(a, 20, y);
+    g.setFont(&fonts::Font0);
+    g.setTextColor(t.dim);
+    const char* hint = "screen off is fine";
+    g.drawString(hint, W - 6 - g.textWidth(hint), y + 5);
+    y += 19;
+  }
+  // distance, time, top speed
+  const int c3 = (W - 16) / 3;
+  stat(g, t, 4, y, c3, 34, "DISTANCE", m.dist, t.green);
+  stat(g, t, 8 + c3, y, c3, 34, sum ? "TIME / MOVING" : "MOVING", sum ? (snprintf(b, sizeof b, "%s / %s", m.time, m.moving), b) : m.moving, t.txt);
+  stat(g, t, 12 + 2 * c3, y, c3, 34, "TOP SPEED", m.top, t.txt);
+  y += 38;
+  // the four logs
+  const int c4 = (W - 20) / 4, ch = 44;
+  // stops, with how many answered under it; new repeaters (amber) where the unit would be
+  const bool mesh = m.meshOn || sum;
+  char u[16];
+  snprintf(a, sizeof a, "%lu", (unsigned long)m.stops);
+  snprintf(u, sizeof u, "+%lu NEW", (unsigned long)m.newRep);
+  snprintf(b, sizeof b, "%lu answered", (unsigned long)m.answered);
+  card(g, t, 4, y, c4, ch, "MESH STOPS", mesh ? a : "off", mesh ? t.green : t.dim, mesh && m.newRep ? u : "", mesh ? b : "", t.dim, t.amber);
+  snprintf(a, sizeof a, "%lu", (unsigned long)m.wifi);
+  snprintf(b, sizeof b, "%lu open", (unsigned long)m.open);
+  card(g, t, 8 + c4, y, c4, ch, "WIFI", m.wifiOn || sum ? a : "off", m.wifiOn || sum ? t.green : t.dim, "", m.wifiOn || sum ? b : "", t.dim);
+  snprintf(a, sizeof a, "%lu", (unsigned long)m.bt);
+  card(g, t, 12 + 2 * c4, y, c4, ch, "BLUETOOTH", m.wifiOn || sum ? a : "off", m.wifiOn || sum ? t.green : t.dim, "",
+       m.wifiOn || sum ? "devices" : "", t.dim);
+  snprintf(a, sizeof a, "%lu", (unsigned long)m.cams);
+  card(g, t, 16 + 3 * c4, y, c4, ch, "CAMERAS", a, m.cams ? t.amber : t.txt, "", m.camMap ? "passed" : "no map",
+       m.camMap ? t.dim : t.amber);
+  y += ch + 4;
+  // Watch
+  if (m.following) {
+    snprintf(b, sizeof b, "! %u tracker%s may be following you", m.following, m.following == 1 ? "" : "s");
+    alertBar(g, t, y, b, t.red, 20);
+    y += 24;
+  }
+  panel(g, t, 4, y, W - 8, 30, "WATCH");
+  g.setFont(&fonts::Font0);
+  g.setTextColor(m.watch[0] ? t.txt : t.dim, t.panel);
+  fitString(g, m.watch[0] ? m.watch : "nothing flagged", 10, y + 16, W - 20);
+  y += 34;
+  if (sum) {                                             // what was saved
+    const int fh = H - 3 - y;
+    if (fh >= 24) {
+      panel(g, t, 4, y, W - 8, fh, "SAVED ON THE SD CARD");
+      g.setFont(&fonts::Font0);
+      int fy = y + 15;
+      if (!m.nFiles) { g.setTextColor(t.amber, t.panel); g.drawString(m.needs[0] ? m.needs : "nothing saved", 10, fy); }
+      for (int i = 0; i < m.nFiles && fy <= y + fh - 10; i++, fy += 10) {
+        const bool note = m.files[i][0] == '#';
+        g.setTextColor(note ? t.dim : t.txt, t.panel);
+        fitString(g, m.files[i] + (note ? 1 : 0), 10, fy, W - 20);
+      }
+    }
+    return;
+  }
+  g.setFont(&fonts::Font0);
+  if (!m.needsMet) { g.setTextColor(t.amber); fitString(g, m.needs, 6, y, W - 12); y += 11; }
+  if (m.skipped[0]) { g.setTextColor(t.amber); snprintf(b, sizeof b, "skipped: %s", m.skipped); fitString(g, b, 6, y, W - 12); y += 11; }
+  g.setTextColor(t.dim);
+  const char* k = "press: stop and see the summary";
+  g.drawString(k, (W - g.textWidth(k)) / 2, H - 12);
+}
+
+// ---- Watch ------------------------------------------------------------------------------------
+// The groups, as watch_core.h numbers them: 1 surveillance, 2 trackers, 3 room checks (hidden
+// cameras and the like), 4 hacking gear, 5 drones, 6 skimmers.
+inline uint16_t groupColor(const Theme& t, uint8_t g) {
+  switch (g) {
+    case 1: return t.amber;
+    case 2: return t.blue;
+    case 3: return t.green;
+    case 4: return t.red;
+    case 5: return t.white;
+    case 6: return t.red;
+    default: return t.dim;
+  }
+}
+struct WatchRow {
+  char kind[24] = "";               // "AirTag", "Flock camera"
+  char sub[40] = "";                // whose / its name
+  uint8_t group = 0;
+  int rssi = -100;
+  uint32_t agoS = 0;
+  bool follow = false, mine = false;
+};
+struct WatchModel {
+  uint32_t n[7] = {};               // by group
+  uint16_t following = 0;
+  char source[40] = "";             // "listening", "from the wardrive", "not listening"
+  bool live = false;
+  WatchRow rows[9];
+  int nRows = 0, sel = 0;
+};
+
+template <class G>
+inline void watchLive(G& g, const Theme& t, const WatchModel& m) {
+  char b[48];
+  int y = BODY_Y + 3;
+  static const char* LBL[] = {"", "SURVEIL", "TRACKERS", "ROOM", "HACKING", "DRONES"};
+  const int cw = (W - 24) / 5;
+  for (int i = 1; i <= 5; i++) {
+    snprintf(b, sizeof b, "%lu", (unsigned long)m.n[i]);
+    stat(g, t, 4 + (i - 1) * (cw + 4), y, cw, 34, LBL[i], b, m.n[i] ? groupColor(t, i) : t.dim);
+  }
+  y += 38;
+  if (m.following) {
+    snprintf(b, sizeof b, "! %u tracker%s may be following you", m.following, m.following == 1 ? "" : "s");
+    alertBar(g, t, y, b, t.red, 20);
+    y += 24;
+  }
+  const int ph = H - 3 - y;
+  panel(g, t, 4, y, W - 8, ph, "AROUND YOU");
+  g.setFont(&fonts::Font0);
+  g.setTextColor(m.live ? t.green : t.dim, t.panel);
+  g.drawString(m.source, W - 10 - g.textWidth(m.source), y + 4);
+  int ry = y + 16;
+  if (!m.nRows) {
+    g.setFont(&fonts::Font2);
+    g.setTextColor(t.dim, t.panel);
+    const char* l1 = "nothing heard yet";
+    const char* l2 = "listen (watch menu), wardrive or drive:";
+    const char* l3 = "what's around shows here";
+    g.drawString(l1, (W - g.textWidth(l1)) / 2, ry + 14);
+    g.setFont(&fonts::Font0);
+    g.drawString(l2, (W - g.textWidth(l2)) / 2, ry + 38);
+    g.drawString(l3, (W - g.textWidth(l3)) / 2, ry + 50);
+    return;
+  }
+  for (int k = 0; k < m.nRows && ry + 18 <= y + ph - 2; k++, ry += 19) {
+    const WatchRow& r = m.rows[k];
+    const uint16_t c = r.follow ? t.red : r.mine ? t.dim : groupColor(t, r.group);
+    const uint16_t bg = k == m.sel ? t.focus : t.panel;
+    if (k == m.sel) g.fillRect(6, ry - 1, W - 12, 18, t.focus);
+    g.fillRect(8, ry + 1, 3, 14, c);
+    g.setFont(&fonts::Font2);
+    g.setTextColor(r.mine ? t.dim : t.txt, bg);
+    g.drawString(r.kind, 15, ry);
+    const int kw = g.textWidth(r.kind);
+    g.setFont(&fonts::Font0);
+    const int right = r.follow ? 60 : 48;
+    if (r.sub[0]) { g.setTextColor(t.dim, bg); fitName(g, r.sub, 21 + kw, ry + 5, W - 12 - right - (21 + kw)); }
+    if (r.follow) chip(g, t, W - 12 - right + 2, ry + 2, "FOLLOW", t.red, true);
+    else {
+      if (r.agoS < 100) snprintf(b, sizeof b, "%lus", (unsigned long)r.agoS);
+      else snprintf(b, sizeof b, "%lum", (unsigned long)(r.agoS / 60));
+      g.setTextColor(t.dim, bg);
+      g.drawString(b, W - 34 - g.textWidth(b), ry + 5);
+      bars(g, t, W - 28, ry + 3, r.rssi, c);
+    }
+  }
+}
+
+// ---- the skimmer check ----------------------------------------------------------------------
+struct SkimRow { int rssi = -100; uint8_t close = 0; char name[28] = ""; };   // close: 0 far, 1 near, 2 right here
+struct SkimModel {
+  bool listening = true;
+  uint32_t secs = 0;                // listening for
+  SkimRow rows[6];
+  int n = 0, sel = 0;
+};
+
+template <class G>
+inline void skimmer(G& g, const Theme& t, const SkimModel& m) {
+  char b[48];
+  int y = BODY_Y + 3;
+  const uint8_t closest = m.n ? m.rows[0].close : 0;
+  const char *head, *l1, *l2 = "";
+  uint16_t c;
+  if (!m.listening) { c = t.amber; head = "CAN'T LISTEN"; l1 = "bluetooth won't start"; }
+  else if (m.n && closest == 2) { c = t.red; head = "DON'T USE IT"; l1 = "a serial module right at this spot"; l2 = "pay inside, and tell the staff"; }
+  else if (m.n && closest == 1) { c = t.amber; head = "CHECK AROUND"; l1 = "a serial module nearby, not at this spot"; l2 = "check the other pumps or readers"; }
+  else if (m.secs < 20) { c = t.txt; head = "LISTENING"; l1 = "hold the t-deck at the card reader"; }
+  else { c = t.green; head = "LOOKS CLEAR"; l1 = "nothing suspicious heard here"; l2 = "classic-bt & cell skimmers can't be heard"; }
+  g.fillRoundRect(4, y, W - 8, 72, 4, mix(t.panel, c, 0.12f));
+  g.drawRoundRect(4, y, W - 8, 72, 4, c);
+  g.setFont(&fonts::Font4);
+  g.setTextColor(c);
+  g.drawString(head, 12, y + 6);
+  g.setFont(&fonts::Font0);
+  g.setTextColor(t.dim);
+  snprintf(b, sizeof b, "%lu s", (unsigned long)m.secs);
+  g.drawString(b, W - 12 - g.textWidth(b), y + 8);
+  if (m.listening && m.secs < 20 && !m.n) {          // how long until it's worth trusting
+    const int bw = 80;
+    g.drawRect(W - 12 - bw, y + 20, bw, 6, t.line);
+    g.fillRect(W - 11 - bw, y + 21, (bw - 2) * (int)m.secs / 20, 4, t.green);
+  }
+  g.setFont(&fonts::Font2);
+  g.setTextColor(t.txt);
+  g.drawString(l1, 12, y + 36);
+  g.setFont(&fonts::Font0);
+  g.setTextColor(t.dim);
+  g.drawString(l2, 12, y + 56);
+  y += 76;
+  const int ph = H - 26 - y;
+  panel(g, t, 4, y, W - 8, ph, "MODULES HEARD, CLOSEST FIRST");
+  int ry = y + 16;
+  if (!m.n) {
+    g.setFont(&fonts::Font0);
+    g.setTextColor(t.dim, t.panel);
+    const char* e = "none in the last 30 s";
+    g.drawString(e, (W - g.textWidth(e)) / 2, ry + 14);
+  }
+  for (int k = 0; k < m.n && ry + 17 <= y + ph - 2; k++, ry += 18) {
+    const SkimRow& r = m.rows[k];
+    const uint16_t rc = r.close == 2 ? t.red : r.close == 1 ? t.amber : t.dim;
+    const uint16_t bg = k == m.sel ? t.focus : t.panel;
+    if (k == m.sel) g.fillRect(6, ry - 1, W - 12, 17, t.focus);
+    const int cw = chip(g, t, 10, ry + 2, r.close == 2 ? "RIGHT HERE" : r.close == 1 ? "NEAR" : "FAR", rc, r.close == 2);
+    g.setFont(&fonts::Font2);
+    g.setTextColor(t.txt, bg);
+    fitName(g, r.name, 16 + cw, ry, W - 60 - (16 + cw));
+    snprintf(b, sizeof b, "%d", r.rssi);
+    g.setFont(&fonts::Font0);
+    g.setTextColor(t.dim, bg);
+    g.drawString(b, W - 34 - g.textWidth(b), ry + 5);
+    bars(g, t, W - 28, ry + 3, r.rssi, rc);
+  }
+  g.setFont(&fonts::Font0);
+  g.setTextColor(t.dim);
+  g.drawString("hears the BLE serial modules and ESP hotspots", 6, H - 22);
+  g.drawString("a find is a reason to look, not proof", 6, H - 12);
+}
+
+// ---- Flock cameras -----------------------------------------------------------------------------
+struct FlockModel {
+  bool listening = false, wifi = false;
+  uint8_t ch = 0;
+  uint32_t heard = 0;
+  unsigned camLike = 0;
+  char note[56] = "";               // not listening: why, or what to do
+  bool target = false;              // something to follow
+  char what[48] = "";               // "Flock camera (probe)"
+  uint8_t level = 0;                // 0 a maker match / riding with you, 1 likely, 2 camera-grade
+  bool ble = false;
+  char mac[18] = "";
+  int dbm = 0;
+  uint32_t agoS = 0;
+  float strength = 0;
+  char verdict[56] = "";
+  uint8_t vLevel = 0;               // 0 dim, 1 amber (worth mapping), 2 green (confirmed)
+  uint32_t mapped = 0;
+  char near1[56] = "", near2[64] = "";
+};
+
+// Returns the y of the "which way" slot (36 px tall) for the caller to draw into, or -1.
+template <class G>
+inline int flock(G& g, const Theme& t, const FlockModel& m) {
+  char b[64];
+  int y = BODY_Y + 3;
+  int x = 6;
+  if (m.listening) x += chip(g, t, x, y + 2, "LISTENING", t.green, true) + 6;
+  else x += chip(g, t, x, y + 2, "NOT LISTENING", t.dim) + 6;
+  g.setFont(&fonts::Font2);
+  if (m.listening) {
+    g.setTextColor(t.txt);
+    if (m.wifi) snprintf(b, sizeof b, "ch %u  %lu heard  %u cam-like", m.ch, (unsigned long)m.heard, m.camLike);
+    else snprintf(b, sizeof b, "bt only  %lu heard  %u cam-like", (unsigned long)m.heard, m.camLike);
+  } else {
+    g.setTextColor(t.dim);
+    snprintf(b, sizeof b, "%s", m.note[0] ? m.note : "press to listen");
+  }
+  fitString(g, b, x, y, W - x - 4);
+  y += 20;
+  const int th = 120;
+  const uint16_t tc = !m.target ? t.line : m.level == 2 ? t.red : m.level == 1 ? t.amber : t.dim;
+  panel(g, t, 4, y, W - 8, th, "STRONGEST HEARD", m.target && m.level == 2);
+  int slot = -1;
+  if (!m.target) {
+    g.setFont(&fonts::Font2);
+    g.setTextColor(t.dim, t.panel);
+    const char* e = m.listening ? "nothing heard yet" : "press to listen for cameras";
+    g.drawString(e, (W - g.textWidth(e)) / 2, y + th / 2 - 8);
+  } else {
+    g.setFont(&fonts::Font2);
+    g.setTextColor(tc, t.panel);
+    fitString(g, m.what, 10, y + 14, W - 70);
+    chip(g, t, W - 12 - (m.ble ? 46 : 34), y + 16, m.ble ? "BT" : "WIFI", m.ble ? t.blue : t.green);
+    g.setFont(&fonts::Font0);
+    g.setTextColor(t.dim, t.panel);
+    snprintf(b, sizeof b, "%s   %d dBm   %lus ago", m.mac, m.dbm, (unsigned long)m.agoS);
+    g.drawString(b, 10, y + 32);
+    meter(g, t, 10, y + 44, W - 20, 12, m.strength, 0, m.agoS < 10);
+    slot = y + 60;
+    g.setFont(&fonts::Font0);
+    g.setTextColor(m.vLevel == 2 ? t.green : m.vLevel == 1 ? t.amber : t.dim, t.panel);
+    fitString(g, m.verdict, 10, y + th - 12, W - 20);
+  }
+  y += th + 4;
+  const int mh = H - 3 - y;
+  panel(g, t, 4, y, W - 8, mh, "CAMERA MAP");
+  g.setFont(&fonts::Font0);
+  g.setTextColor(t.dim, t.panel);
+  const char* cr = "(c) OpenStreetMap  sigs: flock-you";
+  g.drawString(cr, W - 10 - g.textWidth(cr), y + 4);
+  g.setFont(&fonts::Font2);
+  g.setTextColor(m.mapped ? t.txt : t.amber, t.panel);
+  fitString(g, m.near1, 10, y + 14, W - 20);
+  if (m.near2[0] && mh >= 44) {
+    g.setFont(&fonts::Font0);
+    g.setTextColor(t.dim, t.panel);
+    fitName(g, m.near2, 10, y + 32, W - 20);
+  }
+  return slot;
+}
+
+// ---- the fox hunt ------------------------------------------------------------------------------
+struct FoxModel {
+  uint8_t mode = 0;                 // 0 any signal, 1 repeater, 2 wifi, 3 bluetooth
+  char target[56] = "";
+  char pos[16] = "";                // "2/9 </>": which of the list, when there is one
+  bool have = false, fresh = false;
+  int avg = 0, last = 0, peak = 0;
+  float level = 0, peakLevel = 0;
+  int8_t trend = 0;
+  uint32_t agoS = 0;
+  char wait[48] = "";               // no reading yet: what it's waiting for
+  char note[56] = "";
+  bool noteWarn = false;
+  bool sound = true;
+};
+
+// Returns the y of the "which way" slot (36 px tall).
+template <class G>
+inline int fox(G& g, const Theme& t, const FoxModel& m) {
+  char b[64];
+  int y = BODY_Y + 3;
+  static const char* MODES[] = {"ANY SIGNAL", "REPEATER", "WIFI", "BLUETOOTH"};
+  const int tw = (W - 20) / 4;
+  for (int i = 0; i < 4; i++) {
+    const int x = 4 + i * (tw + 4);
+    const bool on = i == m.mode;
+    g.fillRoundRect(x, y, tw, 16, 3, on ? t.green : t.panel);
+    g.drawRoundRect(x, y, tw, 16, 3, on ? t.green : t.line);
+    g.setFont(&fonts::Font0);
+    g.setTextColor(on ? t.bg : t.dim, on ? t.green : t.panel);
+    g.drawString(MODES[i], x + (tw - g.textWidth(MODES[i])) / 2, y + 4);
+  }
+  y += 20;
+  g.setFont(&fonts::Font0);
+  const int pw = m.pos[0] ? g.textWidth(m.pos) + 8 : 0;
+  g.setTextColor(t.dim);
+  if (pw) g.drawString(m.pos, W - 6 - pw + 8, y + 5);
+  g.setFont(&fonts::Font2);
+  g.setTextColor(t.txt);
+  fitName(g, m.target, 6, y, W - 12 - pw);
+  y += 19;
+  // the reading
+  panel(g, t, 4, y, W - 8, 46, "SIGNAL");
+  g.setFont(&fonts::Font4);
+  g.setTextColor(m.have ? (m.fresh ? t.green : t.dim) : t.dim, t.panel);
+  if (m.have) snprintf(b, sizeof b, "%d", m.avg); else snprintf(b, sizeof b, "--");
+  g.drawString(b, 12, y + 16);
+  const int vw = g.textWidth(b);
+  g.setFont(&fonts::Font2);
+  g.setTextColor(t.dim, t.panel);
+  g.drawString("dBm", 16 + vw, y + 24);
+  if (m.have && m.fresh) {
+    const uint16_t c = m.trend > 0 ? t.green : m.trend < 0 ? t.red : t.txt;
+    const char* w = m.trend > 0 ? "STRONGER" : m.trend < 0 ? "WEAKER" : "STEADY";
+    g.setFont(&fonts::Font2);
+    const int ww = g.textWidth(w);
+    const int ax = W - 14 - ww - 16, ay = y + 23;
+    if (m.trend > 0) g.fillTriangle(ax, ay + 10, ax + 12, ay + 10, ax + 6, ay, c);
+    else if (m.trend < 0) g.fillTriangle(ax, ay, ax + 12, ay, ax + 6, ay + 10, c);
+    else g.fillRect(ax, ay + 4, 12, 3, c);
+    g.setTextColor(c, t.panel);
+    g.drawString(w, W - 12 - ww, y + 20);
+  }
+  g.setFont(&fonts::Font0);
+  g.setTextColor(t.dim, t.panel);
+  if (m.have) snprintf(b, sizeof b, "last %d  peak %d  %lus ago", m.last, m.peak, (unsigned long)m.agoS);
+  else snprintf(b, sizeof b, "%s", m.wait);
+  g.drawString(b, W - 10 - g.textWidth(b), y + 4);
+  y += 50;
+  meter(g, t, 4, y, W - 8, 16, m.have ? m.level : 0, m.have ? m.peakLevel : 0, m.fresh);
+  y += 20;
+  const int slot = y;
+  y += 38;
+  g.setFont(&fonts::Font0);
+  if (m.note[0]) { g.setTextColor(m.noteWarn ? t.amber : t.dim); fitString(g, m.note, 6, y, W - 12); }
+  g.setTextColor(t.dim);
+  snprintf(b, sizeof b, "m: mode   </>: target   s: sound %s   p: reset peak", m.sound ? "off" : "on");
+  g.drawString(b, (W - g.textWidth(b)) / 2, H - 11);
+  return slot;
+}
+
+}  // namespace tooldraw
