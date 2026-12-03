@@ -208,7 +208,7 @@ void drawStatusBar(lgfx::LovyanGFX& d, const Theme& t, bool withClock, bool with
   }
   if (ui_settings.gpsOn && !power::saver()) {
     rx -= 30;
-    d.setTextColor(gps.hasFix() ? t.green : t.dim, t.panel);
+    d.setTextColor(gps.fresh() ? t.green : t.dim, t.panel);
     d.drawString("GPS", rx, 1);
   }
   if (!app::radioOk()) {

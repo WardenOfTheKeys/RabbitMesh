@@ -34,7 +34,7 @@ static const char* subContacts() {
   snprintf(b, sizeof(b), "%d known", g_node ? g_node->getNumContacts() : 0);
   return b;
 }
-static const char* subMap() { return gps.hasFix() ? "gps fix" : (ui_settings.gpsOn && !power::saver() ? "searching" : "gps off"); }
+static const char* subMap() { return gps.fresh() ? "gps fix" : (ui_settings.gpsOn && !power::saver() ? "searching" : "gps off"); }
 #if RABBITMESH
 static const char* subTools() { return "rf  airtime  radar"; }
 #else

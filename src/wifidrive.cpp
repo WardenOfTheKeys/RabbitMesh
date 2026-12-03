@@ -109,7 +109,7 @@ uint32_t wifiCount() { return s_wifiN > s_wifiNow ? s_wifiN : s_wifiNow; }
 uint32_t bleCount() { return s_bleN > s_bleNow ? s_bleN : s_bleNow; }
 
 static bool fix(double& la, double& lo) {
-  if (!gps.hasFix()) return false;
+  if (!gps.fresh()) return false;
   la = gps.fix().lat; lo = gps.fix().lon;
   return !(la == 0 && lo == 0);
 }
@@ -403,6 +403,8 @@ static void livePage() {
     out.push_back(String("bt    ") + s_bleNow + " in range, " + s_bleN + " logged" +
                   (s_bleOn ? (s_bleNote[0] ? String("  (") + s_bleNote + ")" : String("")) : String("  (scanning off)")));
     out.push_back(String("rows  ") + s_rows + (s_full ? String("  (table full: ") + s_full + " not logged)" : String("")));
+    const uint32_t let = (s_wifiSeen ? s_wifiSeen->forgotten : 0) + (s_bleSeen ? s_bleSeen->forgotten : 0);
+    if (let) out.push_back(String("#") + let + " far behind you let go to make room (seen again: a new row)");
     const char* file = strrchr(s_path, '/');        // the name only: the folder is on the menu
     out.push_back(s_path[0] ? String("log   ") + (file ? file + 1 : s_path) : String("log   none (") + needs::sdShort() + ")");
     out.push_back("");

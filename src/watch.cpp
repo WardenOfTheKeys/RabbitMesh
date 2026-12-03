@@ -36,7 +36,7 @@ struct Seen {
   bool haveRid;
   char note[28];                    // "37 frames ch 6", "twin of aa:bb:..."
 };
-static constexpr int CAP = 64;
+static constexpr int CAP = 256;                 // ~50 KB of PSRAM
 static Seen* s_seen = nullptr;     // in PSRAM: internal RAM is kept for WiFi, Bluetooth and HTTPS
 static uint32_t s_counts[G_COUNT] = {};
 static uint32_t s_total = 0, s_alerts = 0;
@@ -190,7 +190,7 @@ static void alert(const Seen& s, bool follow) {
 
 // ---- noting a sighting -----------------------------------------------------------------------------
 static bool fixNow(double& la, double& lo) {
-  if (!gps.hasFix()) return false;
+  if (!gps.fresh()) return false;
   la = gps.fix().lat; lo = gps.fix().lon;
   return !(la == 0 && lo == 0);
 }
@@ -207,10 +207,18 @@ static Seen* note(const Match& m, const uint8_t* mac, bool ble, bool pub, const 
   for (int i = 0; i < CAP; i++) if (t[i].used && t[i].ble == ble && !memcmp(t[i].mac, mac, 6)) { s = &t[i]; break; }
   bool isNew = false;
   if (!s) {
+    // Full: what goes first is what matters least: a shop beacon or a room-check device before
+    // anything else, and a tracker that has been with you in two or more places last of all
+    // (its trail is how "following you" is told). Within that, the longest unheard.
+    auto keep = [](const Seen& x) -> int {
+      if (isTracker(x.kind) && !x.mine && (x.trail.n >= 2 || x.followAlerted)) return 2;
+      return groupOf(x.kind) == G_ROOM ? 0 : 1;
+    };
     s = &t[0];
     for (int i = 0; i < CAP; i++) {
       if (!t[i].used) { s = &t[i]; break; }
-      if (t[i].lastMs < s->lastMs) s = &t[i];
+      const int ki = keep(t[i]), ks = keep(*s);
+      if (ki < ks || (ki == ks && t[i].lastMs < s->lastMs)) s = &t[i];
     }
     *s = Seen();
     memcpy(s->mac, mac, 6);

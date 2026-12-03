@@ -23,7 +23,7 @@ namespace field {
 
 // ---- shared ------------------------------------------------------------------------------
 static bool fix(double& lat, double& lon) {
-  if (!gps.hasFix()) return false;
+  if (!gps.fresh()) return false;
   lat = gps.fix().lat; lon = gps.fix().lon;
   return true;
 }

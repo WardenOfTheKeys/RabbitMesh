@@ -85,7 +85,7 @@ static void profileMenu() {
     v.toggle("follow gps live", [] { return ui_settings.gpsLivePosition; },
              [] { ui_settings.gpsLivePosition = !ui_settings.gpsLivePosition; markUiDirty(); });
     v.action("set from gps now", [] {
-      if (!gps.hasFix()) { nav.toast("no gps fix yet"); return; }
+      if (!gps.fresh()) { nav.toast("no gps fix yet"); return; }
       P().node_lat = gps.fix().lat; P().node_lon = gps.fix().lon;
       sensors.node_lat = P().node_lat; sensors.node_lon = P().node_lon;
       g_node->savePrefsNow(); nav.toast("position set");
@@ -746,13 +746,13 @@ static void gpsMenu() {
     return gps.speedFound() ? "auto, " + String(gps.baud()) : String("auto");
   });
   m->info("fix", []() -> String {
-    if (gps.hasFix()) return String(gps.fix().satellites) + " sats";
+    if (gps.fresh()) return String(gps.fix().satellites) + " sats";
     if (!ui_settings.gpsOn || power::saver()) return String("off");
     if (!gps.bytesRead) return String("no gps heard");
     if (!gps.goodSentences) return String("gps garbled");
     return "searching, hears " + String(gps.heard());
   });
-  m->info("position", []() -> String { return gps.hasFix() ? String(gps.fix().lat, 5) + ", " + String(gps.fix().lon, 5) : String("-"); });
+  m->info("position", []() -> String { return gps.fresh() ? String(gps.fix().lat, 5) + ", " + String(gps.fix().lon, 5) : String("-"); });
   nav.push(m);
 }
 
@@ -1378,7 +1378,7 @@ static String subRadio()   { return g_node ? String(P().freq, 3) + (P().isRepeat
 static String subChans()   { int n = 0; if (g_node) for (int i = 0; i < MAX_GROUP_CHANNELS; i++) { ChannelDetails c; if (g_node->getChannel(i, c) && c.name[0]) n++; } return String(n); }
 static String subBle()     { return bleConnected() ? "linked" : bleEnabled() ? "on" : "off"; }
 static String subWifi()    { return String(wifi::shortStatus()); }
-static String subGps()     { return !ui_settings.gpsOn ? "off" : gps.hasFix() ? "fix" : "searching"; }
+static String subGps()     { return !ui_settings.gpsOn ? "off" : gps.fresh() ? "fix" : "searching"; }
 static String subNotify()  { return ui_settings.dnd ? "dnd" : "on"; }
 static String subNone()    { return ""; }
 static String subTheme()   { return app::themeSpec().name; }
@@ -1699,7 +1699,7 @@ private:
     switch (i) {
       case 0: on = wifi::enabled(); linked = wifi::connected(); break;
       case 1: on = bleEnabled(); linked = bleConnected(); break;
-      case 2: on = ui_settings.gpsOn && !power::saver(); linked = gps.hasFix(); break;
+      case 2: on = ui_settings.gpsOn && !power::saver(); linked = gps.fresh(); break;
       case 3: on = ui_settings.sound; break;
       case 4: on = power::saver(); break;
       default: break;

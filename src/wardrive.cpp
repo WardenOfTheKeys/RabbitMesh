@@ -158,7 +158,7 @@ bool running() { return s_on; }
 bool wantsGps() { return s_on; }
 
 static bool fixNow(double& la, double& lo) {
-  if (!gps.hasFix()) return false;
+  if (!gps.fresh()) return false;
   la = gps.fix().lat; lo = gps.fix().lon;
   return !(la == 0 && lo == 0);
 }

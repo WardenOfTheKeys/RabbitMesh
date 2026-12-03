@@ -192,7 +192,7 @@ static void tripTick() {
   if (s_trip.on && millis() - s_tripSavedAt > 60000) tripSave();
   if (!s_trip.on || millis() - s_tripFeedAt < 1000) return;
   s_tripFeedAt = millis();
-  if (!gps.hasFix()) return;
+  if (!gps.fresh()) return;
   const GpsFix& f = gps.fix();
   if (f.lat == 0 && f.lon == 0) return;
   const bool altOk = f.satellites >= 4;          // altitude wants a 3D fix
@@ -270,7 +270,7 @@ static void pkTick() {
     char iso[24] = "";
     if (app::timeValid()) isoNow(iso, sizeof iso);
     char where[40] = ",";
-    if (gps.hasFix() && !(gps.fix().lat == 0 && gps.fix().lon == 0))
+    if (gps.fresh() && !(gps.fix().lat == 0 && gps.fix().lon == 0))
       snprintf(where, sizeof where, "%.6f,%.6f", gps.fix().lat, gps.fix().lon);
     static const char* R[] = {"tflood", "flood", "direct", "tdirect"};
     for (uint32_t i = 0; i < fresh; i++) {

@@ -57,7 +57,7 @@ static String channelName(int idx) {
 
 // ---- the message ---------------------------------------------------------------------------------
 static bool fix(double& la, double& lo) {
-  if (!gps.hasFix()) return false;
+  if (!gps.fresh()) return false;
   la = gps.fix().lat; lo = gps.fix().lon;
   return !(la == 0 && lo == 0);
 }

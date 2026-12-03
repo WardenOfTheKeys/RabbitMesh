@@ -68,6 +68,38 @@ int main() {
   CHECK(s.n == 9 && added == 7);                         // stops at 90% full
   CHECK(s.note(5000, 100, 60, la, lo, 50) == -1);
 
+  // a long drive: the table lets go of what's far behind, so it never stops logging, and
+  // everything it still holds is still found (the backward-shift delete keeps runs whole)
+  {
+    std::vector<Seen::Slot> big(512);
+    Seen d(big.data(), big.size());
+    uint64_t rng = 88172645463325252ull;
+    int full = 0, news = 0;
+    std::vector<uint64_t> recent;
+    for (uint32_t t = 0; t < 4 * 3600; t += 2) {                 // 4 hours, a sighting every 2 s
+      const double dla = la + t * 0.0001;                       // ~11 m a second north
+      rng ^= rng << 13; rng ^= rng >> 7; rng ^= rng << 17;
+      const uint64_t mac = (rng & 0xFFFFFFFFFFFFull) | 1;
+      const int r = d.note(mac, t, 60, dla, lo, 50);
+      if (r < 0) full++;
+      if (r == 1) { news++; recent.push_back(mac); if (recent.size() > 50) recent.erase(recent.begin()); }
+      if (t % 600 == 0)
+        for (size_t i = 0; i < d.cap; i++) if (d.slots[i].mac) CHECK(d.find(d.slots[i].mac) == (long)i);
+    }
+    CHECK(full == 0 && news == 7200 && d.forgotten > 0 && d.n <= d.cap * 9 / 10);
+    for (uint64_t m : recent) CHECK(d.find(m) >= 0);               // nothing just seen was let go
+  }
+  // parked in one spot it lets nothing go, even when full: a repeat stays a repeat
+  {
+    std::vector<Seen::Slot> sm(20);
+    Seen p(sm.data(), sm.size());
+    for (uint64_t k = 1; k <= 18; k++) CHECK(p.note(k, 0, 60, la, lo, 50) == 1);
+    CHECK(p.note(99, 5000, 60, la, lo, 50) == -1 && p.forgotten == 0);
+    CHECK(p.note(3, 5000, 60, la, lo, 50) == 0);                  // already held: still found
+    CHECK(p.note(99, 5010, 60, la + 0.02, lo, 50) == -1);        // within 30 s of a sweep that freed nothing
+    CHECK(p.note(99, 5031, 60, la + 0.02, lo, 50) == 1 && p.forgotten == 18);   // 2 km on: room again
+  }
+
   printf(fails ? "%d FAILED\n" : "all wigle_core tests passed\n", fails);
   return fails != 0;
 }

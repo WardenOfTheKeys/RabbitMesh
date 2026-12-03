@@ -116,16 +116,56 @@ inline double metres(double la1, double lo1, double la2, double lo2) {
 // another only once BOTH reSeenS have passed AND you've moved minMoveM from where its last
 // row was (a new vantage point helps WiGLE place it; parked, the same row again is just
 // noise). Open-addressed table: MAC -> when and where its last row was.
+//
+// When it fills (a long drive through a city does), what you've left behind is let go: last
+// logged over LEAVE_S ago AND over LEAVE_M from where you are. Seen again later (you came back),
+// it gets a fresh row, which WiGLE takes in its stride. Without this, a full table meant nothing
+// new was logged for the rest of the drive.
 struct Seen {
   struct Slot { uint64_t mac; uint32_t at; float lat, lon; };   // mac 0 = empty
+  static constexpr uint32_t LEAVE_S = 600;
+  static constexpr double LEAVE_M = 1000;
   Slot* slots;
   size_t cap, n = 0;
+  uint32_t forgotten = 0;                          // let go to make room, this run
+  uint32_t lookedAt = 0; bool looked = false;      // the last sweep that freed nothing: not again for 30 s
   Seen(Slot* s, size_t c) : slots(s), cap(c) { clear(); }
-  void clear() { for (size_t i = 0; i < cap; i++) slots[i].mac = 0; n = 0; }
-  // 1: new (log it), 2: seen but due again (log it), 0: skip, -1: table full.
+  void clear() { for (size_t i = 0; i < cap; i++) slots[i].mac = 0; n = 0; forgotten = 0; looked = false; }
+  size_t home(uint64_t mac) const { return (size_t)((mac * 0x9E3779B97F4A7C15ull) >> 40) % cap; }
+  // Empties slot i and pulls later entries of its run back, so every lookup still finds them
+  // (linear probing's backward-shift delete: no tombstones).
+  void removeAt(size_t i) {
+    size_t j = i;
+    for (;;) {
+      j = (j + 1) % cap;
+      if (!slots[j].mac) break;
+      const size_t k = home(slots[j].mac);
+      const bool stays = (i <= j) ? (i < k && k <= j) : (i < k || k <= j);
+      if (!stays) { slots[i] = slots[j]; i = j; }
+    }
+    slots[i].mac = 0;
+    n--;
+  }
+  // Lets go of what's long behind you; how many went.
+  size_t leaveBehind(uint32_t nowS, double lat, double lon) {
+    if (looked && nowS - lookedAt < 30) return 0;  // a sweep is the whole table: not for every sighting
+    size_t gone = 0;
+    for (size_t i = 0; i < cap; i++) {
+      while (slots[i].mac && nowS - slots[i].at >= LEAVE_S && metres(slots[i].lat, slots[i].lon, lat, lon) >= LEAVE_M) {
+        removeAt(i);
+        gone++;
+      }
+    }
+    forgotten += (uint32_t)gone;
+    looked = !gone; lookedAt = nowS;
+    return gone;
+  }
+  bool full() const { return n * 10 >= cap * 9; }  // keep a tenth empty so probes end quickly
+  // 1: new (log it), 2: seen but due again (log it), 0: skip, -1: table full (nothing to let go).
   int note(uint64_t mac, uint32_t nowS, uint32_t reSeenS, double lat, double lon, double minMoveM) {
     if (!mac) mac = 1ull << 63;                    // 00:00:00:00:00:00 still counts (no real 48-bit MAC is this)
-    size_t i = (size_t)((mac * 0x9E3779B97F4A7C15ull) >> 40) % cap;
+    if (full() && find(mac) < 0 && !leaveBehind(nowS, lat, lon)) return -1;
+    size_t i = home(mac);
     for (size_t probe = 0; probe < cap; probe++, i = (i + 1) % cap) {
       Slot& s = slots[i];
       if (s.mac == mac) {
@@ -134,11 +174,19 @@ struct Seen {
         return 2;
       }
       if (!s.mac) {
-        if (n * 10 >= cap * 9) return -1;          // keep a tenth empty so probes end quickly
+        if (full()) return -1;
         s.mac = mac; s.at = nowS; s.lat = (float)lat; s.lon = (float)lon;
         n++;
         return 1;
       }
+    }
+    return -1;
+  }
+  long find(uint64_t mac) const {
+    size_t i = home(mac);
+    for (size_t probe = 0; probe < cap; probe++, i = (i + 1) % cap) {
+      if (!slots[i].mac) return -1;
+      if (slots[i].mac == mac) return (long)i;
     }
     return -1;
   }

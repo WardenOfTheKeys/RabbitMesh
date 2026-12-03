@@ -245,7 +245,7 @@ static void gpsPage() {
         snprintf(b, sizeof(b), "sat clock  %s", gps.timeKnown() ? "yes" : "not yet"); out.push_back(b);
       }
     }
-    snprintf(b, sizeof(b), "fix        %s", gps.hasFix() ? "yes" : "searching"); out.push_back(b);
+    snprintf(b, sizeof(b), "fix        %s", gps.fresh() ? "yes" : "searching"); out.push_back(b);
 #if RABBITMESH
     // What the module itself says about the fix: tells "no fix yet" from "a fix it isn't reading".
     {
@@ -256,7 +256,7 @@ static void gpsPage() {
     }
 #endif
     snprintf(b, sizeof(b), "satellites %u", f.satellites); out.push_back(b);
-    if (gps.hasFix()) {
+    if (gps.fresh()) {
       snprintf(b, sizeof(b), "position   %.6f, %.6f", f.lat, f.lon); out.push_back(b);
     }
     if (f.year) { snprintf(b, sizeof(b), "utc        %04u-%02u-%02u %02u:%02u:%02u", f.year, f.month, f.day, f.hour, f.minute, f.second); out.push_back(b); }
