@@ -818,6 +818,29 @@ static void clockMenu() {
 }
 
 // ---- display / sound ---------------------------------------------------------------------------------
+#if RABBITMESH
+// The owner's birthday row, in Display and in the theme menu (where the holidays are).
+static void addBirthdayRow(MenuView& m) {
+  // The owner's birthday, month and day: on it the rabbit wishes them a happy one, in the
+  // theme's voice (rabbit_talk.h). No year asked: it isn't needed.
+  m.value("my birthday", []() -> String {
+    static const char* const MON[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+    uint8_t bm, bd;
+    holiday::birthday(bm, bd);
+    if (!bm) return String("not set");
+    return String(MON[bm - 1]) + " " + bd + (holidaycore::birthdayToday() ? "  today!" : "");
+  }, [] {
+    prompt("My birthday", "month-day, e.g. 07-14 (empty: none)", "", 6, [](const String& s) {
+      uint8_t bm, bd;
+      if (!holidaycore::birthdayParse(s.c_str(), bm, bd)) { nav.toast("use month-day, like 07-14"); return; }
+      holiday::setBirthday(bm, bd);
+      if (!bm) nav.toast("birthday cleared");
+      else nav.toast(holidaycore::birthdayToday() ? "it's today?! happy birthday!" : "the rabbit's got it written down", 3000);
+    });
+  });
+}
+#endif
+
 static void displayMenu() {
   auto* m = new MenuView("Display");
   m->adjust("brightness", []() -> String { return String(ui_settings.brightness) + " / 16"; },
@@ -856,23 +879,7 @@ static void displayMenu() {
   m->toggle(RABBITMESH ? "rabbit talks" : "sasquatch talks", [] { return !ui_settings.squatchQuiet; },
             [] { ui_settings.squatchQuiet = !ui_settings.squatchQuiet; markUiDirty(); });
 #if RABBITMESH
-  // The owner's birthday, month and day: on it the rabbit wishes them a happy one, in the
-  // theme's voice (rabbit_talk.h). No year asked: it isn't needed.
-  m->value("my birthday", []() -> String {
-    static const char* const MON[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
-    uint8_t bm, bd;
-    holiday::birthday(bm, bd);
-    if (!bm) return String("not set");
-    return String(MON[bm - 1]) + " " + bd + (holidaycore::birthdayToday() ? "  today!" : "");
-  }, [] {
-    prompt("My birthday", "month-day, e.g. 07-14 (empty: none)", "", 6, [](const String& s) {
-      uint8_t bm, bd;
-      if (!holidaycore::birthdayParse(s.c_str(), bm, bd)) { nav.toast("use month-day, like 07-14"); return; }
-      holiday::setBirthday(bm, bd);
-      if (!bm) nav.toast("birthday cleared");
-      else nav.toast(holidaycore::birthdayToday() ? "it's today?! happy birthday!" : "the rabbit's got it written down", 3000);
-    });
-  });
+  addBirthdayRow(*m);
 #endif
   // Each theme animates the change from one screen to the next, about half a second a
   // time. Off: screens change at once (waking, sleeping and locking still animate).
@@ -972,6 +979,7 @@ static void themeMenu() {
     }
 #if RABBITMESH
     v.toggle("holiday themes by date", [] { return holiday::autoOn(); }, [] { holiday::setAuto(!holiday::autoOn()); });
+    addBirthdayRow(v);
 #endif
     v.header("preview this theme");
     v.action("boot sound", [] { previewSound(app::themeSpec().boot); });
@@ -1267,16 +1275,17 @@ static void systemMenu() {
     updcheck::setEnabled(!updcheck::enabled());
     nav.toast(updcheck::enabled() ? "a weekly look at github for a newer version" : "no update checks", 3000);
   });
-  // Installing over WiFi: offered when the newest release is newer, signed, and checked for.
-  if (updcheck::installable()) {
-    m->action((String("install ") + updcheck::latest() + " over wifi").c_str(), [] {
-      confirm("Install " + updcheck::latest() + "?",
-              "downloads about 3 MB from rabbitmesh's github, checks its signature, then restarts. settings, contacts and identity stay",
-              [] { nav.toast(updcheck::install(), 5000); });
-    });
-  } else {
-    m->info("to update", []() -> String { return String("check above, or flash by usb"); });
-  }
+  // Installing over WiFi: always here, and live, so a check that finds a newer release offers it
+  // straight away (the row used to be decided when the menu opened, so it took leaving and
+  // coming back). It installs when the newest release is newer, signed, and checked for.
+  m->value("install over wifi", []() -> String {
+    return updcheck::installable() ? updcheck::latest() + " ready" : String("nothing newer");
+  }, [] {
+    if (!updcheck::installable()) { nav.toast("nothing newer to install: check for updates first", 3000); return; }
+    confirm("Install " + updcheck::latest() + "?",
+            "downloads about 3 MB from rabbitmesh's github, checks its signature, then restarts. settings, contacts and identity stay",
+            [] { nav.toast(updcheck::install(), 5000); });
+  });
   m->info("web", []() -> String { return String("github.com/WardenOfTheKeys/rabbitmesh"); });
 #else
   m->info("version", []() -> String { return String(FW_VERSION); });
