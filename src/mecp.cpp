@@ -267,7 +267,7 @@ bool onChannelMessage(const char* channelName, const HistMsg& m) {
   snprintf(title, sizeof title, "MECP %s  %s, %s", SEV[d.sev], from, nm);
   const char* w = strchr(d.words, ':');
   dimmer.wake();
-  nav.banner(title, w ? w + 2 : d.words, 20000, [] { openInbox(); });
+  nav.banner(title, w ? w + 2 : d.words, 20000, [] { openInbox(); }, Nav::BANNER_URGENT);
   haptic.buzz(3);
   if (s_loud) { jingle.setVolume(100); jingle.play(&SIREN_J); s_sirenUp = true; }   // even when muted
   return true;

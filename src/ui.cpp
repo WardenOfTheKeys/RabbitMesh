@@ -747,13 +747,30 @@ void Nav::toast(const char* msg, uint16_t ms) {
   invalidate();
 }
 
-void Nav::banner(const char* title, const char* text, uint16_t ms, std::function<void()> onTap) {
+void Nav::showBanner(const char* title, const char* text, uint16_t ms, std::function<void()> onTap, uint8_t prio) {
   strlcpy(_bannerTitle, title, sizeof(_bannerTitle));
   sanitize(text, _bannerText, sizeof(_bannerText) - 4);
   if (!_bannerUntil) _bannerAt = millis() | 1;
   _bannerUntil = millis() + ms;
   _bannerTap = std::move(onTap);
+  _bannerPrio = prio;
   invalidate();
+}
+
+void Nav::banner(const char* title, const char* text, uint16_t ms, std::function<void()> onTap, uint8_t prio) {
+  auto wait = [&](const char* ti, const char* tx, uint16_t m, std::function<void()> f, uint8_t p) {
+    if (_waiting.have && _waiting.prio > p) return;               // something more important already waits
+    strlcpy(_waiting.title, ti, sizeof _waiting.title);
+    strlcpy(_waiting.text, tx, sizeof _waiting.text);
+    _waiting.ms = m; _waiting.prio = p; _waiting.tap = std::move(f); _waiting.have = true;
+  };
+  if (_bannerUntil && prio < _bannerPrio) { wait(title, text, ms, std::move(onTap), prio); return; }
+  // a lesser one up now: it comes back after this one, for what was left of its time
+  if (_bannerUntil && prio > _bannerPrio) {
+    const int32_t left = (int32_t)(_bannerUntil - millis());
+    if (left > 1500) wait(_bannerTitle, _bannerText, (uint16_t)min<int32_t>(left, 15000), std::move(_bannerTap), _bannerPrio);
+  }
+  showBanner(title, text, ms, std::move(onTap), prio);
 }
 
 // Toasts rise from the bottom and banners drop from the top, each with a little
@@ -792,6 +809,10 @@ void Nav::tick() {
   const uint32_t now = millis();
   if (_toastUntil && (int32_t)(now - _toastUntil) >= 0) { _toastUntil = 0; _toastAt = 0; invalidate(); }
   if (_bannerUntil && (int32_t)(now - _bannerUntil) >= 0) { _bannerUntil = 0; _bannerAt = 0; _bannerTap = nullptr; invalidate(); }
+  if (!_bannerUntil && _waiting.have) {                  // the one that waited for it
+    _waiting.have = false;
+    showBanner(_waiting.title, _waiting.text, _waiting.ms, std::move(_waiting.tap), _waiting.prio);
+  }
   // A banner tapped on the lock face: what it opens, now that the face has gone -
   // if the unlock came within a minute of the tap.
   if (_afterUnlockDue) {

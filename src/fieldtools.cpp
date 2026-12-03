@@ -243,7 +243,7 @@ static void sosStart() {
   s_sosNext = millis() + SOS_EVERY_MS;
   sosSend();                                 // position may be old; the next send has a fresh fix (a failed one: 30 s)
   haptic.buzz(3);
-  nav.banner("SOS on", "sent now and every 5 minutes. tools > field to stop.", 6000);
+  nav.banner("SOS on", "sent now and every 5 minutes. tools > field to stop.", 6000, nullptr, Nav::BANNER_URGENT);
 }
 
 static void sosStop() {

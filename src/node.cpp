@@ -121,6 +121,8 @@ PendingDM* InwNode::freePending() {
   for (auto& p : _pending) if (p.sentAt < oldest->sentAt) oldest = &p;
   history.setStatus(oldest->histId, ST_FAILED, oldest->attempt + 1);
   oldest->used = false;
+  const uint32_t gaveUp = oldest->histId;
+  emit(NodeEvent::Failed, &gaveUp);                // said, as a timed-out one is
   return oldest;
 }
 
@@ -141,7 +143,7 @@ bool InwNode::transmitDM(PendingDM& p, const char* text) {
   // From the fourth try the gap grows (3 s more each time, up to 30 s): the tries are
   // spread over a few minutes instead of filling the air at once.
   if (p.attempt >= 3) p.deadline += min<uint32_t>(30000, (p.attempt - 2) * 3000UL);
-  if (_awaitCount < 4) _awaitTx[_awaitCount++] = p.histId;
+  awaitPush(p.histId);
   return true;
 }
 
@@ -243,7 +245,7 @@ bool InwNode::sendChannel(uint8_t idx, const char* text, uint32_t histId) {
   const uint32_t ts = getRTCClock()->getCurrentTimeUnique();
   const bool ok = sendGroupMessage(ts, ch.channel, getNodeName(), text, strlen(text));
   history.setStatus(histId, ok ? ST_SENT : ST_FAILED);
-  if (ok && _awaitCount < 4) _awaitTx[_awaitCount++] = histId;
+  if (ok) awaitPush(histId);
   return ok;
 }
 
@@ -862,24 +864,57 @@ void InwNode::logRxRaw(float snr, float rssi, const uint8_t raw[], int len) {
             type == PAYLOAD_TYPE_PATH) && left >= 2) { e.src[0] = raw[body + 1]; e.srcLen = 1; }
 }
 
+void InwNode::awaitPush(uint32_t histId) {
+  if (_awaitCount >= AWAIT_MAX) {                 // full: the oldest goes, it's the likeliest lost
+    memmove(_awaitTx, _awaitTx + 1, sizeof(uint32_t) * (AWAIT_MAX - 1));
+    memmove(_awaitAt, _awaitAt + 1, sizeof(uint32_t) * (AWAIT_MAX - 1));
+    _awaitCount--;
+  }
+  _awaitTx[_awaitCount] = histId;
+  _awaitAt[_awaitCount] = millis();
+  _awaitCount++;
+}
+uint32_t InwNode::awaitPop() {
+  const uint32_t now = millis();
+  while (_awaitCount) {
+    const uint32_t id = _awaitTx[0], at = _awaitAt[0];
+    memmove(_awaitTx, _awaitTx + 1, sizeof(uint32_t) * (AWAIT_MAX - 1));
+    memmove(_awaitAt, _awaitAt + 1, sizeof(uint32_t) * (AWAIT_MAX - 1));
+    _awaitCount--;
+    if (now - at < 60000) return id;
+  }
+  return 0;
+}
+// A text post or DM leaving with an empty path: one we originated (or the phone app did).
+bool InwNode::ownPost(mesh::Packet* packet) const {
+  const uint8_t t = packet->getPayloadType();
+  if (t == PAYLOAD_TYPE_TXT_MSG && !packet->isRouteFlood()) return true;      // a DM on a known route
+  return (t == PAYLOAD_TYPE_GRP_TXT || t == PAYLOAD_TYPE_TXT_MSG) && packet->getPathHashCount() == 0 && packet->isRouteFlood();
+}
+
 void InwNode::logTx(mesh::Packet* packet, int len) {
   MyMesh::logTx(packet, len);
   logPacket(true, packet->header, packet->path_len, (uint8_t)min(len, 255), 0, 0);
-  // A text post leaving with an empty path is one we originated.
-  const uint8_t t = packet->getPayloadType();
-  if ((t == PAYLOAD_TYPE_GRP_TXT || t == PAYLOAD_TYPE_TXT_MSG) && packet->getPathHashCount() == 0 &&
-      packet->isRouteFlood() && _awaitCount) {
-    Echo& e = _echo[_echoHead];
-    packet->calculatePacketHash(e.hash);
-    e.histId = _awaitTx[0];
-    e.at = millis();
-    _echoHead = (_echoHead + 1) % ECHO_MAX;
-    memmove(_awaitTx, _awaitTx + 1, sizeof(uint32_t) * 3);
-    _awaitCount--;
-  } else if ((t == PAYLOAD_TYPE_TXT_MSG) && _awaitCount && !packet->isRouteFlood()) {
-    // Direct DM: nothing to count echoes of, just release the slot.
-    memmove(_awaitTx, _awaitTx + 1, sizeof(uint32_t) * 3);
-    _awaitCount--;
+  if (!ownPost(packet) || !_awaitCount) return;
+  const uint32_t id = awaitPop();
+  if (!id || !packet->isRouteFlood()) return;      // a direct DM: nothing to count echoes of
+  Echo& e = _echo[_echoHead];
+  packet->calculatePacketHash(e.hash);
+  e.histId = id;
+  e.at = millis();
+  _echoHead = (_echoHead + 1) % ECHO_MAX;
+}
+
+// The radio wouldn't start sending it: it never went out, so it's no one's echo; its place in
+// the queue goes, or every later post would be matched to the one before it.
+void InwNode::logTxFail(mesh::Packet* packet, int len) {
+  MyMesh::logTxFail(packet, len);
+  if (!ownPost(packet) || !_awaitCount) return;
+  const uint32_t id = awaitPop();
+  // A channel post was marked sent when it was queued: it wasn't. (A DM's own retries cover it.)
+  if (id && packet->getPayloadType() == PAYLOAD_TYPE_GRP_TXT) {
+    history.setStatus(id, ST_FAILED);
+    emit(NodeEvent::Failed, &id);
   }
 }
 

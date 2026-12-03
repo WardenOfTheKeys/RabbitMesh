@@ -95,7 +95,11 @@ public:
   void busy(const char* msg) { toast(msg, 60000); _toastAt = 0; draw(); }
   // onTap: what tapping it opens (a message: its conversation). Touchscreens only;
   // on the lock face it waits for the swipe that unlocks.
-  void banner(const char* title, const char* text, uint16_t ms = 4500, std::function<void()> onTap = nullptr);
+  // prio: BANNER_URGENT (a message, MECP, SOS, a tracker following you) isn't covered by a lesser
+  // one: that waits and shows after it. Same or higher replaces what's up; a lesser one it covers waits.
+  static constexpr uint8_t BANNER_INFO = 0, BANNER_ALERT = 1, BANNER_URGENT = 2;
+  void banner(const char* title, const char* text, uint16_t ms = 4500, std::function<void()> onTap = nullptr,
+              uint8_t prio = BANNER_INFO);
   void invalidate() { if (top()) top()->dirty = true; _statusDirty = true; }
   void statusChanged() { _statusDirty = true; }
 
@@ -160,7 +164,12 @@ private:
   uint32_t _toastUntil = 0, _toastAt = 0;
   char _bannerTitle[48] = "", _bannerText[128] = "";
   uint32_t _bannerUntil = 0, _bannerAt = 0;
+  uint8_t _bannerPrio = 0;
   std::function<void()> _bannerTap, _afterUnlock;   // the banner's tap; one to run once unlocked
+  // One banner waiting for a more important one to go.
+  struct Waiting { char title[48]; char text[128]; uint16_t ms; uint8_t prio; std::function<void()> tap; bool have = false; };
+  Waiting _waiting;
+  void showBanner(const char* title, const char* text, uint16_t ms, std::function<void()> onTap, uint8_t prio);
   uint32_t _afterUnlockAt = 0;
   bool _bannerTouch = false, _afterUnlockDue = false;
   bool _barTouch = false, _barEat = false;       // a touch that began on the status bar; the Swipe after its Up

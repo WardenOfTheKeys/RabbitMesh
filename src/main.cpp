@@ -881,7 +881,7 @@ static void alert(const char* title, const char* text, AlertKind kind, bool sile
   const VibePattern& vibe = kind == AlertKind::Dm ? th.vibeDm : kind == AlertKind::Mention ? th.vibeMention : th.vibeMsg;
   cpuFull();
   if (ui_settings.wakeOnMessage && !silent) dimmer.wake();
-  nav.banner(title, text, 4500, std::move(open));
+  nav.banner(title, text, 4500, std::move(open), Nav::BANNER_URGENT);
   if (silent || quietHours()) return;
   if (ui_settings.vibrate) haptic.pattern(vibe.seq, vibe.n);
   if (ui_settings.sound) jingle.play(sound);

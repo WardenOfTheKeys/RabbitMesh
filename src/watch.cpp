@@ -184,7 +184,7 @@ static void alert(const Seen& s, bool follow) {
     snprintf(text, sizeof text, "%s%s%s  %d dBm  (%s confidence)", s.label ? s.label : "", s.name[0] ? " " : "", s.name, s.rssi,
              confName(s.conf));
   }
-  nav.banner(title, text, follow ? 12000 : 6000, nullptr);
+  nav.banner(title, text, follow ? 12000 : 6000, nullptr, follow ? Nav::BANNER_URGENT : Nav::BANNER_ALERT);
   logs.add(LOG_INFO, "watch: %.38s", title);
 }
 

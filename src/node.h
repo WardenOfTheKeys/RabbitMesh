@@ -201,6 +201,7 @@ protected:
   void logRxRaw(float snr, float rssi, const uint8_t raw[], int len) override;
   void logRx(mesh::Packet* packet, int len, float score) override;
   void logTx(mesh::Packet* packet, int len) override;
+  void logTxFail(mesh::Packet* packet, int len) override;   // dropped: keeps the queue below in step
   // Region scopes (regions.h). What the phone app sends goes as MeshCore sends it,
   // in the app's scope. This node's own floods go in its channel's region if it has
   // one, else the default region - never in a scope the app left set.
@@ -234,8 +235,15 @@ private:
   static constexpr uint8_t ECHO_MAX = 8;
   Echo     _echo[ECHO_MAX];
   uint8_t  _echoHead = 0;
-  uint32_t _awaitTx[4] = {0};   // hist ids queued but not yet on air, FIFO
+  // Our own posts queued but not yet on air, oldest first, matched to packets as they leave (or
+  // are dropped). An entry over a minute old was never ours (the phone app's) or got lost: dropped.
+  static constexpr uint8_t AWAIT_MAX = 8;
+  uint32_t _awaitTx[AWAIT_MAX] = {0};
+  uint32_t _awaitAt[AWAIT_MAX] = {0};
   uint8_t  _awaitCount = 0;
+  void awaitPush(uint32_t histId);
+  uint32_t awaitPop();          // the oldest still current, or 0
+  bool ownPost(mesh::Packet* packet) const;
 
   uint8_t  _loginPub[4] = {0};
   uint8_t  _loginState = 0;
