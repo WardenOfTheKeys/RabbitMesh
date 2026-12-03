@@ -6,7 +6,7 @@ Everything on the T-Deck's **Deck**, what each tool shows, its keys, and what to
 
 ## The Deck
 
-The deck is a hub of 14 tiles, three across. Each tile shows a live figure and its shortcut letter, and tools running in the background pulse. Open it with `t` on the home screen, the **Deck** card or dock button, or Tools > deck. Move with the trackball, tap a tile, or press its letter: `d` drive, `w` wardrive, `b` wifi/bt, `f` flock, `x` fox, `r` rf monitor, `s` spectrum, `a` airtime, `n` radar, `e` mecp, `i` field, `c` sd card, `g` game, `o` more (`1`–`9`/`0` open the first ten).
+The deck is a hub of 15 tiles, three across. Each tile shows a live figure and its shortcut letter, and tools running in the background pulse. Open it with `t` on the home screen, the **Deck** card or dock button, or Tools > deck. Move with the trackball, tap a tile, or press its letter: `d` drive, `w` wardrive, `b` wifi/bt, `f` flock, `x` fox, `r` rf monitor, `s` spectrum, `a` airtime, `n` radar, `e` mecp, `i` field, `t` team, `c` sd card, `g` game, `o` more (`1`–`9`/`0` open the first ten).
 
 ![Deck](deck-hub.png)
 
@@ -24,6 +24,7 @@ The deck is a hub of 14 tiles, three across. Each tile shows a live figure and i
 | **Flock cameras** (in Watch) | finds Flock Safety ALPR cameras two ways and checks one against the other: a camera map on the SD card (warns as you come within 300 m, with the way it faces and who runs it, while the screen is on or a trip, Drive or wardrive is running, so it doesn't keep the GPS on in your pocket), and the radio listening for what the cameras send. Heard within 150 m of a mapped camera: **CONFIRMED**. Heard with nothing mapped near: **not on the map**, and worth adding to OpenStreetMap only when it behaved like a camera (a probe or the camera fingerprint); a match on the radio maker alone says "a weak match: check first". Something heard at places 600 m or more apart is **riding with you** (a dash cam, a hotspot in your car on the same kind of radio): it is greyed out, gets no alarm and comes last for the meter. The strongest one heard drives the Geiger click. While it follows one, walking or driving with a GPS fix, it says which way it is stronger, as the fox hunt does. "Update camera map" turns the T-Deck's WiFi on by itself if you have a network saved, and off again after; once you have a map it refreshes itself once a day while you're on WiFi | menu: live view, listen on/off, update camera map, radius, US/Canada, approach warnings, sounds |
 | **Wardrive** | the mesh coverage survey: see [Wardrive](#wardrive-mesh-coverage) below | menu: start/stop, live view, show coverage, review a run |
 | **Field** | range test (a discover every few seconds, logged), SOS (a call for help on a channel every 5 minutes, after a 20-second countdown you can cancel), breadcrumb trail (with a way back to the start) | menu |
+| **Team** | an ATAK-style team map over MeshCore: teammates, shared pins and team SOS, on one private channel. See [Team](#team) below | menu: team on, channel, callsign, role, colour, status; teammates, pins, alerts; drop a pin, send my position, team SOS |
 | **SD card** | a card that's in but can't be read (exFAT, or a Mac format) says so and offers to format it as FAT32; how full the card is; what each tool saved (files and size per folder); the files newest first; a look at the start of one; delete a file or a folder's logs (each asks first) | press: open, backspace: back |
 | **Game** | Burrow Breaker, a brick-breaker on the whole screen: the rabbit's hoverboard bats a data packet into a wall of servers. Five levels (Port Scan, Firewall, Carrot, Ears, Mainframe), then round again faster; steel plates take two hits; carrots drop power-ups (W wider board for 15 s, M three packets, S slower packet for 10 s, + a life). Three lives; the best score is kept across restarts. The mesh keeps running; the game pauses when the screen goes dark or another screen opens over it | roll / `a` `d` / a finger: move, press: launch, `p`: pause, `s`: sound, backspace: quit |
 | **More** | the full Tools list (Discover, GPS, settings and the rest) | |
@@ -76,6 +77,27 @@ Airtime and the monitor's history are collected all the time in the background, 
 | **Radar** | |
 | ![radar](deck-radar.png) | |
 
+
+## Team
+
+The Team tile makes the T-Deck a member of a team that shares one map, the way ATAK does on phones. It speaks the same radio language as [MeshCore Open TAK](https://github.com/jade-on-mesh/meshcore-open-tak) and its ATAK plugin, and as [Wadamesh-tak](https://github.com/jade-on-mesh/wadamesh) radios, so all of them see each other. Everything involved is free.
+
+**Setting up**
+1. Everyone joins the same **private** channel (a name and a secret key), from the MeshCore phone app or the T-Deck. The Public channel and `#hashtag` channels can't be a team channel: anyone can listen to those.
+2. On the T-Deck: Deck > **Team** (`t`), turn **team on**, and pick that channel under **team channel**. Set a callsign (empty uses the node name), a role, a colour and a status if you like.
+3. On an Android phone: install ATAK (free on Google Play) and the MeshCore Open TAK app with its ATAK plugin, and pick the same channel as its team channel.
+
+**What it does**
+- **Your position** goes to the team once you've moved 75 m (at most every 45 seconds), and every 10 minutes while you stay put, so the channel stays quiet. With no GPS fix it uses the position set in Settings, or says you're "here, no position". Turn off **share my position** to only listen.
+- **Teammates** show on the Map in their colour with their callsign, greyed out after 25 minutes with no update and hidden after an hour. **teammates** lists them with distance, direction, battery and when they were last heard.
+- **Pins** dropped by anyone show on the Map as diamonds coloured by kind (hazard, water, medical and so on). **drop a pin here** sends one at your position.
+- **Team SOS** sends an alert with your position three times (now, after 15 s, after 45 s), then with every position until you cancel it. A teammate's alert sounds, vibrates and shows a red banner; **alerts** lists them.
+- Team messages are small binary packets (channel data, type `0x5654`), at most 163 bytes. Other MeshCore users on the channel don't see them as chat; the MeshCore phone app paired to the T-Deck still gets them, like stock firmware.
+- People using the **MeshCore TEAM** app on the same channel show up too, and their `#TEL:`/`#CAP:`/`#WAY:` lines are kept out of the chat.
+
+**Not on the T-Deck (yet):** photos, voice, drawings and routes from the phone (they need a second radio, or aren't drawn here), and quick replies.
+
+The format and its rules are Wadamesh-tak's own code (`src/team/`, GPL-3.0), unchanged, with its tests (`test/team_wire_test.cpp`, `test/team_compat_test.cpp`) checking the same bytes the phone app's tests do.
 
 ## Wardrive (mesh coverage)
 

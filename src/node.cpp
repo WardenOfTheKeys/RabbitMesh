@@ -12,6 +12,8 @@
 #include "regions.h"
 #include "spectrum.h"   // RabbitMesh: the analyzer borrows the radio
 #include "meshclock.h"  // RabbitMesh: the clock from the mesh
+#include "team.h"       // RabbitMesh: the Team tool (ATAK teams)
+#include "team/TeamWire.h"
 #include <helpers/esp32/SerialBLEInterface.h>
 #include <helpers/TxtDataHelpers.h>
 #include <helpers/AdvertDataHelpers.h>
@@ -426,6 +428,9 @@ void InwNode::onChannelMessageRecv(const mesh::GroupChannel& ch, mesh::Packet* p
     who[sep - text] = 0;
     body = sep + 2;
   }
+  // RabbitMesh: MeshCore TEAM's tracking lines (#TEL:, #CAP:...) on the team channel go to the
+  // Team tool, not into the chat. The phone app still got them above, as stock firmware sends.
+  if (teamui::onText(findChannelIdx(ch), who, body, ts)) return;
   const uint8_t flags = mentions(body, getNodeName()) ? HF_MENTION : 0;
   uint8_t hp[8];
   const uint8_t hn = pathOf(pkt, hp, sizeof(hp));
@@ -434,6 +439,16 @@ void InwNode::onChannelMessageRecv(const mesh::GroupChannel& ch, mesh::Packet* p
             regions::forChannel(ch.secret));
   int idx = findChannelIdx(ch);
   emit(NodeEvent::ChannelMsg, &idx);
+}
+
+void InwNode::onChannelDataRecv(const mesh::GroupChannel& ch, mesh::Packet* pkt, uint16_t dataType,
+                                const uint8_t* data, size_t len) {
+  MyMesh::onChannelDataRecv(ch, pkt, dataType, data, len);
+  if (dataType == TeamWire::kDataType) teamui::onData(findChannelIdx(ch), data, len);
+}
+
+bool InwNode::sendTeamData(ChannelDetails& ch, uint16_t dataType, const uint8_t* data, size_t len) {
+  return sendGroupData(ch.channel, nullptr, OUT_PATH_UNKNOWN, dataType, data, (int)len);
 }
 
 void InwNode::onDiscoveredContact(ContactInfo& contact, bool is_new, uint8_t path_len, const uint8_t* path) {

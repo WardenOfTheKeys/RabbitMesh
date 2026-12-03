@@ -87,6 +87,9 @@ public:
   bool sendDM(const uint8_t* pub, const char* text, uint32_t histId);
   bool sendChannel(uint8_t idx, const char* text, uint32_t histId);
   bool resendDM(const uint8_t* pub, const char* text, uint32_t histId);
+  // Binary channel data (GRP_DATA) flooded on a channel: the Team tool's positions, pins and
+  // alerts (team.h), in the channel's region like our channel posts.
+  bool sendTeamData(ChannelDetails& ch, uint16_t dataType, const uint8_t* data, size_t len);
 
   // -- infrastructure -----------------------------------------------------------
   bool login(const uint8_t* pub, const char* password);
@@ -192,6 +195,8 @@ protected:
                            const uint8_t* sender_prefix, const char* text) override;
   void onChannelMessageRecv(const mesh::GroupChannel& ch, mesh::Packet* pkt, uint32_t ts,
                             const char* text) override;
+  void onChannelDataRecv(const mesh::GroupChannel& ch, mesh::Packet* pkt, uint16_t dataType,
+                         const uint8_t* data, size_t len) override;
   void onContactResponse(const ContactInfo& contact, const uint8_t* data, uint8_t len) override;
   void onDiscoveredContact(ContactInfo& contact, bool is_new, uint8_t path_len, const uint8_t* path) override;
   void onContactPathUpdated(const ContactInfo& contact) override;

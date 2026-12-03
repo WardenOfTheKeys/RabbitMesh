@@ -10,6 +10,8 @@
 #include "watch.h"      // RabbitMesh: where Watch found things
 #include "flock.h"      // RabbitMesh: mapped plate readers
 #include "mapsym.h"
+#include "team.h"       // RabbitMesh: teammates and team pins
+#include "team/TeamCore.h"
 #include "node.h"
 #include "dataio.h"
 #include "netwifi.h"
@@ -373,6 +375,7 @@ public:
     }
     if (g_node && g_node->contactsGen() != _gen && millis() - _collected > 5000) { collectNodes(); dirty = true; }
     if (millis() - _last > 5000) { _last = millis(); dirty = true; }   // my position moves
+    if (teamui::version() != _teamVer) { _teamVer = teamui::version(); dirty = true; }   // RabbitMesh: the team moved
     // And in case a lift is ever missed: no touch news for 2 s means no finger is moving it.
     if (_held && millis() - _heldAt > 2000) _held = false;
     if (_pending && !_held && !_pinch) dirty = true;    // the next tile of the view, next frame
@@ -553,6 +556,41 @@ public:
       g.drawFastVLine(sx, sy - 14, 14, t.white);
       g.fillTriangle(sx, sy - 14, sx, sy - 7, sx + 9, sy - 10, t.green);
       g.fillCircle(sx, sy, 3, t.green);
+    }
+    // Team (team.h): pins as diamonds in their kind's colour, teammates as dots in their
+    // own colour with the callsign, red-ringed while their SOS is up. Lost ones aren't drawn.
+    if (team::Core* tc = teamui::core()) {
+      auto rgb = [](uint32_t c) { return lgfx::color565((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF); };
+      g.setTextColor(t.white);
+      for (int i = 0; i < team::kMaxMarkers; i++) {
+        const TeamWire::Marker* m = tc->marker(i);
+        if (!m) continue;
+        const int x = scrX(p, m->lon), y = scrY(p, m->lat);
+        if (x < -20 || x > L::W + 20 || y < MAP_Y - 20 || y > L::H + 20) continue;
+        const uint16_t c = rgb(TeamWire::kindRgb(m->kind));
+        g.fillTriangle(x - 6, y, x, y - 6, x + 6, y, c);
+        g.fillTriangle(x - 6, y, x, y + 6, x + 6, y, c);
+        g.drawLine(x - 6, y, x, y - 6, t.bg); g.drawLine(x, y - 6, x + 6, y, t.bg);
+        g.drawLine(x + 6, y, x, y + 6, t.bg); g.drawLine(x, y + 6, x - 6, y, t.bg);
+        char lb[TeamWire::kMaxLabel * 2 + 1];
+        sanitize(m->label[0] ? m->label : TeamWire::kindName(m->kind), lb, sizeof lb);
+        g.drawString(lb, x + 9, y - 6);
+      }
+      for (int i = 0; i < team::kMaxMembers; i++) {
+        const team::Member* mb = tc->member(i);
+        if (!mb || !mb->pos.has_pos || tc->freshness(*mb) == team::Fresh::Lost) continue;
+        const int x = scrX(p, mb->pos.lon), y = scrY(p, mb->pos.lat);
+        if (x < -20 || x > L::W + 20 || y < MAP_Y - 20 || y > L::H + 20) continue;
+        const bool stale = tc->freshness(*mb) == team::Fresh::Stale;
+        if (mb->pos.sos) { g.drawCircle(x, y, 10, t.red); g.drawCircle(x, y, 11, t.red); }
+        g.fillCircle(x, y, 6, t.white);
+        g.fillCircle(x, y, 4, stale ? t.dim : rgb(TeamWire::colorRgb(mb->pos.color)));
+        char cs[TeamWire::kMaxCallsign * 2 + 1];
+        if (mb->pos.callsign[0]) sanitize(mb->pos.callsign, cs, sizeof cs);
+        else snprintf(cs, sizeof cs, "%02X%02X", mb->pos.key4[0], mb->pos.key4[1]);
+        g.setTextColor(stale ? t.dim : t.white);
+        g.drawString(cs, x + 9, y - 6);
+      }
     }
     // Me
     double la, lo;
@@ -768,6 +806,7 @@ private:
   char _pin[32] = "";                  // the node the map was opened on, always shown
   int _cntX = L::W;                    // the node count at the top right: the nodes switch (touch)
   uint32_t _gen = 0, _collected = 0, _last = 0;
+  uint32_t _teamVer = 0;              // RabbitMesh: teamui::version() last drawn
 };
 
 void app::openMap(double lat, double lon, const char* focusName) {

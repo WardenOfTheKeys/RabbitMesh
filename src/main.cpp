@@ -57,6 +57,7 @@ static Gestures   gestures;
 #include "history.h"
 #include "dataio.h"
 #include "fieldtools.h"
+#include "team.h"           // RabbitMesh: the Team tool
 #include "mecp.h"         // RabbitMesh
 #include "netwifi.h"
 #include "fx.h"
@@ -2637,6 +2638,7 @@ void setup() {
   if (!power::initEco()) Serial.println("[power] ECO setting could not be read");
   else if (power::eco()) logs.add(LOG_INFO, "ECO on: sleeps between messages when dark");
   if (s_radioOk) logs.add(LOG_INFO, "radio up");
+  if (s_radioOk) teamui::begin();                 // RabbitMesh: the Team tool (team.h)
   else logs.add(LOG_ERROR, "radio init failed: %s", s_radioFault);
   if (s_radioOk) keepEssentials();
   if (s_radioOk) {

@@ -8,6 +8,7 @@ Mesh firmware for the **LilyGo T-Deck / T-Deck Plus**, with a cyberpunk rabbit. 
 - **Watch:** what's around you on WiFi and Bluetooth: Flock and other plate readers, police body cams and gunshot sensors; AirTags and other trackers, with a warning when one seems to be **following you**; hidden cameras, camera glasses and smart speakers (a room check); Flipper Zeros, Pwnagotchis and WiFi attacks; drones, with where their pilot is; and a **skimmer check** for the gas pump or ATM in front of you. Plus the map of ALPR cameras around you, with warnings as you approach.
 - **Signal tools:** fox hunt (LoRa, WiFi or Bluetooth, with a "which way is stronger" arrow), spectrum analyzer, RF monitor and packet log.
 - **Field tools:** MECP emergency messages, SOS, range test, nearby-contacts radar.
+- **Team:** an ATAK-style team map over MeshCore. Teammates, shared pins and team SOS on the T-Deck's map, on a private channel shared with phones running ATAK and the free MeshCore Open TAK plugin, and with Wadamesh-tak radios. All free, nothing to buy.
 - **Themes:** Neon Rabbit, Red Team and Blue Team, and holiday costumes that come round by themselves.
 
 Built on [Squatch Mesh](https://github.com/BamBam1121/inw-mesh), with tools that started from [WadaMesh](https://github.com/ALLFATHER-BV/wadamesh). See [Credits](#credits--license).
@@ -62,6 +63,7 @@ esptool.py --chip esp32s3 write_flash 0x10000 rabbitmesh-0.1.0-tdeck-update.bin 
 | `n` | **Radar** | contacts with a position, around you |
 | `e` | **MECP** | emergency codes: write them, and get alerted by MAYDAY/URGENT |
 | `i` | **Field** | range test, SOS, breadcrumb trail |
+| `t` | **Team** | your team on the map: teammates, pins and team SOS, shared with ATAK phones (see [docs/TOOLS.md](docs/TOOLS.md#team)) |
 | `c` | **SD card** | what's on the card; look at or delete files; formats a card the T-Deck can't read |
 | `g` | **Game** | Burrow Breaker: knock down the server wall with the rabbit's hoverboard (see below) |
 | `o` | **More** | every other tool and setting |
@@ -165,6 +167,7 @@ GPL-3.0, like both projects it's built from.
 - [WadaMesh](https://wadamesh.com) / [ALLFATHER-BV/wadamesh](https://github.com/ALLFATHER-BV/wadamesh): GPL-3.0. Wardrive design, including the probe-not-listen approach, both-way links and the review mode, by the WadaMesh contributors (Wardrive 1.2 review by tmetz1987)
 - [MECP](https://github.com/xiang-dev-1/MECP) by xiang-dev-1: the protocol is CC0; the English code table in `src/mecp_core.h` is CC BY 4.0
 - [MeshCore](https://github.com/meshcore-dev/MeshCore)
+- [Wadamesh-tak](https://github.com/jade-on-mesh/wadamesh) by Jade (jade-on-mesh), GPL-3.0: the Team tool's wire format and rules (`src/team/`, kept as they are, with their host tests), byte-compatible with [MeshCore Open TAK](https://github.com/jade-on-mesh/meshcore-open-tak) (MIT) and its ATAK plugin
 - [SquachWatch-CYD](https://github.com/skizzophrenic/SquachWatch-CYD) by skizzophrenic, GPL-3.0: Watch's signatures and their confidence grades, the Remote ID decoder, and the deauth-flood and evil-twin rules (`src/watch_core.h`), with the registry corrections to the Flock list. It credits flock-you, nite-oui-collection, DeFlockJoplin, all-cameras-are-beacons, OUI-SPY, [nyanBOX](https://github.com/jbohack/nyanBOX) (the AirTag patterns) and the furiousMAC continuity research
 - [flock-you](https://github.com/colonelpanichacks/flock-you) by colonelpanichacks, MIT (`licenses/flock-you-MIT.txt`): the Flock camera signatures and detection method in `src/flock_core.h`, built on research by @NitekryDPaul ([nite-oui-collection](https://github.com/nitekry/nite-oui-collection)) and DeFlockJoplin
 - [DeFlock](https://deflock.org) and [deflock-data](https://github.com/flockhopper3/deflock-data) (MIT): the camera map's source; the cameras themselves are © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL

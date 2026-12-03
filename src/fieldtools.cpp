@@ -15,6 +15,7 @@
 #include "regional.h"
 #include "wardrive.h"   // RabbitMesh: runs from field::tick(), keeps the GPS on via wantsGps()
 #include "deck.h"       // RabbitMesh: the deck's airtime history and trip, the same way
+#include "team.h"       // RabbitMesh: the Team tool beacons from here and wants the GPS
 #include "spectrum.h"   // RabbitMesh: no rounds while the analyzer has the radio
 
 extern LogStore logs;
@@ -495,7 +496,7 @@ static void trailPage() {
 }
 
 // ---- menu / loop ------------------------------------------------------------------------------
-bool wantsGps() { return s_range || s_sos || s_trail || wardrive::wantsGps() || deck::wantsGps(); }
+bool wantsGps() { return s_range || s_sos || s_trail || wardrive::wantsGps() || deck::wantsGps() || teamui::wantsGps(); }
 
 void tick() {
   rangeTick();
@@ -504,6 +505,7 @@ void tick() {
   trailTick();
   wardrive::tick();
   deck::tick();
+  teamui::tick();     // RabbitMesh: team beacons and alert repeats
 }
 
 void openMenu() {

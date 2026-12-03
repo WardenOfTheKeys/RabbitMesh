@@ -75,7 +75,7 @@ inline void dashedH(G& g, int x, int y, int w, uint16_t c, int on = 3, int off =
 
 // ---- the hub ---------------------------------------------------------------------------------
 enum Icon : uint8_t { IC_RF = 0, IC_AIR, IC_RADAR, IC_TRIP, IC_WARDRIVE, IC_DISCOVER, IC_SNIFF, IC_FIELD, IC_MORE, IC_SPECTRUM, IC_MECP, IC_GPS,
-                      IC_FOX, IC_WIFI, IC_FLOCK, IC_DRIVE, IC_SD, IC_GAME };
+                      IC_FOX, IC_WIFI, IC_FLOCK, IC_DRIVE, IC_SD, IC_GAME, IC_TEAM };
 
 struct Tile {
   const char* title;
@@ -217,6 +217,14 @@ inline void icon(G& g, const Theme& t, uint8_t ic, int x, int y, uint16_t c, uin
       const float b = fabsf(sinf(phase * 2.2f));
       g.fillCircle(x + 6 + (int)(b * 8), y + 10 + (int)(b * 5), 1, t.white);
       g.fillRect(x + 4, y + 18, 12, 2, c);
+      break;
+    }
+    case IC_TEAM: {                                        // three teammates on a map, one pulsing
+      g.drawLine(x + 4, y + 15, x + 10, y + 5, mix(t.panel, c, 0.5f));
+      g.drawLine(x + 10, y + 5, x + 16, y + 14, mix(t.panel, c, 0.5f));
+      g.fillCircle(x + 4, y + 15, 3, c);
+      g.fillCircle(x + 16, y + 14, 3, c);
+      g.fillCircle(x + 10, y + 5, 2 + (int)(fabsf(sinf(phase * 2.0f)) * 2), c2);
       break;
     }
     case IC_GPS:                                           // a satellite
