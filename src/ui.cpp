@@ -1150,8 +1150,9 @@ void MenuView::draw(Canvas& g) {
       switch (r.kind) {
         case RowKind::Toggle:  labelW = rx - 30 - 20; break;
         case RowKind::Submenu: share(rx - 14 - 12); break;
-        case RowKind::Value: case RowKind::Adjust: case RowKind::Info:
-          share(rx - 12 - (on && _editing ? 30 : 0)); break;
+        case RowKind::Adjust:  share(rx - 43); break;   // room for the - and + buttons
+        case RowKind::Value: case RowKind::Info:
+          share(rx - 12); break;
         default:               labelW = rx - 12; break;
       }
       labelW = max(labelW, 40);
@@ -1171,16 +1172,36 @@ void MenuView::draw(Canvas& g) {
         }
         break;
       }
-      case RowKind::Value: case RowKind::Adjust: case RowKind::Info: {
+      case RowKind::Adjust: {
+        // RabbitMesh: a value that can be stepped shows - and + buttons either side of it,
+        // so it's plain that it can change: dim, green on the focused row, and the value
+        // in a green pill while the wheel is changing it.
+        String v = r.value ? r.value() : String();
+        int vw = widthUtf8(g, v.c_str());
+        if (valMax && vw > valMax) vw = valMax;
+        const int vx = rx - 17 - vw, cy = y + L::ROW_H / 2;
+        const bool edit = on && _editing;
+        const uint16_t bc = on ? t.green : t.dim, ob = on ? t.green : t.line;
+        auto button = [&](int x, bool plus) {
+          g.drawRoundRect(x, cy - 6, 13, 13, 3, ob);
+          g.fillRect(x + 3, cy - 1, 7, 2, bc);
+          if (plus) g.fillRect(x + 5, cy - 3, 2, 7, bc);   // a 2-px bar on the 13-px box: centred
+        };
+        button(vx - 18, false);
+        button(rx - 11, true);
+        if (edit) {
+          g.fillRoundRect(vx - 4, y + 1, vw + 8, L::ROW_H - 2, 4, t.green);
+          g.setTextColor(t.bg, t.green);
+        } else {
+          g.setTextColor(on ? t.txt : t.dim, bg);
+        }
+        drawUtf8(g, v.c_str(), vx, ty, valMax);
+        break;
+      }
+      case RowKind::Value: case RowKind::Info: {
         String v = r.value ? r.value() : String();
         const int vw = g.textWidth(v);
-        if (on && _editing) {
-          g.fillRoundRect(rx - vw - 10, y + 1, vw + 14, L::ROW_H - 2, 4, t.green);
-          g.setTextColor(t.bg, t.green);
-          g.drawString(v, rx - vw - 3, ty);
-          g.setTextColor(t.green, bg);
-          g.drawString("<", rx - vw - 22, ty);
-        } else {
+        {
           g.setTextColor(r.kind == RowKind::Info ? t.txt : t.dim, bg);
           if (valMax && vw > valMax) drawUtf8(g, v.c_str(), rx - valMax, ty, valMax);   // too long: cut with "..."
           else g.drawString(v, rx - vw, ty);
