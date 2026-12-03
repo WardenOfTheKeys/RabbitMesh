@@ -13,6 +13,7 @@
 #include "haptic.h"
 #include "audio_jingle.h"
 #include "logstore.h"
+#include "history.h"
 #include <TeamMap.h>         // Mesh-ATAK
 
 namespace teamui {
@@ -38,6 +39,11 @@ int channelIdx(const char* name) {
 
 uint32_t s_version = 0;
 bool s_alarm = false;
+
+// A team join link someone sent us by message, waiting for a yes.
+teamsetup::Setup s_invite;
+char s_inviteFrom[33] = "";
+bool s_invitePending = false, s_inviteNew = false;
 
 class Io : public team::Io {
  public:
@@ -194,6 +200,12 @@ void tick() {
     seenReports = s_map->reportsHeard;
     nav.banner("Team report", "a teammate sent a report", 6000, [] { open(); }, Nav::BANNER_ALERT);
   }
+  if (s_inviteNew) {
+    s_inviteNew = false;
+    char text[96];
+    snprintf(text, sizeof text, "%s invites you to the team on %s", s_inviteFrom, s_invite.team.name);
+    nav.banner("Team invite", text, 12000, [] { open(); }, Nav::BANNER_ALERT);
+  }
   if (s_alarm) {
     s_alarm = false;
     team::AlertRec* r = s_core->firstUnacked();
@@ -222,6 +234,20 @@ bool onText(int channelIdx, const char* sender, const char* body, uint32_t sentE
   if (s_core->onText(name, sender, body)) return true;
   s_core->noteChannelText(name, sender, sentEpoch, body);
   return false;
+}
+
+void onDM(const char* from, const char* text) {
+  teamsetup::Setup su;
+  if (!teammap::TeamMap::findInvite(text, su)) return;
+  if (on() && g_node) {   // already on that team: nothing to ask
+    const int i = g_node->findChannelBySecret(su.team.secret);
+    ChannelDetails ch;
+    if (i >= 0 && g_node->getChannel(i, ch) && !strcmp(ch.name, s_core->cfg.channel)) return;
+  }
+  s_invite = su;
+  strlcpy(s_inviteFrom, from ? from : "", sizeof s_inviteFrom);
+  s_invitePending = s_inviteNew = true;
+  logs.add(LOG_INFO, "team: invite to %s from %s", su.team.name, s_inviteFrom);
 }
 
 String tileText() {
@@ -434,6 +460,75 @@ void dropPin() {
   }));
 }
 
+// Joins the invite's channel (adds it if this radio doesn't have it) and makes it the team's.
+void joinInvite() {
+  if (!g_node || !s_core || !s_invitePending) return;
+  const teamsetup::Setup su = s_invite;
+  int idx = g_node->findChannelBySecret(su.team.secret);
+  if (idx < 0 && !g_node->addChannelNamed(su.team.name, su.team.secret)) {
+    nav.toast("no room for another channel: remove one in Chats", 3500);
+    return;
+  }
+  idx = g_node->findChannelBySecret(su.team.secret);
+  ChannelDetails ch;
+  if (idx < 0 || !g_node->getChannel(idx, ch) || !privateChannel(ch) || memcmp(ch.channel.secret, su.team.secret, 16)) {
+    nav.toast("couldn't join that channel", 3000);
+    return;
+  }
+  strlcpy(s_core->cfg.channel, ch.name, sizeof s_core->cfg.channel);
+  s_core->cfg.enabled = true;
+  s_core->identityChanged();
+  s_invitePending = false;
+  logs.add(LOG_INFO, "team: joined %s from an invite", ch.name);
+  nav.toast((String("team on: ") + ch.name).c_str(), 3000);
+}
+
+void askJoin() {
+  char body[120];
+  snprintf(body, sizeof body, "from %s. Adds the channel %s and turns the team on.%s", s_inviteFrom, s_invite.team.name,
+           s_invite.has_mm ? " (Radio settings stay as they are.)" : "");
+  nav.push(new ConfirmView(String("Join ") + s_invite.team.name + "?", body, [] { joinInvite(); nav.invalidate(); }));
+}
+
+// Sends our team's join link by direct message to a contact the user picks.
+void invitePage() {
+  if (!g_node || !s_core) return;
+  const int idx = channelIdx(s_core->cfg.channel);
+  ChannelDetails ch;
+  if (idx < 0 || !g_node->getChannel(idx, ch)) { nav.toast("pick a team channel first", 2500); return; }
+  auto* m = new MenuView("Invite to the team");
+  int n = 0;
+  ContactsIterator it = g_node->startContactsIterator();
+  ContactInfo c;
+  while (it.hasNext(g_node, c)) {
+    if (c.type != ADV_TYPE_CHAT) continue;
+    uint8_t pub[32];
+    memcpy(pub, c.id.pub_key, 32);
+    const String name = c.name;
+    m->action(name, [pub, name] {
+      nav.push(new ConfirmView("Invite " + name + "?",
+                               "sends them the team's link by message. Anyone who has it can join and listen.", [pub, name] {
+        const int i = channelIdx(s_core->cfg.channel);
+        ChannelDetails tc;
+        char link[teammap::TeamMap::kInviteMax];
+        if (i < 0 || !g_node->getChannel(i, tc) ||
+            !teammap::TeamMap::inviteLink(tc.name, tc.channel.secret, link, sizeof link)) {
+          nav.toast("couldn't make the link", 2500);
+          return;
+        }
+        const uint32_t id = history.add(ConvKey::contact(pub), HF_OUT, ST_SENDING, g_node->name(), link, app::now());
+        uint8_t p[32];
+        memcpy(p, pub, 32);
+        nav.toast(g_node->sendDM(p, link, id) ? ("invite sent to " + name).c_str() : "couldn't send it", 2500);
+        nav.pop();
+      }));
+    });
+    if (++n >= 60) break;
+  }
+  if (!n) { delete m; nav.toast("no contacts yet", 2500); return; }
+  nav.push(m);
+}
+
 void channelStep() {
   if (!g_node || !s_core) return;
   int cur = channelIdx(s_core->cfg.channel);
@@ -457,6 +552,8 @@ void open() {
   m->rebuild = [](MenuView& v) {
     v.clear();
     team::Core& c = *s_core;
+    if (s_invitePending)
+      v.action(String("JOIN ") + s_invite.team.name + " (from " + s_inviteFrom + ")", [] { askJoin(); });
     v.toggle("team on", [] { return s_core->cfg.enabled; }, [] {
       s_core->cfg.enabled = !s_core->cfg.enabled;
       if (s_core->cfg.enabled && !s_core->cfg.channel[0]) channelStep();
@@ -527,6 +624,7 @@ void open() {
       return String(c) + " / " + r;
     });
     v.action("show on the map", [] { app::openMap(); });
+    v.action("invite someone", [] { invitePage(); });
     v.header("send");
     v.action("drop a pin here", [] {
       if (!on()) { nav.toast("turn the team on first", 2500); return; }

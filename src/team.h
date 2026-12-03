@@ -22,6 +22,8 @@ namespace teamui {
   // onText is true for MeshCore TEAM's tracking lines, which aren't chat.
   void onData(int channelIdx, const uint8_t* data, size_t len);
   bool onText(int channelIdx, const char* sender, const char* body, uint32_t sentEpoch);
+  // A direct message: one holding a team join link (MeshCore Open TAK's) offers to join.
+  void onDM(const char* from, const char* text);
 
   void open();                 // the Team screen (the Deck's tile)
   String tileText();           // a few words for the Deck tile

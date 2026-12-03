@@ -388,6 +388,7 @@ void InwNode::onMessageRecv(const ContactInfo& from, mesh::Packet* pkt, uint32_t
                                   getRTCClock()->getCurrentTime(), hopsOf(pkt), (int8_t)(pkt->getSNR() * 4), hp, hn);
   keepRoute(id, pkt);
   gotDM(from.id.pub_key, ts, hash, id);
+  if (!room) teamui::onDM(from.name, text);   // a team join link offers to join
   emit(room ? NodeEvent::RoomMsg : NodeEvent::DirectMsg, &from);
 }
 

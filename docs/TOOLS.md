@@ -85,6 +85,7 @@ The Team tile makes the T-Deck a member of a team that shares one map, the way A
 **Setting up**
 1. Everyone joins the same **private** channel (a name and a secret key), from the MeshCore phone app or the T-Deck. The Public channel and `#hashtag` channels can't be a team channel: anyone can listen to those.
 2. On the T-Deck: Deck > **Team** (`t`), turn **team on**, and pick that channel under **team channel**. Set a callsign (empty uses the node name), a role, a colour and a status if you like.
+   **Easier: one link.** In Team, **invite someone** sends a teammate the team's join link by message (the same `meshcore://team/join?…` link MeshCore Open TAK's QR codes carry). When a link like that arrives, a banner says so and Team shows **JOIN <channel>** at the top: one yes adds the channel and turns the team on. Only invite people you trust: anyone with the link can listen.
 3. On an Android phone: install ATAK (free on Google Play) and the MeshCore Open TAK app with its ATAK plugin, and pick the same channel as its team channel.
 
 **What it does**
