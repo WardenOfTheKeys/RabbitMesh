@@ -1,7 +1,7 @@
 // Team: this T-Deck as a member of a MeshCore Open TAK team, the same team the ATAK
 // plugin and Wadamesh-tak standalones join. Teammates' positions, shared pins and
-// SOS alerts travel as small binary messages on one private channel (src/team/,
-// from Wadamesh-tak, GPL-3.0); this is the T-Deck's side of it: the radio, the
+// SOS alerts travel as small binary messages on one private channel (Mesh-ATAK,
+// github.com/WardenOfTheKeys/Mesh-ATAK, with Wadamesh-tak's core, GPL-3.0); this is the T-Deck's side of it: the radio, the
 // GPS, the files, the screens, and teammates and pins on the map.
 #pragma once
 #include <Arduino.h>

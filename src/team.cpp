@@ -1,6 +1,6 @@
 // Team: the T-Deck's side of a MeshCore Open TAK team (team.h). The rules (when to
 // beacon, alert repeats, merging pins, MeshCore TEAM's text formats) are Wadamesh-tak's
-// own host-tested core in src/team/, kept as it is; this file gives it the radio, the
+// own host-tested core, kept as it is in the Mesh-ATAK library; this file gives it the radio, the
 // GPS, the battery and a place for its files, and draws what it knows.
 
 #include "team.h"
@@ -13,7 +13,7 @@
 #include "haptic.h"
 #include "audio_jingle.h"
 #include "logstore.h"
-#include "team/TeamCore.h"
+#include <team/TeamCore.h>   // Mesh-ATAK
 
 namespace teamui {
 namespace {

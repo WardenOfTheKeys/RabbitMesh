@@ -97,7 +97,7 @@ The Team tile makes the T-Deck a member of a team that shares one map, the way A
 
 **Not on the T-Deck (yet):** photos, voice, drawings and routes from the phone (they need a second radio, or aren't drawn here), and quick replies.
 
-The format and its rules are Wadamesh-tak's own code (`src/team/`, GPL-3.0), unchanged, with its tests (`test/team_wire_test.cpp`, `test/team_compat_test.cpp`) checking the same bytes the phone app's tests do.
+The team map is [Mesh-ATAK](https://github.com/WardenOfTheKeys/Mesh-ATAK), a free library any MeshCore firmware can add. Its format and rules are Wadamesh-tak's own code (GPL-3.0), unchanged, with tests that check the same bytes the phone app's tests do. Team stays off, and sends nothing, until you turn it on.
 
 ## Wardrive (mesh coverage)
 

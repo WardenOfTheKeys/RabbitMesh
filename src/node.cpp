@@ -13,7 +13,7 @@
 #include "spectrum.h"   // RabbitMesh: the analyzer borrows the radio
 #include "meshclock.h"  // RabbitMesh: the clock from the mesh
 #include "team.h"       // RabbitMesh: the Team tool (ATAK teams)
-#include "team/TeamWire.h"
+#include <team/TeamWire.h>   // Mesh-ATAK
 #include <helpers/esp32/SerialBLEInterface.h>
 #include <helpers/TxtDataHelpers.h>
 #include <helpers/AdvertDataHelpers.h>

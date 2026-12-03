@@ -11,7 +11,7 @@
 #include "flock.h"      // RabbitMesh: mapped plate readers
 #include "mapsym.h"
 #include "team.h"       // RabbitMesh: teammates and team pins
-#include "team/TeamCore.h"
+#include <team/TeamCore.h>   // Mesh-ATAK
 #include "node.h"
 #include "dataio.h"
 #include "netwifi.h"

@@ -1,15 +1,10 @@
 #!/usr/bin/env bash
-# Host tests for the wardrive, deck, spectrum, MECP, fox hunt, WiGLE, Flock signature, holiday, time zone, mesh clock, game, update, Watch, Bluetooth maker, Team and camera-map logic (no hardware, no PlatformIO).
+# Host tests for the wardrive, deck, spectrum, MECP, fox hunt, WiGLE, Flock signature, holiday, time zone, mesh clock, game, update, Watch, Bluetooth maker and camera-map logic (no hardware, no PlatformIO).
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 OUT=$(mktemp -d)
 for t in wardrive_core_test deck_core_test spectrum_core_test mecp_core_test fox_core_test wigle_core_test flock_core_test holiday_core_test tz_core_test meshclock_core_test bricks_core_test updcore_test watch_core_test btmaker_core_test; do
   g++ -std=c++17 -Wall -Wextra -Wno-unused-function -I"$HERE/../src" "$HERE/$t.cpp" -o "$OUT/$t"
-  "$OUT/$t"
-done
-# The Team tool's wire format and rules (src/team/, from Wadamesh-tak, with its golden bytes).
-for t in team_wire_test team_compat_test; do
-  g++ -std=c++17 -Wall -Wextra -Wno-unused-function -I"$HERE/../src" "$HERE/$t.cpp" "$HERE/../src/team/TeamCore.cpp" -o "$OUT/$t"
   "$OUT/$t"
 done
 # The update signature, with the T-Deck's own Ed25519 code (MeshCore's), once a build has fetched it.
