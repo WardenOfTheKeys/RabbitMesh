@@ -31,7 +31,9 @@ namespace flockhunt {
   uint32_t heardCount();       // cameras heard this session
   uint32_t mappedCount();      // cameras in the file on the card
   // For the map: the mapped cameras loaded round where you are (dir in degrees, -1 unknown).
-  void eachMapped(void (*fn)(void* ctx, float lat, float lon, int dir), void* ctx);
+  void eachMapped(void (*fn)(void* ctx, float lat, float lon, int dir, int idx), void* ctx);
+  String mappedSummary(int idx);   // "Flock Safety camera, faces NE", for the map's card
+  String mappedOperator(int idx);  // who runs it, or ""
   void openMenu();
   // For Drive mode (drive.cpp): the approach warnings on, and how many it gave.
   bool alertsOn();

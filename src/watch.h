@@ -35,7 +35,9 @@ namespace watch {
   // For the map: every place a find was heard with a GPS fix (up to 4 each), with its group and
   // whether it may be following you. Your own gear is left out. place counts 0.. per find.
   bool onMap();                                           // the switch in the Watch menu
-  void eachPlace(void (*fn)(void* ctx, float lat, float lon, uint8_t group, bool follow, int place), void* ctx);
+  void eachPlace(void (*fn)(void* ctx, float lat, float lon, uint8_t group, bool follow, int item, int place), void* ctx);
+  String findSummary(int item);                           // "AirTag: Apple  4 min ago", for the map's card
+  void openFind(int item);                                // its page (what, whose, signal, walk it down)
   // For the Watch menu (flock.cpp): what's around, alert switches, and the live list.
   void addMenuRows(MenuView& v);
   void openLive();

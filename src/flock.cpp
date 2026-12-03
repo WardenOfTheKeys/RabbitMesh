@@ -122,8 +122,21 @@ static void readInfo() {
   f.close();
 }
 uint32_t mappedCount() { if (!s_infoRead) readInfo(); return s_info.count; }
-void eachMapped(void (*fn)(void* ctx, float lat, float lon, int dir), void* ctx) {
-  for (size_t i = 0; i < s_camN; i++) fn(ctx, s_cams[i].lat, s_cams[i].lon, s_cams[i].dir);
+void eachMapped(void (*fn)(void* ctx, float lat, float lon, int dir, int idx), void* ctx) {
+  for (size_t i = 0; i < s_camN; i++) fn(ctx, s_cams[i].lat, s_cams[i].lon, s_cams[i].dir, (int)i);
+}
+String mappedSummary(int idx) {
+  if (idx < 0 || (size_t)idx >= s_camN) return String("mapped camera");
+  const Record& r = s_cams[idx];
+  String s = r.brand == B_UNKNOWN ? String("plate reader") : String(brandName(r.brand)) + " camera";
+  s += r.dir >= 0 ? String(", faces ") + foxcore::compass8(r.dir) : String(", facing not mapped");
+  return s;
+}
+String mappedOperator(int idx) {
+  if (idx < 0 || (size_t)idx >= s_camN || !s_cams[idx].op[0]) return String();
+  char b[sizeof s_cams[0].op + 1];
+  memcpy(b, s_cams[idx].op, sizeof s_cams[0].op); b[sizeof s_cams[0].op] = 0;
+  return String(b);
 }
 
 static void loadAround(double la, double lo) {

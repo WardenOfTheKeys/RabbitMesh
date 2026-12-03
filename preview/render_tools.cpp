@@ -139,6 +139,11 @@ int main(int argc, char** argv) {
     for (int k = 0; k < 3; k++) mapsym::find(d, t, px[k], py[k], 2, true); }
   mapsym::find(d, t, 110, 218, 2, false);
   d.fillCircle(296, 164, 7, t.white); d.fillCircle(296, 164, 5, t.blue);
+  // a tapped find: a ring round it and its card at the bottom (mapview.cpp)
+  d.drawCircle(168, 110, 12, t.white); d.drawCircle(168, 110, 13, t.white);
+  { const char* card = "AirTag: Apple  4 min ago  FOLLOWING";
+    d.setFont(&fonts::Font2); const int w = d.textWidth(card) + 20;
+    d.fillRoundRect(W - w - 6, H - 24, w, 20, 10, t.panel); d.setTextColor(BAD, t.panel); d.drawString(card, W - w + 4, H - 23); }
   save(d, "tool_map_finds", t, "Map", "Watch finds shown");
   return 0;
 }

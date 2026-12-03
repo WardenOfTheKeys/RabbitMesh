@@ -692,7 +692,7 @@ private:
 void openSkimmerCheck() { nav.push(new SkimmerView()); }
 
 bool onMap() { load(); return s_onMap; }
-void eachPlace(void (*fn)(void* ctx, float lat, float lon, uint8_t group, bool follow, int place), void* ctx) {
+void eachPlace(void (*fn)(void* ctx, float lat, float lon, uint8_t group, bool follow, int item, int place), void* ctx) {
   Seen* t = s_seen;
   if (!t) return;
   for (int i = 0; i < CAP; i++) {
@@ -701,9 +701,17 @@ void eachPlace(void (*fn)(void* ctx, float lat, float lon, uint8_t group, bool f
     const uint8_t gr = groupOf(s.kind);
     if (gr == G_NONE) continue;
     const bool fol = followingNow(s);
-    for (int k = 0; k < s.trail.n; k++) fn(ctx, s.trail.lat[k], s.trail.lon[k], gr, fol, k);
+    for (int k = 0; k < s.trail.n; k++) fn(ctx, s.trail.lat[k], s.trail.lon[k], gr, fol, i, k);
   }
 }
+
+String findSummary(int item) {
+  Seen* t = s_seen;
+  if (!t || item < 0 || item >= CAP || !t[item].used) return String("no longer in the list");
+  const Seen& s = t[item];
+  return rowLabel(s) + "  " + ago(s.lastMs) + (followingNow(s) ? "  FOLLOWING" : "");
+}
+void openFind(int item) { openDetail(item); }
 
 void addMenuRows(MenuView& v) {
   load();

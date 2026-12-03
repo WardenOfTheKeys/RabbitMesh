@@ -249,6 +249,12 @@ public:
   }
 
   void press() override {
+    if (_fsrc == FIND_WATCH) { watch::openFind(_fidx); return; }
+    if (_fsrc == FIND_CAMERA) {
+      const String op = flockhunt::mappedOperator(_fidx);
+      nav.toast(op.length() ? (String("run by ") + op).c_str() : "who runs it isn't mapped", 3500);
+      return;
+    }
     if (_focus >= 0 && _focus < (int)_nodes.size()) app::openContactDetail(_nodes[_focus].pub);
     else key('c');
   }
@@ -281,7 +287,7 @@ public:
         }
         // The node count at the top right switches what's shown of the nodes.
         if (e.x >= _cntX - 6 && e.y < MAP_Y + 28) { stepNodeShow(); return true; }
-        if (_focus >= 0 && e.x >= _pillX && e.y >= L::H - 26) { press(); return true; }
+        if ((_focus >= 0 || _fsrc >= 0) && e.x >= _pillX && e.y >= L::H - 26) { press(); return true; }
         // A second tap on the same spot, quickly: zoom in there (one finger is all
         // the touch chip reports, so no pinch).
         const uint32_t now = millis();
@@ -299,6 +305,32 @@ public:
         _lastTap = now; _tapX = e.x; _tapY = e.y;
         int cand[STACK_MAX];
         const int nc = nodesAt(e.x, e.y, cand);
+        // A find (Watch's or a mapped camera) under the finger, nearer than any node's dot:
+        // that's what was tapped. A node's name, where it's drawn, still wins.
+        {
+          const Proj p = proj();
+          int nd = INT32_MAX;
+          if (nc) {
+            bool onLabel = false;
+            for (const auto& b : _labels) if (b.i == cand[0] && e.x >= b.x - 3 && e.x < b.x + b.w + 3 && e.y >= b.y - 3 && e.y < b.y + b.h + 3) onLabel = true;
+            const int dx = scrX(p, _nodes[cand[0]].lon) - e.x, dy = scrY(p, _nodes[cand[0]].lat) - e.y;
+            nd = onLabel ? 0 : dx * dx + dy * dy;
+          }
+          int best = -1, bd = REACH * REACH;
+          for (int i = 0; i < (int)_finds.size(); i++) {
+            const int dx = _finds[i].x - e.x, dy = _finds[i].y - e.y, d = dx * dx + dy * dy;
+            if (d < bd) { bd = d; best = i; }
+          }
+          if (best >= 0 && bd < nd) {
+            const FindHit& f = _finds[best];
+            _fsrc = f.src; _fidx = f.idx; _flat = f.lat; _flon = f.lon;
+            _fcol = f.src == FIND_CAMERA ? tooldraw::groupColor(nav.theme(), 1) : f.follow ? tooldraw::BAD : tooldraw::groupColor(nav.theme(), f.group);
+            _ftext = f.src == FIND_CAMERA ? flockhunt::mappedSummary(f.idx) : watch::findSummary(f.idx);
+            _focus = -1;
+            return true;
+          }
+        }
+        _fsrc = -1;
         int pick = nc ? cand[0] : -1;    // nothing there: let go of the one picked
         if (again && nc > 1)
           for (int i = 0; i < nc; i++) if (cand[i] == _focus) { pick = cand[(i + 1) % nc]; break; }
@@ -511,22 +543,24 @@ public:
     // Finds (RabbitMesh): mapped plate readers round you, then where Watch heard something while
     // there was a GPS fix: a symbol per kind (mapsym.h), and a tracker that may be following you
     // in red, its places joined. The switch is in Watch's menu.
+    if (!_pinch) _finds.clear();
     if (watch::onMap()) {
       // The area shown, in degrees with a margin, so the thousands of mapped cameras loaded
       // are skipped with two compares instead of each being projected.
       const double w0 = p.ox, s0 = (double)L::W / p.k, h0 = (double)MAP_H / p.k, mg = 20 / p.k;
       const float loW = (float)x2lon(w0 - mg, p.z), loE = (float)x2lon(w0 + s0 + mg, p.z);
       const float laN = (float)y2lat(p.oy - mg, p.z), laS = (float)y2lat(p.oy + h0 + mg, p.z);
-      struct Ctx { Canvas& g; const Theme& t; const Proj& p; int lx, ly; bool lf; float loW, loE, laN, laS; };
-      Ctx c{g, t, p, 0, 0, false, loW, loE, laN, laS};
-      flockhunt::eachMapped([](void* v, float la, float lo, int dir) {
+      struct Ctx { Canvas& g; const Theme& t; const Proj& p; int lx, ly; bool lf; float loW, loE, laN, laS; std::vector<FindHit>* hits; };
+      Ctx c{g, t, p, 0, 0, false, loW, loE, laN, laS, _pinch ? nullptr : &_finds};
+      flockhunt::eachMapped([](void* v, float la, float lo, int dir, int idx) {
         Ctx& c = *(Ctx*)v;
         if (lo < c.loW || lo > c.loE || la > c.laN || la < c.laS) return;
         const int x = scrX(c.p, lo), y = scrY(c.p, la);
         if (x < -16 || x > L::W + 16 || y < MAP_Y - 16 || y > L::H + 16) return;
         mapsym::mappedCamera(c.g, c.t, x, y, dir);
+        if (c.hits && c.hits->size() < 400) c.hits->push_back({(int16_t)x, (int16_t)y, FIND_CAMERA, 1, false, idx, la, lo});
       }, &c);
-      watch::eachPlace([](void* v, float la, float lo, uint8_t gr, bool fol, int k) {
+      watch::eachPlace([](void* v, float la, float lo, uint8_t gr, bool fol, int item, int k) {
         Ctx& c = *(Ctx*)v;
         const int x = scrX(c.p, lo), y = scrY(c.p, la);
         if (fol && k && c.lf) {                                 // join a follower's places, dashed
@@ -537,7 +571,13 @@ public:
         c.lx = x; c.ly = y; c.lf = fol;
         if (x < -12 || x > L::W + 12 || y < MAP_Y - 12 || y > L::H + 12) return;
         mapsym::find(c.g, c.t, x, y, gr, fol);
+        if (c.hits && c.hits->size() < 400) c.hits->push_back({(int16_t)x, (int16_t)y, FIND_WATCH, gr, fol, item, la, lo});
       }, &c);
+      // The find picked with a tap: a ring round it.
+      if (_fsrc >= 0) {
+        const int x = scrX(p, _flon), y = scrY(p, _flat);
+        g.drawCircle(x, y, 12, t.white); g.drawCircle(x, y, 13, t.white);
+      }
     }
     // Breadcrumb trail (field tools): the path walked, and a flag at the start.
     size_t tn = 0;
@@ -609,7 +649,14 @@ public:
       g.setTextColor(t.white, t.bg);
       g.drawString(label, 14 + px, y - 12);
     }
-    if (_focus >= 0 && _focus < (int)_nodes.size()) {
+    if (_fsrc >= 0) {                  // a find picked: what it is, in its group's colour
+      // with what a tap on it does, when that fits too
+      const String more = _ftext + (_fsrc == FIND_CAMERA ? "  tap: who runs it" : "  tap: more");
+      const String& txt = TOUCH && widthUtf8(g, more.c_str()) + 20 <= L::W - 20 ? more : _ftext;
+      const int w = min(L::W - 20, widthUtf8(g, txt.c_str()) + 20);
+      _pillX = L::W - w - 6;
+      drawPill(g, _pillX, L::H - 24, w, 20, t.panel, _fcol, txt.c_str());
+    } else if (_focus >= 0 && _focus < (int)_nodes.size()) {
       const MapNode& n = _nodes[_focus];
       char info[96];
       if (n.dist >= 0) snprintf(info, sizeof(info), "%s  %s", n.name, app::fmtDistance(n.dist));
@@ -734,6 +781,7 @@ private:
   }
 
   void jump(int d) {
+    _fsrc = -1;                        // stepping through nodes lets go of a picked find
     if (_nodes.empty()) {
       const NodeShow s = nodeShow();
       nav.toast(s == SHOW_NONE ? (TOUCH ? "nodes are hidden: tap the top right to show them" : "nodes are hidden: m shows them")
@@ -761,6 +809,15 @@ private:
   bool _pending = false;               // tiles of the level shown still to read
   uint32_t _stillAt = 0;               // when the map last moved or was touched
   struct LabelBox { int i; int16_t x, y, w, h; };
+  // RabbitMesh: the finds drawn (Watch's places, mapped cameras), for taps, and the one picked.
+  enum : uint8_t { FIND_WATCH = 0, FIND_CAMERA = 1 };
+  struct FindHit { int16_t x, y; uint8_t src, group; bool follow; int idx; float lat, lon; };
+  std::vector<FindHit> _finds;
+  int8_t _fsrc = -1;
+  int _fidx = -1;
+  float _flat = 0, _flon = 0;
+  uint16_t _fcol = 0;
+  String _ftext;
   std::vector<LabelBox> _labels;       // node names as drawn, for taps
   uint32_t _lastTap = 0;              // double tap to zoom
   int _tapX = 0, _tapY = 0;
