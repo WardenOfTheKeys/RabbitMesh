@@ -1246,7 +1246,7 @@ bool MenuView::touch(const TouchEvent& e) {
       _editing = false;
       _wheel = false;
       MenuRow& r = _rows[i];
-      if (r.kind == RowKind::Adjust) { if (r.onAdjust && e.x > L::W / 2) r.onAdjust(e.x > L::W * 3 / 4 ? 1 : -1); return true; }
+      if (r.kind == RowKind::Adjust) { if (r.onAdjust && e.x > L::W / 2) r.onAdjust(e.x >= L::W - 12 - 22 ? 1 : -1); return true; }   // the + button, or the - side
       if (r.onPress) { auto fn = r.onPress; fn(); }   // copy: fn may rebuild _rows
       return true;
     }
