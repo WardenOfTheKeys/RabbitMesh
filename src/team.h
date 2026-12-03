@@ -7,6 +7,7 @@
 #include <Arduino.h>
 
 namespace team { class Core; }
+namespace teammap { class TeamMap; }
 
 namespace teamui {
   void begin();                // after the node is up
@@ -14,6 +15,7 @@ namespace teamui {
   bool wantsGps();             // on, and sharing our position
   bool on();                   // switched on, with its channel joined
   team::Core* core();          // null before begin()
+  teammap::TeamMap* map();     // the same, with the team's drawings (Mesh-ATAK)
   uint32_t version();          // goes up whenever teammates, pins or alerts change
 
   // From the node (node.cpp). Channel data with the team's data type, and channel text:

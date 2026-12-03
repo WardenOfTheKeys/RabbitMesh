@@ -91,11 +91,12 @@ The Team tile makes the T-Deck a member of a team that shares one map, the way A
 - **Your position** goes to the team once you've moved 75 m (at most every 45 seconds), and every 10 minutes while you stay put, so the channel stays quiet. With no GPS fix it uses the position set in Settings, or says you're "here, no position". Turn off **share my position** to only listen.
 - **Teammates** show on the Map in their colour with their callsign, greyed out after 25 minutes with no update and hidden after an hour. **teammates** lists them with distance, direction, battery and when they were last heard.
 - **Pins** dropped by anyone show on the Map as diamonds coloured by kind (hazard, water, medical and so on). **drop a pin here** sends one at your position.
+- **Routes and drawings** made in ATAK or the phone app (lines, areas, circles, routes) show on the Map in their colour, with their name.
 - **Team SOS** sends an alert with your position three times (now, after 15 s, after 45 s), then with every position until you cancel it. A teammate's alert sounds, vibrates and shows a red banner; **alerts** lists them.
 - Team messages are small binary packets (channel data, type `0x5654`), at most 163 bytes. Other MeshCore users on the channel don't see them as chat; the MeshCore phone app paired to the T-Deck still gets them, like stock firmware.
 - People using the **MeshCore TEAM** app on the same channel show up too, and their `#TEL:`/`#CAP:`/`#WAY:` lines are kept out of the chat.
 
-**Not on the T-Deck (yet):** photos, voice, drawings and routes from the phone (they need a second radio, or aren't drawn here), and quick replies.
+**Not on the T-Deck (yet):** photos and voice (they need a second radio), drawing your own shapes, and quick replies.
 
 The team map is [Mesh-ATAK](https://github.com/WardenOfTheKeys/Mesh-ATAK), a free library any MeshCore firmware can add. Its format and rules are Wadamesh-tak's own code (GPL-3.0), unchanged, with tests that check the same bytes the phone app's tests do. Team stays off, and sends nothing, until you turn it on.
 

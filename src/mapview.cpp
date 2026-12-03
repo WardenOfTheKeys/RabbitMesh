@@ -11,7 +11,7 @@
 #include "flock.h"      // RabbitMesh: mapped plate readers
 #include "mapsym.h"
 #include "team.h"       // RabbitMesh: teammates and team pins
-#include <team/TeamCore.h>   // Mesh-ATAK
+#include <TeamMap.h>         // Mesh-ATAK
 #include "node.h"
 #include "dataio.h"
 #include "netwifi.h"
@@ -561,6 +561,41 @@ public:
     // own colour with the callsign, red-ringed while their SOS is up. Lost ones aren't drawn.
     if (team::Core* tc = teamui::core()) {
       auto rgb = [](uint32_t c) { return lgfx::color565((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF); };
+      // Routes and drawings first, under the pins and people: lines in their colour (two
+      // pixels wide), areas closed, circles at their radius; the label by the first point.
+      static TeamWire::Shape sh;   // about 1 KB: not on the loop task's stack
+      auto drawShape = [&](const TeamWire::Shape& s) {
+        if (s.n < 1) return;
+        const uint16_t c = rgb(TeamWire::colorRgb(s.color));
+        const int x0 = scrX(p, s.lon5[0] / 1e5), y0 = scrY(p, s.lat5[0] / 1e5);
+        if (s.kind == teammap::TeamShapes::Circle) {
+          const double mpp = 156543.03392 * cos(s.lat5[0] / 1e5 * M_PI / 180.0) / ((1 << p.z) * p.k);
+          const int r = (int)lround(s.param / mpp);
+          if (r >= 2 && r < 4000) { g.drawCircle(x0, y0, r, c); g.drawCircle(x0, y0, r - 1, c); }
+        } else {
+          const bool closed = s.kind == teammap::TeamShapes::Polygon || s.kind == teammap::TeamShapes::Rectangle;
+          int lx = x0, ly = y0;
+          for (int k = 1; k <= s.n; k++) {
+            if (k == s.n && !closed) break;
+            const int j = k % s.n;
+            const int x = scrX(p, s.lon5[j] / 1e5), y = scrY(p, s.lat5[j] / 1e5);
+            g.drawLine(lx, ly, x, y, c);
+            g.drawLine(lx, ly + 1, x, y + 1, c);
+            lx = x; ly = y;
+          }
+        }
+        if (s.label[0]) {
+          char lb[TeamWire::kMaxShapeLabel * 2 + 1];
+          sanitize(s.label, lb, sizeof lb);
+          g.setTextColor(c);
+          g.drawString(lb, x0 + 6, y0 + 4);
+        }
+      };
+      for (int i = 0; i < team::kMaxRoutes; i++)
+        if (tc->routeShape(i, sh)) drawShape(sh);
+      if (teammap::TeamMap* tm = teamui::map())
+        for (int i = 0; i < teammap::TeamShapes::kMax; i++)
+          if (tm->shapes.shape(i, sh)) drawShape(sh);
       g.setTextColor(t.white);
       for (int i = 0; i < team::kMaxMarkers; i++) {
         const TeamWire::Marker* m = tc->marker(i);

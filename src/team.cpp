@@ -13,7 +13,7 @@
 #include "haptic.h"
 #include "audio_jingle.h"
 #include "logstore.h"
-#include <team/TeamCore.h>   // Mesh-ATAK
+#include <TeamMap.h>         // Mesh-ATAK
 
 namespace teamui {
 namespace {
@@ -125,6 +125,7 @@ class Io : public team::Io {
 };
 
 Io s_io;
+teammap::TeamMap* s_map = nullptr;   // Mesh-ATAK's front door: the core plus the team's drawings
 team::Core* s_core = nullptr;
 
 const char* channelName(int idx) {
@@ -164,20 +165,22 @@ String ago(uint32_t heardMs) {
 }  // namespace
 
 team::Core* core() { return s_core; }
+teammap::TeamMap* map() { return s_map; }
 uint32_t version() { return s_version; }
 bool on() { return s_core && s_core->active(); }
 bool wantsGps() { return on() && s_core->cfg.share; }
 
 void begin() {
   if (s_core) return;
-  s_core = new team::Core(&s_io);
-  s_core->begin();
+  s_map = new teammap::TeamMap(s_io);
+  s_core = &s_map->core;
+  s_map->begin();
   if (s_core->cfg.enabled) logs.add(LOG_INFO, "team: on, channel %s", s_core->cfg.channel);
 }
 
 void tick() {
-  if (!s_core || !g_node) return;
-  s_core->tick();
+  if (!s_map || !g_node) return;
+  s_map->loop();
   if (s_alarm) {
     s_alarm = false;
     team::AlertRec* r = s_core->firstUnacked();
@@ -196,7 +199,7 @@ void tick() {
 void onData(int channelIdx, const uint8_t* data, size_t len) {
   if (!s_core) return;
   const char* name = channelName(channelIdx);
-  if (name) s_core->onPayload(name, data, len);
+  if (name) s_map->onChannelData(name, TeamWire::kDataType, data, len);
 }
 
 bool onText(int channelIdx, const char* sender, const char* body, uint32_t sentEpoch) {
@@ -404,6 +407,11 @@ void open() {
         if (a && a->a.active && !a->acked) n++;
       }
       return n ? String(n) + " new" : String("none");
+    });
+    v.info("routes & drawings", []() -> String {
+      int r = 0;
+      for (int i = 0; i < team::kMaxRoutes; i++) if (s_core->route(i)) r++;
+      return String(r) + " / " + (s_map ? s_map->shapes.count() : 0) + "  (on the map)";
     });
     v.action("show on the map", [] { app::openMap(); });
     v.header("send");
