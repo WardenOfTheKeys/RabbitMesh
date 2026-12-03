@@ -133,8 +133,13 @@ static void load() {
   Preferences p;
   if (!p.begin("inw-wifi", true)) return;
   s_count = min<uint8_t>(p.getUChar("n", 0), SAVED_MAX);
-  if (p.getBytesLength("nets") == sizeof(s_saved)) p.getBytes("nets", s_saved, sizeof(s_saved));
-  else s_count = 0;
+  // Read whatever whole entries were stored: the list used to hold 5, so a smaller blob is an
+  // older save, kept as it is (a size check alone would throw every saved network away).
+  const size_t len = p.getBytesLength("nets");
+  if (len && len % sizeof(Saved) == 0 && len <= sizeof(s_saved)) {
+    p.getBytes("nets", s_saved, len);
+    s_count = min<uint8_t>(s_count, (uint8_t)(len / sizeof(Saved)));
+  } else s_count = 0;
   p.end();
 }
 
@@ -324,6 +329,26 @@ void tick() {
 uint8_t savedCount() { return s_count; }
 const char* savedSsid(uint8_t i) { return i < s_count ? s_saved[i].ssid : ""; }
 
+int savedIndex(const char* ss) {
+  for (uint8_t i = 0; i < s_count; i++) if (!strcmp(s_saved[i].ssid, ss)) return i;
+  return -1;
+}
+bool savedWrongPassword(uint8_t i) { return i < s_count && s_result[i] == J_PASSWORD; }
+bool saveWouldDrop(const char* ss) { return savedIndex(ss) < 0 && s_count == SAVED_MAX; }
+
+// Join saved network k now, ahead of the usual rotation.
+static void joinNow(uint8_t slot) {
+  if (!s_on) { ui_settings.wifiOn = true; ui_settings.save(); setEnabled(true); }
+  waitStarted();
+  s_result[slot] = J_NONE;
+  s_misses = 0;
+  s_scanning = s_scanWanted = false;            // the join goes first
+  WiFi.disconnect();
+  join(slot);
+  s_nextTry = millis() + 20000;
+}
+void connectSaved(uint8_t i) { if (i < s_count) joinNow(i); }
+
 void save(const char* ss, const char* pass) {
   int slot = -1;
   for (uint8_t i = 0; i < s_count; i++) if (!strcmp(s_saved[i].ssid, ss)) slot = i;
@@ -334,14 +359,7 @@ void save(const char* ss, const char* pass) {
   strlcpy(s_saved[slot].ssid, ss, sizeof(s_saved[slot].ssid));
   strlcpy(s_saved[slot].pass, pass, sizeof(s_saved[slot].pass));
   store();
-  if (!s_on) { ui_settings.wifiOn = true; ui_settings.save(); setEnabled(true); }
-  waitStarted();
-  s_result[slot] = J_NONE;
-  s_misses = 0;
-  s_scanning = s_scanWanted = false;            // the join goes first
-  WiFi.disconnect();
-  join(slot);
-  s_nextTry = millis() + 20000;
+  joinNow((uint8_t)slot);
 }
 
 void forget(uint8_t i) {

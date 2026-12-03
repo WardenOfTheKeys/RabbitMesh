@@ -8,7 +8,7 @@
 #include <Arduino.h>
 
 namespace wifi {
-  constexpr uint8_t SAVED_MAX = 5;
+  constexpr uint8_t SAVED_MAX = 12;     // RabbitMesh: was 5 (home, work, a hotspot... filled it); older saves are kept
 
   void begin();                 // at boot: start if enabled
   void tick();                  // from loop
@@ -24,6 +24,12 @@ namespace wifi {
   const char* savedSsid(uint8_t i);
   const char* savedState(uint8_t i);               // "connected" / "joining..." / how the last try failed / ""
   void save(const char* ssid, const char* pass);   // also connects
+  // RabbitMesh: a saved network by name (-1: not saved), joining one with its saved password,
+  // and whether its last try ended in a wrong password.
+  int savedIndex(const char* ssid);
+  void connectSaved(uint8_t i);
+  bool savedWrongPassword(uint8_t i);
+  bool saveWouldDrop(const char* ssid);            // saving it pushes out the oldest saved network
   void forget(uint8_t i);
 #if INW_DEV
   void testJoin(const char* ssid, const char* pass);   // try once, nothing saved (USB "wifijoin")

@@ -619,11 +619,18 @@ public:
     const String ss = wifi::scanSsid(_f);
     if (!ss.length()) return;
     if (wifi::scanEnterprise(_f)) { nav.toast("needs a username login (work/school): not supported"); return; }
+    // RabbitMesh: a network already saved joins with its saved password, no typing; it's only
+    // asked for again when that one was refused (then the new one replaces it).
+    const int k = wifi::savedIndex(ss.c_str());
+    if (k >= 0 && !wifi::savedWrongPassword(k)) { wifi::connectSaved(k); nav.pop(); nav.toast("joining with the saved password"); return; }
     if (wifi::scanOpen(_f)) { wifi::save(ss.c_str(), ""); nav.pop(); nav.toast("joining open network"); return; }
-    prompt("Password", ss, "", 63, [ss](const String& pw) {
+    const bool drops = wifi::saveWouldDrop(ss.c_str());
+    const String oldest = drops ? String(wifi::savedSsid(0)) : String();
+    prompt(k >= 0 ? "Password (it was refused)" : "Password", ss, "", 63, [ss, drops, oldest](const String& pw) {
       wifi::save(ss.c_str(), pw.c_str());
       nav.pop();                          // back out of the scan list
-      nav.toast("saved - connecting");
+      const String msg = drops ? "saved - list full, forgot " + oldest : String("saved - connecting");
+      nav.toast(msg.c_str(), drops ? 4000 : 2000);
     }, true);
   }
   void draw(Canvas& g) override {
@@ -647,7 +654,8 @@ public:
       char nm[40];
       sanitize(wifi::scanSsid(i), nm, sizeof(nm));
       char r[24];
-      snprintf(r, sizeof(r), "%s %d dBm", wifi::scanOpen(i) ? "open" : wifi::scanEnterprise(i) ? "login" : "", wifi::scanRssi(i));
+      const bool saved = wifi::savedIndex(wifi::scanSsid(i)) >= 0;
+      snprintf(r, sizeof(r), "%s %d dBm", saved ? "saved" : wifi::scanOpen(i) ? "open" : wifi::scanEnterprise(i) ? "login" : "", wifi::scanRssi(i));
       g.setTextColor(on ? t.green : t.white, bg);
       drawUtf8(g, nm[0] ? nm : "(hidden)", 12, y + ty, L::W - 34 - g.textWidth(r));
       g.setTextColor(t.dim, bg);
@@ -674,8 +682,17 @@ static void wifiMenu() {
     if (wifi::savedCount()) v.header("saved networks");
     for (uint8_t i = 0; i < wifi::savedCount(); i++) {
       const String ss = wifi::savedSsid(i);
-      v.value(ss, [i]() -> String { return String(wifi::savedState(i)); },
-              [i, ss] { confirm("Forget " + ss + "?", "to fix a password, scan + join it again", [i] { wifi::forget(i); nav.toast("forgotten"); }); });
+      // RabbitMesh: connect to it now, change its password, or forget it.
+      v.submenu(ss, [i, ss] {
+        auto* n = new MenuView(ss);
+        n->info("status", [i]() -> String { const String st = wifi::savedState(i); return st.length() ? st : String("saved"); });
+        n->action("connect now", [i] { wifi::connectSaved(i); nav.pop(); nav.toast("joining with the saved password"); });
+        n->action("change password", [ss] {
+          prompt("New password", ss, "", 63, [ss](const String& pw) { wifi::save(ss.c_str(), pw.c_str()); nav.pop(); nav.toast("saved - connecting"); }, true);
+        });
+        n->action("forget it", [i, ss] { confirm("Forget " + ss + "?", "its password is deleted", [i] { wifi::forget(i); nav.pop(); nav.toast("forgotten"); }); });
+        nav.push(n);
+      }, [i]() -> String { return String(wifi::savedState(i)); });
     }
     v.header("map tiles");
     v.toggle("download tiles while viewing map", [] { return ui_settings.tileFetch; },
