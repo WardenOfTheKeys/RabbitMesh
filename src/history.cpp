@@ -66,18 +66,19 @@ void History::loadLog() {
   File f = SPIFFS.open(LOG_PATH, FILE_READ);
   if (!f) return;
   const size_t fileSize = f.size();
+  bool torn = false;
   while (f.available()) {
     char kind;
-    if (f.read((uint8_t*)&kind, 1) != 1) break;
+    if (f.read((uint8_t*)&kind, 1) != 1) { torn = true; break; }
     if (kind == 'M' || kind == 'N') {
       HistMsg m;
       memset(&m, 0, sizeof(m));
       if (kind == 'N') {
-        if (f.read((uint8_t*)&m, sizeof(m)) != sizeof(m)) break;
+        if (f.read((uint8_t*)&m, sizeof(m)) != sizeof(m)) { torn = true; break; }
       } else {
         // Older record: same fields up to the text, no path.
         HistMsgV1 v1;
-        if (f.read((uint8_t*)&v1, sizeof(v1)) != sizeof(v1)) break;
+        if (f.read((uint8_t*)&v1, sizeof(v1)) != sizeof(v1)) { torn = true; break; }
         memcpy(&m, &v1, sizeof(v1));
       }
       m.sender[sizeof(m.sender) - 1] = 0;
@@ -89,12 +90,12 @@ void History::loadLog() {
       if (m.id >= _nextId) _nextId = m.id + 1;
     } else if (kind == 'S') {
       StatusRec r;
-      if (f.read((uint8_t*)&r, sizeof(r)) != sizeof(r)) break;
+      if (f.read((uint8_t*)&r, sizeof(r)) != sizeof(r)) { torn = true; break; }
       HistMsg* m = find(r.id);
       if (m) { m->status = r.status; m->attempts = r.attempts; m->repeats = r.repeats; m->rtt10 = r.rtt10; }
     } else if (kind == 'D') {
       ConvKey k;
-      if (f.read((uint8_t*)&k, sizeof(k)) != sizeof(k)) break;
+      if (f.read((uint8_t*)&k, sizeof(k)) != sizeof(k)) { torn = true; break; }
       uint32_t upTo = 0;
       for (uint16_t i = 0; i < _count; i++) if (at(i)->conv == k) { if (at(i)->ts > upTo) upTo = at(i)->ts; at(i)->conv.type = 0; }
       noteCleared(&k, upTo);       // so putting lost messages back leaves this chat cleared
@@ -104,13 +105,18 @@ void History::loadLog() {
       noteCleared(nullptr, upTo);
       _count = 0; _head = 0;
     } else {
-      break;   // torn tail from a power cut: keep everything read so far
+      { torn = true; break; }   // torn tail from a power cut: keep everything read so far
     }
   }
   f.close();
   // A message still "sending" when the power went is not going to finish.
   for (uint16_t i = 0; i < _count; i++) if (at(i)->status == ST_SENDING) at(i)->status = ST_FAILED;
-  if (fileSize > (size_t)CAP * (sizeof(HistMsg) + 1) * 2) compact();
+  // A torn tail is rewritten away now: left there, every message appended after it would sit
+  // behind it, and the next start would stop at it again and lose them all.
+  if (torn) {
+    logs.add(LOG_WARN, "msgs: cut-off record at the end, rewriting");
+    compact();
+  } else if (fileSize > (size_t)CAP * (sizeof(HistMsg) + 1) * 2) compact();
 }
 
 // The log rewritten with only what is in history. The new copy has to be all there

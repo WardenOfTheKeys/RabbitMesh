@@ -253,6 +253,30 @@ bool InwNode::sendChannel(uint8_t idx, const char* text, uint32_t histId) {
 static bool s_fromApp = false;
 void inwAppFrame(bool on) { s_fromApp = on; }
 
+// A message sent from the phone app goes into this device's history too, so its chats show both
+// sides of a conversation wherever it was typed. Read from the app's command before MeshCore
+// handles it (tools/patch_meshcore.py); only a first try (the app's retries resend the same one).
+// It shows as sent: the app tracks its delivery, not this device.
+void inwAppCmd(const uint8_t* f, size_t len) {
+  if (!g_node || !f || len < 8) return;
+  char text[160];
+  auto take = [&](size_t at) {
+    const size_t n = len > at ? min(len - at, sizeof(text) - 1) : 0;
+    memcpy(text, f + at, n);
+    text[n] = 0;
+    return n > 0;
+  };
+  if (f[0] == 2 && len >= 14 && f[1] == 0 && f[2] == 0) {             // CMD_SEND_TXT_MSG, plain, first try
+    ContactInfo* c = g_node->lookupContactByPubKey(f + 7, 6);
+    if (!c || !take(13)) return;
+    history.add(ConvKey::contact(c->id.pub_key), HF_OUT, ST_SENT, g_node->name(), text, app::now());
+  } else if (f[0] == 3 && f[1] == 0) {                                // CMD_SEND_CHANNEL_TXT_MSG, plain
+    ChannelDetails ch;
+    if (!g_node->getChannel(f[2], ch) || !ch.name[0] || !take(7)) return;
+    history.add(ConvKey::channel(ch.channel.secret), HF_OUT, ST_SENT, g_node->name(), text, app::now());
+  }
+}
+
 void InwNode::sendFloodScoped(const mesh::GroupChannel& channel, mesh::Packet* pkt, uint32_t delay_millis) {
   if (s_fromApp) { MyMesh::sendFloodScoped(channel, pkt, delay_millis); return; }
   const char* region = regions::forChannel(channel.secret);

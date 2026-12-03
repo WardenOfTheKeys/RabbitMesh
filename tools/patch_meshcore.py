@@ -591,7 +591,8 @@ def patch_mymesh(src):
     old = "    handleCmdFrame(len);\n  } else if (_iter_started"
     if src.count(old) != 1:
         raise SystemExit("patch_meshcore.py: MyMesh.cpp command frame call changed upstream, patch did not apply")
-    src = src.replace(old, "    inwAppFrame(true); handleCmdFrame(len); inwAppFrame(false);   // INW: the app's sends\n"
+    src = src.replace(old, "    inwAppCmd(cmd_frame, len);   // INW: the app's own messages, into this device's history\n"
+                           "    inwAppFrame(true); handleCmdFrame(len); inwAppFrame(false);   // INW: the app's sends\n"
                            "  } else if (_iter_started")
     # GitHub issue #9: the adverts MeshCore builds itself (the zero-hop advert, the app's
     # "send advert", the timed ones) carry the position rounded to Settings > position
@@ -628,6 +629,7 @@ def patch_mymesh(src):
     if not src.startswith(old):
         raise SystemExit("patch_meshcore.py: MyMesh.cpp includes changed upstream, patch did not apply")
     src = old + ("void inwAppFrame(bool on);   // INW: src/node.cpp\n"
+                 "void inwAppCmd(const uint8_t* frame, size_t len);   // INW: src/node.cpp\n"
                  "void inwNoteContactSaveDeadline(unsigned long at);   // INW: sleep scheduler\n"
                  "double inwLocLat(); double inwLocLon();   // INW: src/main.cpp, rounded position\n"
                  "void inwClockGuessed(); bool inwPhoneTime(uint32_t now, uint32_t phone);   // INW: src/meshclock.cpp\n") + src[len(old):]
