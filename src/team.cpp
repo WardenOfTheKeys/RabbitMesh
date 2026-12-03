@@ -181,6 +181,19 @@ void begin() {
 void tick() {
   if (!s_map || !g_node) return;
   s_map->loop();
+  // A teammate's CASEVAC request or report: once each, as loud as an SOS for a CASEVAC.
+  static uint32_t seenCasevac = 0, seenReports = 0;
+  if (s_map->casevacHeard != seenCasevac) {
+    seenCasevac = s_map->casevacHeard;
+    haptic.pattern(app::themeSpec().vibeDm.seq, app::themeSpec().vibeDm.n);
+    if (ui_settings.sound) jingle.play(app::themeSpec().dm);
+    nav.banner("TEAM CASEVAC", "a teammate asks for a casualty pickup", 15000, [] { open(); }, Nav::BANNER_URGENT);
+    logs.add(LOG_WARN, "team: CASEVAC request heard");
+  }
+  if (s_map->reportsHeard != seenReports) {
+    seenReports = s_map->reportsHeard;
+    nav.banner("Team report", "a teammate sent a report", 6000, [] { open(); }, Nav::BANNER_ALERT);
+  }
   if (s_alarm) {
     s_alarm = false;
     team::AlertRec* r = s_core->firstUnacked();
@@ -315,6 +328,102 @@ void alertsPage() {
   nav.push(v);
 }
 
+// CASEVAC requests and reports heard (and our own), newest kept 16.
+void reportsPage() {
+  nav.push(new TextPageView("CASEVAC & reports", [](std::vector<String>& out) {
+    if (!s_map) return;
+    int n = 0;
+    static teammap::Casevac c;
+    static teammap::Report r;
+    char s[128];
+    for (int i = 0; i < teammap::TeamReports::kMax; i++) {
+      if (s_map->reports.casevac(i, c)) {
+        n++;
+        out.push_back(String(c.precedence()) + " CASEVAC  " + who(c.key4, c.callsign) + "  " + ago(s_map->reports.heardMs(i)));
+        out.push_back(String("   1 ") + rangeFrom(c.lat, c.lon) + (c.place[0] ? String("  ") + c.place : String("")));
+        if (c.frequency[0]) out.push_back(String("   2 ") + c.frequency);
+        snprintf(s, sizeof s, "   3 urgent %u, surgical %u, priority %u, routine %u", c.urgent, c.urgentSurgical, c.priority, c.routine);
+        out.push_back(s);
+        snprintf(s, sizeof s, "   5 litter %u, walking %u", c.litter, c.ambulatory);
+        out.push_back(s);
+        static const char* SEC[] = {"no enemy", "possible enemy", "enemy: approach with caution", "enemy: armed escort"};
+        static const char* MARK[] = {"panels", "pyro", "smoke", "none", "other"};
+        out.push_back(String("   6 ") + SEC[c.security & 3] + "   7 " + MARK[c.marking % 5] +
+                      (c.markingDetail[0] ? String(" ") + c.markingDetail : String("")));
+        if (c.remarks[0]) { char rm[96]; sanitize(c.remarks, rm, sizeof rm); out.push_back(String("   ") + rm); }
+      } else if (s_map->reports.report(i, r)) {
+        n++;
+        out.push_back(String(r.general() ? "REPORT " : "SALUTE ") + teammap::urgencyName(r.urgency) + "  " +
+                      who(r.key4, nullptr) + "  " + ago(s_map->reports.heardMs(i)));
+        char act[220];
+        sanitize(r.activity, act, sizeof act);
+        out.push_back(String("   ") + act);
+        out.push_back(String("   ") + rangeFrom(r.lat, r.lon) + (r.place[0] ? String("  ") + r.place : String("")));
+        if (!r.general() && (r.vehicles || r.people))
+          out.push_back(String("   ") + r.vehicles + " vehicles, " + r.people + " people  " + teammap::affiliationName(r.affiliation));
+      }
+    }
+    if (!n) out.push_back("none yet");
+  }));
+}
+
+// The 9-line CASEVAC, as rows to step through: the counts and choices, a note, then send.
+teammap::Casevac s_draft;
+void casevacForm() {
+  s_draft = teammap::Casevac();
+  s_draft.urgent = 1;
+  auto* m = new MenuView("Send CASEVAC");
+  m->rebuild = [](MenuView& v) {
+    v.clear();
+    v.info("1 where", []() -> String { double la, lo; return app::myPosition(la, lo) ? String("here (your position)") : String("no position!"); });
+    auto count = [&v](const char* label, uint8_t* n) {
+      v.adjust(label, [n]() -> String { return String(*n); }, [n](int d) { *n = (uint8_t)constrain((int)*n + d, 0, 20); });
+    };
+    count("3 urgent", &s_draft.urgent);
+    count("3 urgent surgical", &s_draft.urgentSurgical);
+    count("3 priority", &s_draft.priority);
+    count("3 routine", &s_draft.routine);
+    count("5 on a litter", &s_draft.litter);
+    count("5 can walk", &s_draft.ambulatory);
+    v.adjust("6 security", []() -> String {
+      static const char* S[] = {"no enemy", "possible enemy", "enemy, caution", "armed escort"};
+      return String(S[s_draft.security & 3]);
+    }, [](int d) { s_draft.security = (uint8_t)((s_draft.security + d + 4) % 4); });
+    v.adjust("7 marked with", []() -> String {
+      static const char* M[] = {"panels", "pyro", "smoke", "none", "other"};
+      return String(M[s_draft.marking % 5]);
+    }, [](int d) { s_draft.marking = (uint8_t)((s_draft.marking + d + 5) % 5); });
+    v.value("place name", []() -> String { return String(s_draft.place[0] ? s_draft.place : "(none)"); }, [] {
+      nav.push(new PromptView("Place name", "e.g. trailhead lot", s_draft.place, sizeof(s_draft.place) - 1,
+                              [](const String& s) { strlcpy(s_draft.place, s.c_str(), sizeof s_draft.place); }));
+    });
+    v.value("remarks", []() -> String { return String(s_draft.remarks[0] ? s_draft.remarks : "(none)"); }, [] {
+      nav.push(new PromptView("Remarks", "what happened, in a few words", s_draft.remarks, sizeof(s_draft.remarks) - 1,
+                              [](const String& s) { strlcpy(s_draft.remarks, s.c_str(), sizeof s_draft.remarks); }));
+    });
+    v.action("SEND CASEVAC", [] {
+      if (!s_draft.patients()) { nav.toast("add at least one patient (line 3)", 2500); return; }
+      nav.push(new ConfirmView("Send CASEVAC to the team?", String(s_draft.patients()) + " patient(s), at your position", [] {
+        const bool ok = s_map->sendCasevac(s_draft);
+        nav.toast(ok ? "CASEVAC sent" : "couldn't send it", 3000);
+        if (ok) { logs.add(LOG_WARN, "team: CASEVAC sent"); nav.pop(); }
+      }));
+    });
+  };
+  m->rebuild(*m);
+  nav.push(m);
+}
+
+void sendTextReport() {
+  nav.push(new PromptView("Report", "what the team should know, here (enter: send)", "", 100, [](const String& s) {
+    if (!s.length() || !s_map) return;
+    teammap::Report r;
+    r.kind = 1;
+    strlcpy(r.activity, s.c_str(), sizeof r.activity);
+    nav.toast(s_map->sendReport(r) ? "report sent" : "couldn't send it", 2500);
+  }));
+}
+
 void dropPin() {
   double la, lo;
   if (!app::myPosition(la, lo)) { nav.toast("no position yet: needs a gps fix", 3000); return; }
@@ -413,11 +522,23 @@ void open() {
       for (int i = 0; i < team::kMaxRoutes; i++) if (s_core->route(i)) r++;
       return String(r) + " / " + (s_map ? s_map->shapes.count() : 0) + "  (on the map)";
     });
+    v.submenu("CASEVAC & reports", [] { reportsPage(); }, []() -> String {
+      const int c = s_map ? s_map->reports.count(teammap::kCasevac) : 0, r = s_map ? s_map->reports.count(teammap::kReport) : 0;
+      return String(c) + " / " + r;
+    });
     v.action("show on the map", [] { app::openMap(); });
     v.header("send");
     v.action("drop a pin here", [] {
       if (!on()) { nav.toast("turn the team on first", 2500); return; }
       dropPin();
+    });
+    v.action("send CASEVAC (9-line)", [] {
+      if (!on()) { nav.toast("turn the team on first", 2500); return; }
+      casevacForm();
+    });
+    v.action("send a report", [] {
+      if (!on()) { nav.toast("turn the team on first", 2500); return; }
+      sendTextReport();
     });
     v.action("send my position now", [] {
       if (!on()) { nav.toast("turn the team on first", 2500); return; }

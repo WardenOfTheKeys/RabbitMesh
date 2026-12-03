@@ -611,6 +611,21 @@ public:
         sanitize(m->label[0] ? m->label : TeamWire::kindName(m->kind), lb, sizeof lb);
         g.drawString(lb, x + 9, y - 6);
       }
+      // CASEVAC requests: a red cross on white where the casualty is.
+      if (teammap::TeamMap* tm = teamui::map()) {
+        static teammap::Casevac cv;
+        for (int i = 0; i < teammap::TeamReports::kMax; i++) {
+          if (!tm->reports.casevac(i, cv)) continue;
+          const int x = scrX(p, cv.lon), y = scrY(p, cv.lat);
+          if (x < -20 || x > L::W + 20 || y < MAP_Y - 20 || y > L::H + 20) continue;
+          g.fillRect(x - 7, y - 7, 15, 15, t.white);
+          g.fillRect(x - 5, y - 1, 11, 3, t.red);
+          g.fillRect(x - 1, y - 5, 3, 11, t.red);
+          g.setTextColor(t.red);
+          g.drawString(cv.precedence(), x + 10, y - 6);
+        }
+        g.setTextColor(t.white);
+      }
       for (int i = 0; i < team::kMaxMembers; i++) {
         const team::Member* mb = tc->member(i);
         if (!mb || !mb->pos.has_pos || tc->freshness(*mb) == team::Fresh::Lost) continue;
