@@ -80,10 +80,12 @@ public:
     if (history.unread(k)) _newAfter = history.readMark(k);
     history.markRead(k);
     refresh();
-    // A room server only talks to logged-in clients; try the guest login once.
+    // A room server only talks to logged-in clients. RabbitMesh: like the MeshCore app, ask for
+    // the room's password (blank for guest) when it's opened and we aren't logged in; never log in
+    // by ourselves, and keep no password. Asked from tick(), once this view is on screen.
     ContactInfo* c = contact();
-    if (c && c->type == ADV_TYPE_ROOM && g_node->loginState(c->id.pub_key) == 0)
-      g_node->login(c->id.pub_key, "");
+    const uint8_t ls = c ? g_node->loginState(c->id.pub_key) : 0;
+    _askLogin = c && c->type == ADV_TYPE_ROOM && (ls == 0 || ls == 3);   // not logged in, not logging in
   }
   ~ThreadView() override { if (g_openConv == _key) g_openConv = ConvKey(); }
   bool wantsAllKeys() override { return true; }
@@ -93,6 +95,7 @@ public:
   }
 
   void resume() override { g_openConv = _key; refresh(); dirty = true; }
+  bool _askLogin = false;
 
   void refresh() {
     _n = history.collect(_key, _ids, MAX_IDS);
@@ -104,6 +107,10 @@ public:
   }
 
   void tick() override {
+    if (_askLogin) {
+      _askLogin = false;
+      if (ContactInfo* c = contact()) app::roomLogin(c->id.pub_key);
+    }
     if (history.gen != _gen) { refresh(); dirty = true; }
     if (millis() - _blinkAt > 530) { _blinkAt = millis(); _caret = !_caret; if (_sel < 0) dirty = true; }
     if (_revealId && millis() - _revealAt < REVEAL_MS + 60) dirty = true;   // the decrypt effect
