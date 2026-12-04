@@ -10,7 +10,8 @@
 #include <SPIFFS.h>
 
 enum : uint8_t { CONV_CONTACT = 1, CONV_CHANNEL = 2 };
-enum : uint8_t { ST_RECV = 0, ST_SENDING, ST_SENT, ST_DELIVERED, ST_FAILED };
+enum : uint8_t { ST_RECV = 0, ST_SENDING, ST_SENT, ST_DELIVERED, ST_FAILED,
+                 ST_WAITING };   // RabbitMesh: in the outbox (outbox.h), to go again when the mesh is heard
 enum : uint8_t { HF_OUT = 1, HF_MENTION = 2, HF_ROOM = 4 };
 
 struct ConvKey {

@@ -3,6 +3,7 @@
 #include "app.h"
 #include "node.h"
 #include "history.h"
+#include "outbox.h"
 #include "regions.h"
 #include "archive.h"
 void openChannelRegionScope(const uint8_t* secret16);   // settings_ui.cpp
@@ -449,7 +450,7 @@ private:
     }
     richEmojiDrop(0);
     g.setFont(&fonts::Font2);
-    g.setTextColor(m.status == ST_FAILED ? t.red : t.dim, bg);
+    g.setTextColor(m.status == ST_FAILED ? t.red : m.status == ST_WAITING ? t.amber : t.dim, bg);
     g.drawString(meta, x + w - 8 - metaW, ty);
     notePos(m.id, x + w - 12, ty + 7);                // where its effects go: the status line
     return h;
@@ -481,7 +482,7 @@ private:
     g.setFont(&fonts::Font2);
     char meta[48];
     metaText(m, meta, sizeof(meta));
-    g.setTextColor(m.status == ST_FAILED ? t.red : t.dim, selected ? t.focus : t.bg);
+    g.setTextColor(m.status == ST_FAILED ? t.red : m.status == ST_WAITING ? t.amber : t.dim, selected ? t.focus : t.bg);
     g.drawString(meta, L::W - 8 - g.textWidth(meta), y + 1);
     notePos(m.id, L::W - 16, y + 8);
     return h;
@@ -569,7 +570,8 @@ private:
     size_t w = snprintf(out, cap, "%s", m.ts && app::timeValid() ? clockText(m.ts) : "");
     if (m.flags & HF_OUT) {
       const char* st = m.status == ST_SENDING ? "  sending" : m.status == ST_SENT ? "  sent"
-                     : m.status == ST_DELIVERED ? "  delivered" : m.status == ST_FAILED ? "  FAILED" : "";
+                     : m.status == ST_DELIVERED ? "  delivered" : m.status == ST_FAILED ? "  FAILED"
+                     : m.status == ST_WAITING ? "  waiting" : "";
       if (_key.type == CONV_CHANNEL && m.status == ST_SENT) st = m.repeats ? "  heard" : "  sent";
       w += snprintf(out + w, cap - w, "%s", st);
       if (m.repeats) w += snprintf(out + w, cap - w, " x%u", m.repeats);
@@ -873,7 +875,11 @@ static void openMessageActions(ThreadView* tv, uint32_t id) {
   }
   const String text = msg->text;
   m->action("quote into reply", [tv, text] { nav.pop(); tv->setCompose("\"" + text.substring(0, 60) + "\" "); });
-  if (out && (msg->status == ST_FAILED || tv->key().type == CONV_CHANNEL))
+  if (out && outbox::waiting(id)) {                   // RabbitMesh: in the outbox
+    m->info("outbox", [id]() -> String { const String w = outbox::what(id); return w.length() ? w : String("sent"); });
+    m->action("send now", [id] { nav.pop(); outbox::sendNow(id) ? nav.toast("sending") : nav.toast("it's going already"); });
+    m->action("stop sending it", [id] { nav.pop(); outbox::cancel(id); nav.toast("taken out of the outbox"); });
+  } else if (out && (msg->status == ST_FAILED || tv->key().type == CONV_CHANNEL))
     m->action("send again", [tv, id] { nav.pop(); tv->resend(id); });
   const ConvKey ck = tv->key();
   m->value("notifications for this chat", [ck]() -> String { return notifyModeName(notifyMode(ck)); },
@@ -993,10 +999,12 @@ public:
     }
   }
   void rotate(int d) override {
-    const int n = _count + 1;
+    const int n = _count + 1 + ob();
     _focus = ((_focus + d) % n + n) % n;
     dirty = true;
   }
+  // RabbitMesh: a row for the outbox at the top while anything waits in it.
+  static int ob() { return outbox::count() > 0 ? 1 : 0; }
   void key(char c) override {
     if (c == '\n') { press(); return; }
     if ((uint8_t)c < 0x20 || _filter.length() >= 16) return;
@@ -1009,7 +1017,7 @@ public:
   }
   // Touch: tap a conversation to open it, drag to scroll.
   bool touch(const TouchEvent& e) override {
-    const int rowH = 44, visible = 4, n = _count + 1;
+    const int rowH = 44, visible = 4, n = _count + 1 + ob();
     switch (e.type) {
       case TouchEvent::Down: return false;
       case TouchEvent::Drag: {
@@ -1037,9 +1045,11 @@ public:
     }
   }
   void press() override {
-    if (_focus == _count) { newChatMenu(); return; }
-    if (_focus < _count) {
-      const ChatEntry& e = _e[_focus];
+    const int o = ob();
+    if (o && _focus == 0) { app::openOutbox(); return; }
+    if (_focus == _count + o) { newChatMenu(); return; }
+    if (_focus - o < _count) {
+      const ChatEntry& e = _e[_focus - o];
       nav.push(new ThreadView(e.key));
     }
   }
@@ -1051,7 +1061,9 @@ public:
     else snprintf(right, sizeof(right), "%d chats", _count);
     drawHeader(g, "Messages", right);
     const int rowH = 44, visible = 4;
-    const int n = _count + 1;
+    const int o = ob();
+    const int n = _count + 1 + o;
+    if (_focus >= n) _focus = n - 1;
     if (_focus < _scroll) { _scroll = _focus; _dragAcc = 0; }
     if (_focus >= _scroll + visible) { _scroll = _focus - visible + 1; _dragAcc = 0; }
     if (_scroll <= 0 && _dragAcc > 0) _dragAcc = 0;
@@ -1062,12 +1074,25 @@ public:
       const bool on = i == _focus;
       const uint16_t bg = on ? t.focus : t.bg;
       if (on) { g.fillRect(0, y, L::W, rowH, bg); g.fillRect(0, y, 3, rowH, t.green); }
-      if (i == _count) {
+      if (o && i == 0) {                     // the outbox: what's waiting for the mesh
+        const int w = outbox::count();
+        g.fillRoundRect(14, y + 10, 24, 24, 5, t.amber);
+        g.fillRect(19, y + 16, 14, 2, t.bg); g.fillRect(19, y + 21, 14, 2, t.bg); g.fillRect(19, y + 26, 9, 2, t.bg);
+        g.setTextColor(on ? t.green : t.white, bg);
+        g.drawString("Outbox", 52, y + 4);
+        char b[48];
+        snprintf(b, sizeof b, "%d waiting for the mesh to send", w);
+        g.setTextColor(t.amber, bg);
+        g.drawString(b, 52, y + 23);
+        g.drawFastHLine(52, y + rowH - 1, L::W - 60, t.line);
+        continue;
+      }
+      if (i == _count + o) {
         g.setTextColor(on ? t.green : t.dim, bg);
         g.drawString("+  new message / join channel", 16, y + 13);
         continue;
       }
-      const ChatEntry& e = _e[i];
+      const ChatEntry& e = _e[i - o];
       drawAvatar(g, 26, y + rowH / 2, 16, e.name, e.kind);
       char nm[44];
       sanitize(e.name, nm, sizeof(nm) - 4);
@@ -1225,6 +1250,40 @@ void joinChannelFlow() {
 void app::openChats() { nav.push(new ChatListView()); }
 
 void openThread(const ConvKey& k) { nav.push(new ThreadView(k)); }
+
+// RabbitMesh: the outbox (outbox.h): every message waiting for the mesh, where it's going and
+// what it waits for. A message: send it now, open its chat, or stop sending it.
+void app::openOutbox() {
+  auto* m = new MenuView("Outbox");
+  m->rebuild = [](MenuView& v) {
+    const int n = outbox::count();
+    if (!n) { v.info("nothing waiting", []() -> String { return String("all sent"); }); }
+    for (int i = 0; i < n; i++) {
+      const uint32_t id = outbox::idAt(i);
+      HistMsg* h = history.find(id);
+      if (!h) continue;
+      char to[32];
+      convName(h->conv, to, sizeof to, nullptr);
+      char text[44];
+      sanitize(h->text, text, sizeof text);
+      const ConvKey k = h->conv;
+      v.submenu(String(to) + ": " + text, [id, k] {
+        auto* d = new MenuView("Waiting message");
+        d->info("now", [id]() -> String { const String w = outbox::what(id); return w.length() ? w : String("sent"); });
+        d->action("send now", [id] { outbox::sendNow(id) ? nav.toast("sending") : nav.toast("it's going already"); nav.pop(); });
+        d->action("open the chat", [k] { nav.pop(); openThread(k); });
+        d->action("stop sending it", [id] { outbox::cancel(id); nav.pop(); nav.toast("taken out of the outbox: marked failed"); });
+        nav.push(d);
+      }, [id]() -> String { return outbox::what(id).startsWith("sending") ? String("sending") : String("waiting"); });
+    }
+    v.header("how it works");
+    v.info("direct", []() -> String { return String("goes when they or a repeater is heard"); });
+    v.info("channel", []() -> String { return String("goes when a repeater is heard"); });
+    v.info("gives up", []() -> String { return String("after 12 hours or 5 rounds"); });
+  };
+  m->rebuild(*m);
+  nav.push(m);
+}
 
 uint8_t recentChats(ChatEntry* out, uint8_t max) {
   if (!g_node || !max) return 0;

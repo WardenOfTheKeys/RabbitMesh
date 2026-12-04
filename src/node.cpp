@@ -1,3 +1,4 @@
+#include "outbox.h"   // RabbitMesh: messages waiting for the mesh
 #include "node.h"
 #include "history.h"
 #include "sleep_deadline.h"
@@ -119,10 +120,12 @@ PendingDM* InwNode::freePending() {
   // Table full: the oldest pending gives up rather than the new message.
   PendingDM* oldest = &_pending[0];
   for (auto& p : _pending) if (p.sentAt < oldest->sentAt) oldest = &p;
-  history.setStatus(oldest->histId, ST_FAILED, oldest->attempt + 1);
   oldest->used = false;
   const uint32_t gaveUp = oldest->histId;
-  emit(NodeEvent::Failed, &gaveUp);                // said, as a timed-out one is
+  if (!outbox::dmGaveUp(oldest->pub, gaveUp, oldest->ts)) {   // RabbitMesh: it waits, or it failed
+    history.setStatus(gaveUp, ST_FAILED, oldest->attempt + 1);
+    emit(NodeEvent::Failed, &gaveUp);              // said, as a timed-out one is
+  }
   return oldest;
 }
 
@@ -147,13 +150,14 @@ bool InwNode::transmitDM(PendingDM& p, const char* text) {
   return true;
 }
 
-bool InwNode::sendDM(const uint8_t* pub, const char* text, uint32_t histId) {
+bool InwNode::sendDM(const uint8_t* pub, const char* text, uint32_t histId, uint32_t ts, uint8_t maxTries) {
   PendingDM* p = freePending();
   memset(p, 0, sizeof(*p));
   p->used = true;
   memcpy(p->pub, pub, 32);
   p->histId = histId;
-  p->ts = getRTCClock()->getCurrentTimeUnique();
+  p->ts = ts ? ts : getRTCClock()->getCurrentTimeUnique();
+  p->maxTries = maxTries;
   p->attempt = 0;
   if (!transmitDM(*p, text)) { p->used = false; history.setStatus(histId, ST_FAILED, 1); return false; }
   history.setStatus(histId, ST_SENDING, 1);
@@ -193,7 +197,7 @@ void InwNode::tick() {
     HistMsg* m = history.find(p.histId);
     // Up to 15 tries (the receiving end shows a retried copy once). A try past the
     // fourth carries its number in two more bytes, which the longest texts have no room for.
-    uint8_t maxAttempts = inwAutoRetry() ? 15 : 1;
+    uint8_t maxAttempts = p.maxTries ? p.maxTries : inwAutoRetry() ? 15 : 1;
     if (m && maxAttempts > 4 && strlen(m->text) > MAX_TEXT_LEN - 2) maxAttempts = 4;
     if (m && p.attempt + 1 < maxAttempts) {
       p.attempt++;
@@ -204,11 +208,13 @@ void InwNode::tick() {
       }
       if (transmitDM(p, m->text)) { history.setStatus(p.histId, ST_SENDING, p.attempt + 1); continue; }
     }
+    p.used = false;
+    // RabbitMesh: into the outbox, to go again when the contact or a repeater is heard.
+    if (m && outbox::dmGaveUp(p.pub, p.histId, p.ts)) continue;
 #if INW_DEV
     Serial.printf("[dm] FAILED after %u tries\n", p.attempt + 1);
 #endif
     history.setStatus(p.histId, ST_FAILED, p.attempt + 1);
-    p.used = false;
     emit(NodeEvent::Failed, &p.histId);
   }
   if (_loginState == 1 && (int32_t)(now - _loginDeadline) >= 0) {
@@ -239,13 +245,15 @@ ContactInfo* InwNode::processAck(const uint8_t* data) {
 }
 
 // ---- channels ----------------------------------------------------------------
-bool InwNode::sendChannel(uint8_t idx, const char* text, uint32_t histId) {
+bool InwNode::sendChannel(uint8_t idx, const char* text, uint32_t histId, uint32_t ts) {
   ChannelDetails ch;
   if (!getChannel(idx, ch) || !ch.name[0]) { history.setStatus(histId, ST_FAILED); return false; }
-  const uint32_t ts = getRTCClock()->getCurrentTimeUnique();
+  const bool again = ts != 0;                     // the outbox sending it again, as the same post
+  if (!ts) ts = getRTCClock()->getCurrentTimeUnique();
   const bool ok = sendGroupMessage(ts, ch.channel, getNodeName(), text, strlen(text));
   history.setStatus(histId, ok ? ST_SENT : ST_FAILED);
   if (ok) awaitPush(histId);
+  if (ok && !again) outbox::channelSent(histId, ch.channel.secret, ts);   // RabbitMesh: did a repeater pass it on?
   return ok;
 }
 
@@ -353,6 +361,7 @@ void InwNode::gotDM(const uint8_t* pub, uint32_t ts, uint32_t hash, uint32_t his
 }
 
 void InwNode::onMessageRecv(const ContactInfo& from, mesh::Packet* pkt, uint32_t ts, const char* text) {
+  outbox::heardContact(from.id.pub_key);                          // RabbitMesh: the outbox's cue
   // A copy of one we have, because our ack was lost on the way back. Same timestamp:
   // the sender's own retry. A new timestamp but the same words as this sender's last
   // message, under three minutes ago with nothing said in between: they gave up and
@@ -438,6 +447,8 @@ void InwNode::onChannelMessageRecv(const mesh::GroupChannel& ch, mesh::Packet* p
 
 void InwNode::onDiscoveredContact(ContactInfo& contact, bool is_new, uint8_t path_len, const uint8_t* path) {
   MyMesh::onDiscoveredContact(contact, is_new, path_len, path);
+  outbox::heardContact(contact.id.pub_key);                       // RabbitMesh: the outbox's cue
+  if (contact.type == ADV_TYPE_REPEATER) outbox::heardRepeater();
   meshclock::heard(contact.id.pub_key, contact.last_advert_timestamp);   // RabbitMesh: the time from the mesh
   _contactsGen++;
   if (is_new) emit(NodeEvent::NewContact, &contact);
@@ -944,6 +955,8 @@ void InwNode::logTxFail(mesh::Packet* packet, int len) {
 
 void InwNode::logRx(mesh::Packet* packet, int len, float score) {
   MyMesh::logRx(packet, len, score);
+  // RabbitMesh: a packet a repeater passed on: one is in range (the outbox's cue).
+  if (packet->isRouteFlood() && packet->getPathHashCount()) outbox::heardRepeater();
   const uint8_t t = packet->getPayloadType();
   if (t != PAYLOAD_TYPE_GRP_TXT && t != PAYLOAD_TYPE_TXT_MSG) return;
   uint8_t h[MAX_HASH_SIZE];
@@ -997,6 +1010,7 @@ void nodeLoop() {
   g_node->loop();
   const uint32_t t1 = millis();
   g_node->tick();
+  outbox::tick();                       // RabbitMesh: waiting messages go when the mesh is back
   rtc_clock.tick();
   const uint32_t tLoop = t1 - t0, tTick = millis() - t1;
   if (tLoop > 120 || tTick > 120) {

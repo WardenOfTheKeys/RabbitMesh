@@ -110,7 +110,7 @@ void History::loadLog() {
   }
   f.close();
   // A message still "sending" when the power went is not going to finish.
-  for (uint16_t i = 0; i < _count; i++) if (at(i)->status == ST_SENDING) at(i)->status = ST_FAILED;
+  for (uint16_t i = 0; i < _count; i++) if (at(i)->status == ST_SENDING || at(i)->status == ST_WAITING) at(i)->status = ST_FAILED;   // the outbox puts its own back
   // A torn tail is rewritten away now: left there, every message appended after it would sit
   // behind it, and the next start would stop at it again and lose them all.
   if (torn) {

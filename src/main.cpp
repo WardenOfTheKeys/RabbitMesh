@@ -946,6 +946,18 @@ static void onNodeEvent(NodeEvent e, const void* arg) {
       if (m && !(g_openConv == m->conv)) nav.toast("a message was not delivered");
       break;
     }
+    // RabbitMesh: the outbox (outbox.h).
+    case NodeEvent::Waiting: {
+      HistMsg* m = history.find(*(const uint32_t*)arg);
+      if (m) nav.toast(m->conv.type == CONV_CHANNEL ? "no repeater heard it: it'll go again when one is"
+                                                    : "not delivered yet: it'll go again when they or a repeater are heard", 4000);
+      break;
+    }
+    case NodeEvent::OutboxSent: {
+      HistMsg* m = history.find(*(const uint32_t*)arg);
+      if (m) nav.toast(m->conv.type == CONV_CHANNEL ? "a waiting post went out: a repeater passed it on" : "a waiting message was delivered", 3500);
+      break;
+    }
     case NodeEvent::LoginOk:   nav.toast(g_node->loginIsAdmin() ? "logged in as admin" : "logged in"); break;
     case NodeEvent::LoginFail: nav.toast("login failed or timed out"); break;
 #if INW_DEV

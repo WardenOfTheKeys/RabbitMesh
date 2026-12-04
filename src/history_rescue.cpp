@@ -299,7 +299,7 @@ uint16_t History::rescue(bool force) {
     HistMsg& m = _ring[_count];
     m = e.m;
     m.id = id++;
-    if (m.status == ST_SENDING) m.status = ST_FAILED;
+    if (m.status == ST_SENDING || m.status == ST_WAITING) m.status = ST_FAILED;
     if (_routes) _routes[_count] = e.r;
 #if HISTORY_HAS_REGIONS
     if (_rgn) strlcpy(_rgn + (size_t)_count * REGION_LEN, e.rg, REGION_LEN);

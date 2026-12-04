@@ -26,6 +26,7 @@
 #endif
 #if RABBITMESH
 #include "holiday.h"
+#include "outbox.h"
 #include "holiday_core.h"
 #include "tzauto.h"
 #include "meshclock.h"      // what set the clock
@@ -1083,6 +1084,19 @@ static void messagesMenu() {
   };
   tg(*m, "retry direct messages", &ui_settings.autoRetry);
   tg(*m, "flood from the third try", &ui_settings.autoResetPath);
+#if RABBITMESH
+  // The outbox (outbox.h): a DM that failed, or a channel post no repeater passed on, waits and
+  // goes again when the contact or a repeater is heard.
+  m->toggle("resend when back in range", [] { return outbox::enabled(); }, [] {
+    outbox::setEnabled(!outbox::enabled());
+    nav.toast(outbox::enabled() ? "messages that don't get through wait, and go when the mesh is heard"
+                                : "messages that don't get through are marked failed", 3500);
+  });
+  m->submenu("outbox", [] { app::openOutbox(); }, []() -> String {
+    const int n = outbox::count();
+    return n ? String(n) + " waiting" : String("empty");
+  });
+#endif
   tg(*m, "show hops", &ui_settings.showHops);
   m->toggle("  with repeater id size (2B)", [] { return !ui_settings.hideHashBytes; },
             [] { ui_settings.hideHashBytes = !ui_settings.hideHashBytes; markUiDirty(); });

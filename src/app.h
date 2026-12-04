@@ -90,6 +90,7 @@ namespace app {
   void openSettings();
   void openQuickSettings();   // Wi-Fi, Bluetooth, GPS, sound, brightness: a tap on the status bar's right half
   void openThreadForContact(const uint8_t* pub);
+  void openOutbox();              // RabbitMesh: messages waiting for the mesh (outbox.h)
   void openThreadForChannel(int idx);
   void openContactDetail(const uint8_t* pub);
 }

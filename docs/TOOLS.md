@@ -121,3 +121,14 @@ It is tested on 111 real towns either side of the lines. Within a few km of a zo
 | 4th of July | Jul 3-5 |
 
 **Your birthday.** "My birthday", in the theme menu (next to "holiday themes by date") or Settings > Display: type the month and day (`07-14`, `7/14`; no year). On the day, about half of what the rabbit says when it greets you or you poke it is a birthday line, in the theme's own voice, so a Red Team birthday sounds different from a Halloween one. A Feb 29 birthday is kept on Feb 28 in other years. Leave it empty to clear it. It's kept on the T-Deck only, never sent anywhere, and like the holidays it needs the clock set.
+
+## Messages: the outbox
+
+A message that can't get through no longer just ends up FAILED. It waits in the **outbox** and goes out again by itself once the mesh is back:
+
+- **A direct message** that wasn't delivered after all its tries waits until that contact, or any repeater, is heard again.
+- **A channel post** that no repeater passed on within 30 seconds waits until a repeater is heard.
+
+A waiting message shows **waiting** in amber under the bubble. It goes out with its original time, so anyone who already got it doesn't see it twice. Between two tries it waits at least a minute; after 5 more rounds, or 12 hours, it's marked FAILED. Up to 8 messages wait at once (a 9th makes the oldest give up), and they keep waiting across a restart when the clock is set.
+
+While something waits, an **Outbox** row sits at the top of Messages. Open it, or select a waiting message in its chat, to **send now**, open the chat, or **stop sending it**. Settings > Messages > **resend when back in range** turns the outbox off; **outbox** there opens it too.

@@ -12,6 +12,8 @@ enum class NodeEvent : uint8_t {
   DirectMsg, ChannelMsg, RoomMsg, NewContact, Delivered, Failed,
   LoginOk, LoginFail, Status, Telemetry, Trace, Discover, CliReply, ContactsChanged,
   Regions,
+  Waiting,        // RabbitMesh: a message went into the outbox (arg: its history id)
+  OutboxSent,     // RabbitMesh: a waiting message got through (arg: its history id)
 };
 
 // Result of the last status request, RepeaterStats from simple_repeater.
@@ -65,6 +67,7 @@ struct PendingDM {
                                 // recipient sees one message, not three
   uint32_t acks[4] = {0};       // one expected ack per attempt
   uint8_t  attempt = 0;
+  uint8_t  maxTries = 0;        // RabbitMesh: 0 the usual (settings); the outbox sends fewer
   uint32_t sentAt = 0, deadline = 0;
 };
 
@@ -84,8 +87,10 @@ public:
   // -- sending ----------------------------------------------------------------
   // DMs are tracked to delivery with retries; channel posts are fire-and-forget
   // and count the repeaters heard re-broadcasting them.
-  bool sendDM(const uint8_t* pub, const char* text, uint32_t histId);
-  bool sendChannel(uint8_t idx, const char* text, uint32_t histId);
+  // RabbitMesh: ts and maxTries let the outbox send a message again as the same one (its
+  // first timestamp) with fewer tries; 0 for a new message and the usual tries.
+  bool sendDM(const uint8_t* pub, const char* text, uint32_t histId, uint32_t ts = 0, uint8_t maxTries = 0);
+  bool sendChannel(uint8_t idx, const char* text, uint32_t histId, uint32_t ts = 0);
   bool resendDM(const uint8_t* pub, const char* text, uint32_t histId);
 
   // -- infrastructure -----------------------------------------------------------
