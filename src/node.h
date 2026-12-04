@@ -95,6 +95,7 @@ public:
 
   // -- infrastructure -----------------------------------------------------------
   bool login(const uint8_t* pub, const char* password);
+  bool roomResync(const uint8_t* pub);   // RabbitMesh: a room server resends from our newest post
   bool requestStatus(const uint8_t* pub);
   bool requestTelemetry(const uint8_t* pub);
   // MeshCore's anonymous regions request: which regions a repeater in direct

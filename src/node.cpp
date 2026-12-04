@@ -13,6 +13,7 @@
 #include "regions.h"
 #include "spectrum.h"   // RabbitMesh: the analyzer borrows the radio
 #include "meshclock.h"  // RabbitMesh: the clock from the mesh
+#include "roomsync_core.h"   // RabbitMesh: a room's posts flowing again after a login
 #include <helpers/esp32/SerialBLEInterface.h>
 #include <helpers/TxtDataHelpers.h>
 #include <helpers/AdvertDataHelpers.h>
@@ -473,6 +474,33 @@ bool InwNode::login(const uint8_t* pub, const char* password) {
   return true;
 }
 
+// RabbitMesh: after logging in to a room server, tell it which posts this device holds
+// (roomsync_core.h). A server that already knew us keeps its old "sent up to" mark through a
+// guest login, so a room forgotten and found again stayed empty. A keep-alive carrying the newest
+// post we hold resets that mark, and also lifts the server's pause on pushing to us.
+bool InwNode::roomResync(const uint8_t* pub) {
+  ContactInfo* c = contact(pub);
+  if (!c || c->type != ADV_TYPE_ROOM || c->out_path_len == OUT_PATH_UNKNOWN) return false;   // needs a direct route
+  const ConvKey k = ConvKey::contact(c->id.pub_key);
+  static uint32_t ids[History::CAP];
+  const uint16_t n = history.collect(k, ids, History::CAP);
+  roomsynccore::Newest nw;
+  for (uint16_t i = 0; i < n; i++) {
+    const HistMsg* m = history.find(ids[i]);
+    if (m) nw.see(m->flags & HF_ROOM, m->flags & HF_OUT, m->status == ST_RECV, m->ts);
+  }
+  const uint32_t since = nw.since();
+  uint8_t data[9];
+  const uint32_t now = getRTCClock()->getCurrentTimeUnique();
+  memcpy(data, &now, 4);
+  data[4] = REQ_TYPE_KEEP_ALIVE;
+  memcpy(&data[5], &since, 4);
+  mesh::Packet* pkt = createDatagram(PAYLOAD_TYPE_REQ, c->id, c->getSharedSecret(self_id), data, sizeof(data));
+  if (!pkt) return false;
+  sendDirect(pkt, c->out_path, c->out_path_len, 500);
+  return true;
+}
+
 uint8_t InwNode::loginState(const uint8_t* pub) const {
   if (!pub || memcmp(pub, _loginPub, 4)) return 0;
   return _loginState;
@@ -592,6 +620,7 @@ void InwNode::onContactResponse(const ContactInfo& contact, const uint8_t* data,
       const uint16_t keepAlive = len > 5 ? (uint16_t)data[5] * 16 : 0;
       if (keepAlive) startConnection(contact, keepAlive);
       _loginAdmin = (len > 6 && data[6]) || (len > 7 && (data[7] & 3) == 3);
+      if (contact.type == ADV_TYPE_ROOM) roomResync(contact.id.pub_key);
     } else {
       _loginState = 3;
     }
@@ -775,6 +804,7 @@ bool InwNode::forgetContact(const uint8_t* pub) {
   memcpy(key, pub, 32);
   if (!removeContact(*c)) return false;
   _ds.deleteBlobByKey(key, PUB_KEY_SIZE);
+  if (!memcmp(_loginPub, key, 4)) { _loginState = 0; memset(_loginPub, 0, 4); }   // found again: a fresh login
   _contactsGen++;
   saveContactsNow();
   return true;

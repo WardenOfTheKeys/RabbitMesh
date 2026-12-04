@@ -452,6 +452,14 @@ static void buildContact(MenuView& m, const uint8_t* pubIn) {
     });
     m.action("status", [pub] { statusPage(pub); });
   }
+  // RabbitMesh: a room looking empty or stuck: log in again and have it resend what we lack.
+  if (type == ADV_TYPE_ROOM)
+    m.action("get posts again", [pub] {
+      if (!g_node) return;
+      if (g_node->loginState(pub) == 2 && g_node->roomResync(pub)) nav.toast("asked the room to resend");
+      else if (g_node->login(pub, "")) nav.toast("logging in: the room resends what's missing");
+      else nav.toast("could not reach the room");
+    });
   m.action("telemetry", [pub] { telemetryPage(pub); });
   m.action("trace route", [pub] { tracePage(pub); });
   if (type != ADV_TYPE_REPEATER)
