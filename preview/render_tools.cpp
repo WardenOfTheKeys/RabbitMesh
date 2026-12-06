@@ -64,6 +64,8 @@ int main(int argc, char** argv) {
   strcpy(dm.files[2], "wigle  wigle-2026-12-03-1702.csv");
   strcpy(dm.files[3], "watch  watch-2026-12-03.csv"); strcpy(dm.files[4], "#upload the wigle file at wigle.net"); dm.nFiles = 5;
   clear(); drive(d, t, dm); save(d, "tool_drive_summary", t, "Drive summary");
+  dm.camMap = false; strcpy(dm.time, "1h20m"); strcpy(dm.moving, "53m"); dm.cams = 0;   // no camera map: the long-time case
+  clear(); drive(d, t, dm); save(d, "tool_drive_summary_nomap", t, "Drive summary");
 
   WatchModel wm;
   wm.n[1] = 2; wm.n[2] = 14; wm.n[3] = 0; wm.n[4] = 1; wm.n[5] = 1; wm.following = 1; wm.live = true; strcpy(wm.source, "listening");

@@ -138,14 +138,7 @@ public:
   void rotate(int d) override { pickTarget(d); }
   bool roll(int dx, int dy) override { if (dx) pickTarget(dx); return dx != 0; }
   void key(char c) override {
-    if (c == 'm' || c == 'M') {
-      leaveMode();
-      _mode = (Mode)((_mode + 1) % MODES);
-      clearReadings(); _note[0] = 0; _probeAt = 0;
-      _aps.clear(); _apPick = 0;
-      if (_mode == ANY && g_node) _gen = g_node->pktGen;
-      enterMode();
-    }
+    if (c == 'm' || c == 'M') setMode((Mode)((_mode + 1) % MODES));
     if (c == 's' || c == 'S') _sound = !_sound;
     if (c == 'p' || c == 'P') _m.resetPeak();
     if (c == '<' || c == ',') pickTarget(-1);
@@ -153,8 +146,28 @@ public:
     dirty = true;
   }
   bool coasts() override { return false; }
+  // A finger: tap a mode's tab to switch to it (the same tabs tool_draw.h draws); a tap anywhere
+  // else is a press (list networks, look for repeaters). Before, only the m key changed mode.
+  bool touch(const TouchEvent& e) override {
+    if (e.type != TouchEvent::Tap) return false;
+    if (e.y >= L::BODY_Y && e.y < L::BODY_Y + 22) {
+      const int tw = (L::W - 20) / 4;
+      const int i = constrain((e.x - 4) / (tw + 4), 0, (int)MODES - 1);
+      if (i != _mode) setMode((Mode)i);
+    } else press();
+    dirty = true;
+    return true;
+  }
 
 private:
+  void setMode(Mode md) {
+    leaveMode();
+    _mode = md;
+    clearReadings(); _note[0] = 0; _probeAt = 0;
+    _aps.clear(); _apPick = 0;
+    if (_mode == ANY && g_node) _gen = g_node->pktGen;
+    enterMode();
+  }
   Meter _m;
   Gradient _g;                                   // which way is stronger (fox_core.h)
   SmoothBearing _sm;                             // its bearing, steadied

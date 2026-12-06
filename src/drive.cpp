@@ -45,6 +45,13 @@ static String dist(double m) {
   deckcore::distText(b, sizeof b, m, ui_settings.miles);
   return String(b);
 }
+// Minutes only, for the summary's TIME / MOVING box: "1h20m / 53m" fits, seconds don't.
+static String hm(uint32_t s) {
+  char b[16];
+  if (s >= 3600) snprintf(b, sizeof b, "%luh%02lum", (unsigned long)(s / 3600), (unsigned long)(s / 60 % 60));
+  else snprintf(b, sizeof b, "%lum", (unsigned long)((s + 30) / 60));
+  return String(b);
+}
 static String hms(uint32_t s) {
   char b[16];
   if (s >= 3600) snprintf(b, sizeof b, "%luh%02lum", (unsigned long)(s / 3600), (unsigned long)(s / 60 % 60));
@@ -79,8 +86,8 @@ static void stop() {
   m.distM = deck::tripDistM(); m.movingS = deck::tripMovingS();
   m.stops = wardrive::stops(); m.answered = wardrive::answeredStops(); m.newRep = wardrive::newRepeaters();
   m.wifi = wifidrive::wifiCount(); m.open = wifidrive::openCount(); m.bt = wifidrive::bleCount(); m.rows = wifidrive::rowsLogged();
-  m.cams = flockhunt::alertsGiven() - s_alerts0;
   for (uint8_t g = 1; g < watchcore::G_COUNT; g++) m.watch[g] = watch::count(g) - s_watch0[g];
+  m.cams = flockhunt::alertsGiven() - s_alerts0 + m.watch[watchcore::G_SURVEIL];   // passed on the map + heard
   m.following = watch::following();
   strlcpy(m.watchLog, watch::logPath(), sizeof m.watchLog);
   strlcpy(m.trip, deck::tripGpx(), sizeof m.trip);
@@ -116,8 +123,8 @@ static void fill(tooldraw::DriveModel& m, tooldraw::DriveModel::Page page) {
   strlcpy(m.needs, needs::line(want).c_str(), sizeof m.needs);
   if (page == tooldraw::DriveModel::SUMMARY) {
     const Summary& s = s_last;
-    strlcpy(m.time, hms(s.secs).c_str(), sizeof m.time);
-    strlcpy(m.moving, hms(s.movingS).c_str(), sizeof m.moving);
+    strlcpy(m.time, hm(s.secs).c_str(), sizeof m.time);
+    strlcpy(m.moving, hm(s.movingS).c_str(), sizeof m.moving);
     strlcpy(m.dist, dist(s.distM).c_str(), sizeof m.dist);
     m.stops = s.stops; m.answered = s.answered; m.newRep = s.newRep;
     m.wifi = s.wifi; m.open = s.open; m.bt = s.bt; m.cams = s.cams;
@@ -136,6 +143,7 @@ static void fill(tooldraw::DriveModel& m, tooldraw::DriveModel::Page page) {
     return;
   }
   if (page == tooldraw::DriveModel::IDLE) {
+    m.camMap = flockhunt::mappedCount() > 0;
     if (s_last.secs)
       snprintf(m.last, sizeof m.last, "%s in %s: %lu mesh stops, %lu wifi, %lu bt, %lu cameras", dist(s_last.distM).c_str(),
                hms(s_last.secs).c_str(), (unsigned long)s_last.stops, (unsigned long)s_last.wifi, (unsigned long)s_last.bt,
@@ -149,10 +157,10 @@ static void fill(tooldraw::DriveModel& m, tooldraw::DriveModel::Page page) {
   m.stops = wardrive::stops(); m.answered = wardrive::answeredStops(); m.newRep = wardrive::newRepeaters();
   m.wifiOn = wifidrive::running();
   m.wifi = wifidrive::wifiCount(); m.open = wifidrive::openCount(); m.bt = wifidrive::bleCount();
-  m.cams = flockhunt::alertsGiven() - s_alerts0;
   m.camMap = flockhunt::mappedCount() > 0;
   uint32_t wn[watchcore::G_COUNT] = {};
   for (uint8_t g = 1; g < watchcore::G_COUNT; g++) wn[g] = watch::count(g) - s_watch0[g];
+  m.cams = flockhunt::alertsGiven() - s_alerts0 + wn[watchcore::G_SURVEIL];
   std::vector<String> w;
   watchLines(w, wn, 0);
   strlcpy(m.watch, w.back().c_str() + 7, sizeof m.watch);
@@ -182,15 +190,19 @@ class DriveView : public View {
 public:
   void tick() override { if (millis() - _at > (s_on ? 150u : 1000u)) { _at = millis(); dirty = true; } }   // the dot pulses
   void draw(Canvas& g) override {
-    drawHeader(g, "Drive mode", s_on ? "press: stop" : "press: start");
+    drawHeader(g, "Drive mode", s_on ? "press: stop" : flockhunt::mappedCount() ? "press: start" : "c: camera map");
     tooldraw::DriveModel m;
     fill(m, s_on ? tooldraw::DriveModel::DRIVING : tooldraw::DriveModel::IDLE);
     tooldraw::drive(g, nav.theme(), m);
   }
   void press() override {
     if (s_on) { stop(); showSummary(); }
-    else { start(); nav.toast("drive mode on", 2000); }
+    else { start(); nav.toast(flockhunt::mappedCount() ? "drive mode on" : "drive mode on: no camera map, only cameras heard count", 3000); }
     dirty = true;
+  }
+  // c: get the camera map (before a drive: the drive's WiFi + BT log needs the same radio).
+  void key(char k) override {
+    if ((k == 'c' || k == 'C') && !s_on) { flockhunt::updateMap(); dirty = true; }
   }
   bool coasts() override { return false; }
 private:

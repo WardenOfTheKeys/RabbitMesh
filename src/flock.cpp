@@ -801,6 +801,8 @@ static String builtText() {
   return String(b);
 }
 
+void updateMap() { startDownload(); }
+
 void openMenu() {
   loadPrefs();
   readInfo();

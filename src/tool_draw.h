@@ -155,7 +155,7 @@ inline void drive(G& g, const Theme& t, const DriveModel& m) {
         {"TRIP", "distance, speed, gpx track"},
         {"MESH SURVEY", "which repeaters answer"},
         {"WIFI + BT", "a log for wigle.net"},
-        {"CAMERA WARNINGS", "mapped plate readers ahead"},
+        {"CAMERA WARNINGS", m.camMap ? "mapped plate readers ahead" : "no map yet: c gets it (wifi)"},
         {"WATCH", "trackers, surveillance gear"},
     };
     int iy = y + 18;
@@ -165,7 +165,8 @@ inline void drive(G& g, const Theme& t, const DriveModel& m) {
       g.setTextColor(t.txt, t.panel);
       g.drawString(it.what, 24, iy);
       g.setFont(&fonts::Font0);
-      g.setTextColor(t.dim, t.panel);
+      const bool warn = !m.camMap && !strncmp(it.what, "CAMERA", 6);
+      g.setTextColor(warn ? WARN : t.dim, t.panel);
       g.drawString(it.why, 150, iy + 5);
       iy += 19;
     }
@@ -220,7 +221,7 @@ inline void drive(G& g, const Theme& t, const DriveModel& m) {
   card(g, t, 12 + 2 * c4, y, c4, ch, "BLUETOOTH", m.wifiOn || sum ? a : "off", m.wifiOn || sum ? num(t) : t.dim, "",
        m.wifiOn || sum ? "devices" : "", t.dim);
   snprintf(a, sizeof a, "%lu", (unsigned long)m.cams);
-  card(g, t, 16 + 3 * c4, y, c4, ch, "CAMERAS", a, m.cams ? WARN : t.txt, "", m.camMap ? "passed" : "no map",
+  card(g, t, 16 + 3 * c4, y, c4, ch, "CAMERAS", a, m.cams ? WARN : t.txt, "", m.camMap ? "passed/heard" : "no map",
        m.camMap ? t.dim : WARN);
   y += ch + 4;
   // Watch
