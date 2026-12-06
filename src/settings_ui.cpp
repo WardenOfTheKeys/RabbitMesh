@@ -696,7 +696,7 @@ static void wifiMenu() {
       }, [i]() -> String { return String(wifi::savedState(i)); });
     }
     v.header("map tiles");
-    v.toggle("download tiles while viewing map", [] { return ui_settings.tileFetch; },
+    v.toggle("download map data on wifi", [] { return ui_settings.tileFetch; },
              [] { ui_settings.tileFetch = !ui_settings.tileFetch; markUiDirty(); });
 #if RABBITMESH
     // OpenStreetMap or the owner's own server: no other project's tile proxy.

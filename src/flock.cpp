@@ -668,16 +668,24 @@ static void writeDownloaded() {
   s_dl = DL_DONE;
 }
 
-// The map's own upkeep: once a day while the T-Deck is on WiFi, for anyone who has downloaded
-// it before (nobody gets 4 MB they didn't ask for), quietly - a toast only when it's done.
+// The map's own upkeep, like the map's tiles: while the T-Deck is on WiFi, with "download map
+// data on wifi" on (Settings > WiFi, the tiles' switch; on by default), it gets the camera map
+// by itself the first time and refreshes it once a day, quietly - a toast only when it's done.
+// It needs a position (a GPS fix or a saved one) to keep the cameras round you. Before, the first
+// download waited for someone to find "update camera map", and most never did: no warnings.
 static void autoRefresh(uint32_t now) {
   static uint32_t checkAt = 0;
-  if (checkAt && now - checkAt < 10UL * 60UL * 1000UL) return;
+  const uint32_t every = s_lastOk ? 10UL * 60UL * 1000UL : 60UL * 1000UL;   // no map yet: look sooner
+  if (checkAt && now - checkAt < every) return;
   checkAt = now | 1;
-  if (s_dl != DL_IDLE || !wifi::connected() || s_listen || !s_lastOk) return;
+  if (s_dl != DL_IDLE || !wifi::connected() || s_listen || !ui_settings.tileFetch) return;
   const uint32_t t = nowUnix();
-  if (!t || t - s_lastOk < DOWNLOAD_EVERY_S) return;
+  if (s_lastOk && (!t || t - s_lastOk < DOWNLOAD_EVERY_S)) return;
+  static uint32_t triedAt = 0;                 // by millis too: with no clock, at most once an hour
+  if (triedAt && now - triedAt < 60UL * 60UL * 1000UL) return;
+  const uint8_t was = s_dl;
   startDownload(true);
+  if (s_dl != was) triedAt = now | 1;          // it started (it didn't, with no position yet: look again soon)
 }
 
 void tick() {
