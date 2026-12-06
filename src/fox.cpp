@@ -119,9 +119,9 @@ public:
     m.trend = _m.trend > 0 ? 1 : _m.trend < 0 ? -1 : 0;
     m.agoS = (now - _m.at) / 1000;
     strlcpy(m.wait, _mode == REP ? "waiting for an answer" : (_mode == WIFI || _mode == BT) ? (_aps.empty() ? "" : "waiting for a reading")
-                                                                                          : "waiting for a packet", sizeof m.wait);
+                                                                                          : "listening, pinging when quiet", sizeof m.wait);
     if (_mode == REP && _probeAt) strlcpy(m.note, "ping out, listening...", sizeof m.note);
-    else if (_mode != ANY && _note[0]) { strlcpy(m.note, _note, sizeof m.note); m.noteWarn = true; }
+    else if (_note[0]) { strlcpy(m.note, _note, sizeof m.note); m.noteWarn = _mode != ANY; }
     m.sound = _sound;
     tooldraw::drawName = drawUtf8;
     const int slot = tooldraw::fox(g, t, m);
@@ -130,7 +130,8 @@ public:
   }
 
   void press() override {
-    if (_mode == REP) startScan();
+    if (_mode == ANY) ping(millis(), true);
+    else if (_mode == REP) startScan();
     else if (_mode == WIFI) listNetworks();
     else if (_mode == BT) listBt();
     dirty = true;
@@ -195,14 +196,30 @@ private:
   size_t _pick = 0;
   char _note[48] = "";
 
-  // Any signal: every packet received since the last tick.
+  // Any signal: every packet received since the last tick. Listening alone sat on "waiting" for
+  // as long as the mesh was quiet (most of the time, out of town), so when nothing has been heard
+  // for QUIET_MS it pings by itself: one zero-hop "who's there" that only repeaters in direct
+  // range hear and answer once, never repeated on (InwNode::signalCheck, the signal bars' check).
+  // Their answers are heard packets like any other. A press pings now.
+  static constexpr uint32_t QUIET_MS = 15000, PING_GAP_MS = 15000;
+  uint32_t _pingAt = 0;
+  void ping(uint32_t now, bool asked) {
+    if (!g_node) return;
+    if (!asked && _pingAt && now - _pingAt < PING_GAP_MS) return;
+    if (asked && _pingAt && now - _pingAt < 2000) return;          // a held button isn't a burst
+    _pingAt = now | 1;
+    if (g_node->signalCheck()) strlcpy(_note, asked ? "pinged: repeaters in range answer" : "quiet: pinged what's in range", sizeof _note);
+    else strlcpy(_note, "couldn't send a ping", sizeof _note);
+  }
   void anyTick() {
     if (!g_node) return;
+    const uint32_t now = millis();
+    if (!_m.have || now - _m.at > QUIET_MS) ping(now, false);
     uint32_t fresh = g_node->pktGen - _gen;
     if (fresh > InwNode::PKT_LOG_MAX) fresh = InwNode::PKT_LOG_MAX;
     for (uint32_t i = 0; i < fresh; i++) {
       const PacketLogEntry& e = g_node->pktLog[(g_node->pktHead + InwNode::PKT_LOG_MAX - fresh + i) % InwNode::PKT_LOG_MAX];
-      if (!e.tx && e.rssi) _m.feed(e.rssi, millis());
+      if (!e.tx && e.rssi) { _m.feed(e.rssi, millis()); _note[0] = 0; }
     }
     _gen = g_node->pktGen;
   }

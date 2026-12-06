@@ -98,7 +98,7 @@ int main(int argc, char** argv) {
   FoxModel xm; xm.mode = 2; strcpy(xm.target, "CoffeeShop-Guest  ch 6"); strcpy(xm.pos, "2/9  </>"); xm.have = xm.fresh = true;
   xm.avg = -64; xm.last = -62; xm.peak = -58; xm.level = 0.62f; xm.peakLevel = 0.71f; xm.trend = 1; xm.agoS = 1;
   clear(); { int s = fox(d, t, xm); fakeDir(d, t, s); } save(d, "tool_fox", t, "Fox hunt", "m: mode");
-  FoxModel xe; strcpy(xe.target, "every packet heard  (0 so far)"); strcpy(xe.wait, "waiting for a packet");
+  FoxModel xe; strcpy(xe.target, "every packet heard  (0 so far)"); strcpy(xe.wait, "listening, pinging when quiet"); strcpy(xe.note, "quiet: pinged what's in range");
   clear(); fox(d, t, xe); save(d, "tool_fox_wait", t, "Fox hunt", "m: mode");
   WifiBtModel wb; wb.on = wb.fix = true; strcpy(wb.time, "12m03s"); strcpy(wb.gps, "GPS 9 sats");
   wb.wifiNow = 14; wb.wifiN = 412; wb.openN = 37; wb.bleNow = 8; wb.bleN = 96; wb.rows = 508; strcpy(wb.file, "wigle-1702.csv");
