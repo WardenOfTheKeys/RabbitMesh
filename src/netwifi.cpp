@@ -1,6 +1,7 @@
 #include "netwifi.h"
 #include <WiFi.h>
 #include <HTTPClient.h>
+#include "board_pins.h"   // RABBIT_DEVICE, for the User-Agent
 #include "tls_client.h"   // WiFiClientSecure without its stray close(0)
 #include <Preferences.h>
 #include <esp_sntp.h>
@@ -458,7 +459,7 @@ static void fetchTask(void*) {
     // own "ESP32HTTPClient", which the tile servers block (2026-11-29: "wifi 0" tiles on a T-Deck
     // whose HTTPS to GitHub worked).
 #if RABBITMESH
-    http.setUserAgent("RabbitMesh/" RABBITMESH_VERSION " (LilyGo T-Deck)");
+    http.setUserAgent("RabbitMesh/" RABBITMESH_VERSION " (" RABBIT_DEVICE ")");
 #else
     http.setUserAgent("SquatchMesh/1.0 (LilyGo T-Lora Pager mesh firmware; github.com/BamBam1121)");
 #endif

@@ -936,6 +936,16 @@ static void displayMenu() {
   m->toggle("double tap to wake", [] { return ui_settings.tapWake; },
             [] { ui_settings.tapWake = !ui_settings.tapWake; markUiDirty(); });
   m->action("touch test", [] { openTouchTest(); });
+#elif INW_M9
+  // A first run on an M9 may show the picture turned over: put it right here.
+  m->header("screen + keys");
+  auto flag = [m](const char* label, uint8_t b) {
+    m->toggle(label, [b] { return (ui_settings.orient & b) != 0; },
+              [b] { ui_settings.orient ^= b; app::applyDisplay(); markUiDirty(); });
+  };
+  flag("screen upside down", 1);
+  flag("arrow keys reversed", 8);
+  flag("colours inverted", 16);
 #endif
   nav.push(m);
 }

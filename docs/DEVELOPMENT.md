@@ -29,6 +29,15 @@ cp $B/firmware.bin rabbitmesh-tdeck-update.bin
 
 **Sharing it.** RabbitMesh is GPL-3.0, like Squatch Mesh and WadaMesh. Anyone you give a binary to has the right to its source, so post the binary together with a link to this repository at the commit (or release) you built it from.
 
+## ThinkNode M9 (not released yet)
+
+`pio run -e thinknode-m9-rabbit` builds RabbitMesh for the Elecrow ThinkNode M9: the same app
+on the M9's own hardware layer (`src/m9`) and its LR1110 radio (`variants/inw_m9`). Pins come
+from MeshCore's and Meshtastic's M9 builds. It has not run on an M9 yet, so it is not in the
+Release workflow. On the M9 the arrows move, Enter or Home chooses, Del goes back, and Time
+locks the screen. The spectrum tool needs an SX1262 and says so. Every key code is printed to
+the USB log (`[kb] 0x..`), and holding BOOT through a reset scans both I2C buses.
+
 ## Testing without a T-Deck
 
 ```bash

@@ -24,8 +24,13 @@ static const uint8_t RELEASE_KEY[32] = {
   0x4a, 0x89, 0xb3, 0xea, 0x49, 0x8e, 0x39, 0x73, 0x25, 0xd5, 0x4d, 0x49, 0x02, 0x57, 0xa5, 0x46,
 };
 
-constexpr const char* UPDATE_SUFFIX = "-tdeck-update.bin";
-constexpr const char* SIG_SUFFIX = "-tdeck-update.bin.sig";
+// Each board looks only for its own file, so a T-Deck's can never reach an M9 or the other
+// way round: "-tdeck-update.bin", "-m9-update.bin" (RABBIT_ASSET from the build).
+#ifndef RABBIT_ASSET
+#define RABBIT_ASSET "tdeck"
+#endif
+constexpr const char* UPDATE_SUFFIX = "-" RABBIT_ASSET "-update.bin";
+constexpr const char* SIG_SUFFIX = "-" RABBIT_ASSET "-update.bin.sig";
 constexpr int SIG_LEN = 64;
 constexpr uint8_t APP_MAGIC = 0xE9;                 // an ESP32 app image's first byte
 

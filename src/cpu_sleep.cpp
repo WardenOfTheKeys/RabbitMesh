@@ -191,6 +191,11 @@ bool idleLightSleep(const SleepInputs& in) {
   // wakes it, so the panel's interrupt line wakes the chip too (low while it reports).
   if (PIN_TOUCH_INT >= 0 && digitalRead(PIN_TOUCH_INT) == LOW) return blocked(R::Button, in.screenOff);
 #endif
+#if defined(PIN_KEY_WAKE_HIGH)
+  // A keypad that raises a line while a key waits to be read (the ThinkNode M9): a key
+  // pressed now, or in the nap, must not wait for the timer to be seen.
+  if (digitalRead(PIN_KEY_WAKE_HIGH) == HIGH) return blocked(R::Button, in.screenOff);
+#endif
   updateCpu(true);
   if (cpuClockMhz() != 80) return blocked(R::Clock, in.screenOff);
 
@@ -208,6 +213,9 @@ bool idleLightSleep(const SleepInputs& in) {
   if (err == ESP_OK) { stage = "button wake"; err = gpio_wakeup_enable((gpio_num_t)PIN_BUTTON, GPIO_INTR_LOW_LEVEL); }
 #if defined(PIN_TOUCH_INT)
   if (err == ESP_OK && PIN_TOUCH_INT >= 0) { stage = "touch wake"; err = gpio_wakeup_enable((gpio_num_t)PIN_TOUCH_INT, GPIO_INTR_LOW_LEVEL); }
+#endif
+#if defined(PIN_KEY_WAKE_HIGH)
+  if (err == ESP_OK) { stage = "key wake"; err = gpio_wakeup_enable((gpio_num_t)PIN_KEY_WAKE_HIGH, GPIO_INTR_HIGH_LEVEL); }
 #endif
   if (err == ESP_OK) { stage = "GPIO wake"; err = esp_sleep_enable_gpio_wakeup(); }
   // Nothing is plugged in (USB blocks sleep), but a cable may be while it naps, and a
@@ -229,6 +237,10 @@ bool idleLightSleep(const SleepInputs& in) {
   gpio_set_intr_type((gpio_num_t)PIN_BUTTON, GPIO_INTR_DISABLE);
 #if defined(PIN_TOUCH_INT)
   if (PIN_TOUCH_INT >= 0) { gpio_wakeup_disable((gpio_num_t)PIN_TOUCH_INT); gpio_set_intr_type((gpio_num_t)PIN_TOUCH_INT, GPIO_INTR_DISABLE); }
+#endif
+#if defined(PIN_KEY_WAKE_HIGH)
+  gpio_wakeup_disable((gpio_num_t)PIN_KEY_WAKE_HIGH);
+  gpio_set_intr_type((gpio_num_t)PIN_KEY_WAKE_HIGH, GPIO_INTR_POSEDGE);   // back to the keypad's own interrupt
 #endif
   portEXIT_CRITICAL(&s_mux);
   // A packet that arrived during the nap raised DIO1 while the pin was set to wake on

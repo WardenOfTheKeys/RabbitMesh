@@ -1,6 +1,7 @@
 // RabbitMesh updates: the weekly notice, and installing over WiFi (see updcheck.h).
 #include "updcheck.h"
 #include <HTTPClient.h>
+#include "board_pins.h"   // RABBIT_DEVICE, for the User-Agent
 #include <Preferences.h>
 #include <Update.h>
 #include <esp_ota_ops.h>
@@ -31,7 +32,7 @@ namespace updcheck {
 
 static const char* URL = "https://api.github.com/repos/WardenOfTheKeys/rabbitmesh/releases/latest";
 static const char* WHERE = "github.com/WardenOfTheKeys/rabbitmesh";
-static const char* USER_AGENT = "RabbitMesh/" RABBITMESH_VERSION " (LilyGo T-Deck)";
+static const char* USER_AGENT = "RabbitMesh/" RABBITMESH_VERSION " (" RABBIT_DEVICE ")";
 constexpr uint32_t EVERY_S = 7UL * 24 * 3600;      // once a week
 constexpr uint32_t RETRY_S = 6UL * 3600;           // after a failed try
 

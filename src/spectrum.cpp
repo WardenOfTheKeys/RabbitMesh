@@ -18,6 +18,7 @@
 
 extern RADIO_CLASS radio;      // variants/inw_tdeck/target.cpp
 extern LogStore logs;
+extern const char* radio_chip; // variants/*/target.cpp
 
 namespace spectrum {
 
@@ -38,6 +39,14 @@ static float meshMHz() { return g_node ? g_node->prefs().freq : 910.525f; }
 static bool acquire() {
   if (s_owns) return true;
   if (!g_node) { nav.toast("radio not running"); return false; }
+  // The sweep drives the SX1262 by its own commands. An LR11x0 (the M9, some pagers)
+  // would take them for something else, so it is left alone.
+  if (strcmp(radio_chip, "SX1262")) {
+    static char m[64];
+    snprintf(m, sizeof m, "the spectrum needs an SX1262 radio; this one is an %s", radio_chip);
+    nav.toast(m, 3000);
+    return false;
+  }
   if (wardrive::running() || field::rangeOn()) {
     nav.toast("stop the wardrive / range test first - they need the radio", 3000);
     return false;

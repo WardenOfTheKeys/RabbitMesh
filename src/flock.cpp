@@ -3,6 +3,7 @@
 #include <WiFi.h>
 #include <esp_wifi.h>
 #include <HTTPClient.h>
+#include "board_pins.h"   // RABBIT_DEVICE, for the User-Agent
 #include <BLEDevice.h>
 #include "ble_up.h"
 #include "node.h"
@@ -50,7 +51,7 @@ static const char* MAP_PATH = "/rabbit/alpr/cameras.bin";
 static const char* MAP_TMP = "/rabbit/alpr/cameras.tmp";
 static const char* URL_US = "https://data.dontgetflocked.com/cameras.geojson.gz";
 static const char* URL_CA = "https://data.dontgetflocked.com/cameras-ca.geojson.gz";
-static const char* USER_AGENT = "RabbitMesh/" RABBITMESH_VERSION " (LilyGo T-Deck)";
+static const char* USER_AGENT = "RabbitMesh/" RABBITMESH_VERSION " (" RABBIT_DEVICE ")";
 constexpr uint32_t DOWNLOAD_EVERY_S = 20 * 3600;     // the file changes daily: at most once a day
 constexpr uint32_t RETRY_AFTER_FAIL_S = 3600;
 constexpr size_t DEVICE_MAX = 30000;                 // cameras kept from a T-Deck download (~1 MB of PSRAM while building)

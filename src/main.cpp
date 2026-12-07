@@ -86,7 +86,11 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 // there; setup() turns the light on once the boot logo is drawn.
 __attribute__((constructor(101))) static void backlightOffEarly() {
   esp_rom_gpio_pad_select_gpio(PIN_TFT_BL);
+#if BOARD_BL_ACTIVE_LOW
+  gpio_set_level((gpio_num_t)PIN_TFT_BL, 1);      // the M9's light is off when its pin is high
+#else
   gpio_set_level((gpio_num_t)PIN_TFT_BL, 0);
+#endif
   gpio_set_direction((gpio_num_t)PIN_TFT_BL, GPIO_MODE_OUTPUT);
 }
 
@@ -147,8 +151,8 @@ extern RADIO_CLASS radio;           // variants/*/target.cpp
 static void radioChipState(char* out, size_t n);   // below: what the radio chip says it is doing
 static void radioSetupAgain(const char* why);
 static uint16_t radioSyncWord();
-#if BOARD_HAS_TOUCH
 static bool s_touchWake = false;   // touchscreen: a double tap on the dark screen (tapWake)
+#if BOARD_HAS_TOUCH
 static uint32_t s_darkTouchAt = 0; // the last touch on the dark screen (ECO: no nap right after)
 #endif
 #if INW_DEV
@@ -250,14 +254,17 @@ void app::openUnread() {
   else app::openChats();
 }
 
-#if BOARD_HAS_TOUCH
+#if BOARD_HAS_TOUCH || INW_M9
 // Settings > Display on a touchscreen board: the screen the right way up, and touch
 // and the trackball agreeing with it. Turning the screen over reverses both.
+// The M9 has the screen and its arrow keys to turn over, no touch.
 static void applyOrientation() {
   const bool flip = ui_settings.orient & 1;
   nav.waitPresented();
   display.setRotation(TFT_ROTATION ^ (flip ? 2 : 0));
+#if BOARD_HAS_TOUCH
   touchPanel.setMirror(flip != (bool)(ui_settings.orient & 2), flip != (bool)(ui_settings.orient & 4));
+#endif
   rotary.setReversed(flip != (bool)(ui_settings.orient & 8));
 #if BOARD_HAS_TRACKBALL
   rotary.setSpeed(app::trackballSpeed());
@@ -375,7 +382,7 @@ void app::setBrightnessNow(uint8_t level) {
 }
 
 void app::applyDisplay() {
-#if BOARD_HAS_TOUCH
+#if BOARD_HAS_TOUCH || INW_M9
   applyOrientation();
 #endif
   const uint8_t bright = app::brightnessNow();
@@ -2473,7 +2480,7 @@ void setup() {
   // until the next restart. Every later begin() is a no-op, so the bus ends up set
   // exactly as before, only safely.
   inw_spi.begin(PIN_SPI_SCK, PIN_SPI_MISO, PIN_SPI_MOSI, -1);
-#if BOARD_HAS_TOUCH
+#if BOARD_HAS_TOUCH || INW_M9
   display.setRotation(TFT_ROTATION ^ ((ui_settings.orient & 1) ? 2 : 0));   // Settings > Display: upside down
 #else
   display.setRotation(TFT_ROTATION);
@@ -2503,6 +2510,8 @@ void setup() {
   bootStep("touch", touchPanel.begin(Wire));
   // Pinch needs a second finger; the chip reports as many as its config says (0x804C).
   Serial.printf("[touch] gt911 reports up to %u fingers\n", touchPanel.maxTouches());
+  applyOrientation();
+#elif INW_M9
   applyOrientation();
 #endif
   keyboard.setBacklight(ui_settings.kbBacklight);

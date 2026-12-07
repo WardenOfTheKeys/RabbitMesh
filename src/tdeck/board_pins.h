@@ -60,6 +60,7 @@
 // Wi-Fi updates come from firmware/t-deck/ and must carry a signature naming
 // "t-deck" (ota.cpp): pager firmware can never be installed on a T-Deck this way.
 #define OTA_SUBDIR             "t-deck/"
+#define RABBIT_DEVICE          "LilyGo T-Deck"   // in RabbitMesh's User-Agent
 #define OTA_BOARD              "t-deck"
 // Crashes and errors go back to the developer over Wi-Fi (src/tdeck/bugreport.h).
 // Off in RabbitMesh: a fork's crashes are not Squatch Mesh's to debug.
