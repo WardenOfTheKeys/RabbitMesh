@@ -2395,6 +2395,11 @@ static void flatHoldQuickLook() {
 }
 
 static void flatBatteryHold(int rr) {
+#if INW_M9
+  // On the M9 the pin reads the cell even on USB: a low cell on the charger is charging,
+  // not flat, and the battery reading itself is still unproven there.
+  if (Battery::usbIn()) { s_flatWaiting = 0; return; }
+#endif
   const uint16_t mv = battery.millivolts();
   if (!FlatHold::hold(mv, s_flatWaiting, rr == ESP_RST_BROWNOUT)) { s_flatWaiting = 0; return; }
   Serial.printf("[power] battery flat (%u mV, needs %u): not starting\n", mv,
@@ -2408,13 +2413,29 @@ static void flatBatteryHold(int rr) {
     char line[48];
     snprintf(line, sizeof(line), "Battery empty (%u.%02u V): plug it in", mv / 1000, (mv % 1000) / 10);
     display.drawString(line, (L::W - display.textWidth(line)) / 2, boot::ERR_Y0);
+#if INW_M9
+    const char* more = "or press any key to start anyway";
+#else
     const char* more = "or hold the trackball to start anyway";
+#endif
     display.drawString(more, (L::W - display.textWidth(more)) / 2, boot::ERR_Y0 + 16);
   }
   // The way out if the reading is ever wrong: the click held for a second and a half.
   const uint32_t until = millis() + 6000;
   uint32_t downAt = 0;
   while ((int32_t)(millis() - until) < 0) {
+#if INW_M9
+    KeyEvent kev;
+    if (keyboard.read(kev) || m9kb::takeHome() || m9kb::takeTime()) {
+      m9kb::takeHome(); m9kb::takeTime();
+      int32_t x, y; m9kb::takeXY(x, y);
+      Serial.println("[power] battery low: started anyway (key pressed)");
+      logs.add(LOG_WARN, "battery flat (%umV): started anyway", mv);
+      bootNote("starting anyway");
+      s_flatWaiting = 0;
+      return;
+    }
+#endif
     if (digitalRead(PIN_BUTTON) == LOW) {
       if (!downAt) downAt = millis() | 1;
       else if (millis() - downAt > 1500) {
@@ -2953,6 +2974,16 @@ void loop() {
     if (ev.index == KEY_IDX_BACKSPACE) backspace = true;
     else if (ev.ch && nchars < sizeof(chars)) chars[nchars++] = ev.ch;
   }
+#if INW_M9
+  // Test build: every keypad code on screen, so a photo shows what each key sends.
+  static uint32_t keysShown = 0;
+  if (keyboard.count() != keysShown) {
+    keysShown = keyboard.count();
+    static char kmsg[24];
+    snprintf(kmsg, sizeof kmsg, "key 0x%02X", keyboard.lastKey());
+    nav.toast(kmsg, 1500);
+  }
+#endif
 #if BOARD_HAS_TOUCH
   // The touchscreen, this board's main input. With the screen off, touches are read
   // and dropped - a pocket touches everything - and only the trackball wakes it.

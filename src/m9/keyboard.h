@@ -76,6 +76,7 @@ public:
         const uint8_t c = (uint8_t)_w->read();
         if (!c || c == K_INVALID) return false;
         _last = c;
+        _count++;
         Serial.printf("[kb] 0x%02X\n", c);
         ev.pressed = true;
         ev.index = KEY_IDX_NONE;
@@ -95,6 +96,7 @@ public:
     }
 
     uint8_t lastKey() const { return _last; }
+    uint32_t count() const { return _count; }         // codes read so far: the test build shows each one
     bool symbolHeld() const { return false; }
     bool capsOn() const { return false; }
     bool ok() const { return _ok; }
@@ -116,4 +118,5 @@ private:
     uint8_t  _addr = 0;
     bool     _ok = false, _blOn = false;
     uint8_t  _last = 0;
+    uint32_t _count = 0;
 };
