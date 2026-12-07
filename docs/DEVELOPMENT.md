@@ -33,10 +33,18 @@ cp $B/firmware.bin rabbitmesh-tdeck-update.bin
 
 `pio run -e thinknode-m9-rabbit` builds RabbitMesh for the Elecrow ThinkNode M9: the same app
 on the M9's own hardware layer (`src/m9`) and its LR1110 radio (`variants/inw_m9`). Pins come
-from MeshCore's and Meshtastic's M9 builds. It has not run on an M9 yet, so it is not in the
-Release workflow. On the M9 the arrows move, Enter or Home chooses, Del goes back, and Time
-locks the screen. The spectrum tool needs an SX1262 and says so. Every key code is printed to
-the USB log (`[kb] 0x..`), and holding BOOT through a reset scans both I2C buses.
+from MeshCore's and Meshtastic's M9 builds. It runs on a v1 M9 but is not in the Release
+workflow yet. Flash the full bin at 0x0 (it erases whatever was there). The USB port is a CH340
+to UART0, so the log is on that serial port at 115200, not the S3's own USB.
+
+Keys: arrows move (pan on the map, z/x zoom), the center button chooses and unlocks, back goes
+back, Home goes home (on home it locks). The round keys jump from anywhere, the lock screen too:
+chat to the chats, map to the map, location to the GPS page, the list key to the Deck. The keypad
+is read every 25 ms: its interrupt line never rises on a v1 board.
+
+The panel runs without DMA: on the M9 everything sent by DMA arrived byte-swapped (wrong
+colours in screen changes), while the CPU path is right. The spectrum tool needs an SX1262 and
+says so.
 
 ## Testing without a T-Deck
 

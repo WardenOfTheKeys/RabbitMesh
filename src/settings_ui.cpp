@@ -775,6 +775,8 @@ static void gpsMenu() {
   nav.push(m);
 }
 
+void app::openGps() { gpsMenu(); }
+
 static void clockMenu() {
   auto* m = new MenuView("Clock & time");
   m->info("now", []() -> String { return app::timeValid() ? String(clockText(app::now(), true)) : String("not set"); });

@@ -106,10 +106,13 @@
 // ---- Buzzer: a plain piezo, no amplifier -------------------------------------------
 #define PIN_BUZZER     9
 
-// ---- Battery: half the cell voltage on GPIO13; USB seen on GPIO1 (LOW) -------------
+// ---- Battery: half the cell voltage on GPIO13; the charger's two status lines --------
+// (MeshCore's M9 variant): GPIO1 LOW while charging, GPIO8 LOW once charged. Both are
+// open-drain and float high with no USB power, so either LOW means USB is in.
 #define PIN_BAT_ADC    13
 #define BAT_DIVIDER    2.0f
 #define PIN_EXT_PWR    1
+#define PIN_CHG_DONE   8
 
 // Where MeshCore keeps its store on an M9 (default_16MB.csv, as on the T-Deck): read
 // out at first start before formatting (fsmigrate.h).

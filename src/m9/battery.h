@@ -27,6 +27,7 @@ public:
     bool begin(TwoWire& = Wire) {
         analogReadResolution(12);
         pinMode(PIN_EXT_PWR, INPUT_PULLUP);
+        pinMode(PIN_CHG_DONE, INPUT_PULLUP);
         Preferences p;
         if (p.begin("inw-batt", false)) {
             // Firmware before 2026-10-09 kept a "correction" here that it had learned from
@@ -62,9 +63,10 @@ public:
 
     bool present() const { return true; }
 
-    // The M9 tells: GPIO1 goes LOW with power on the USB socket (a charger too), and
-    // a computer reading the USB port counts as well.
-    static bool usbIn() { return digitalRead(PIN_EXT_PWR) == LOW || HWCDC::isPlugged(); }
+    // The M9 tells by its charger: charging (GPIO1 LOW) or charged (GPIO8 LOW). Only the
+    // two together cover a full cell left on USB. (Its USB is a CH340 to UART0, so the
+    // S3's own USB never sees the computer.)
+    static bool usbIn() { return digitalRead(PIN_EXT_PWR) == LOW || digitalRead(PIN_CHG_DONE) == LOW; }
     bool hasReading() const { return _est.mv > 2500; }
 
     void tick(uint32_t now) {

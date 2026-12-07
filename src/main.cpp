@@ -3012,7 +3012,7 @@ void loop() {
         case 0x86: backspace = true; break;          // back
         case 0x83: nav.popToHome(); app::openChats(); nav.toast("chats", 1200); break;
         case 0x85: nav.popToHome(); app::openMap(); nav.toast("map", 1200); break;
-        case 0x84: nav.popToHome(); app::openContacts(); nav.toast("contacts", 1200); break;
+        case 0x84: nav.popToHome(); app::openGps(); nav.toast("gps", 1200); break;     // location: the fix, sats, position
         default:   nav.popToHome(); app::openTools(); nav.toast("tools", 1200); break;   // the list key
       }
     }
@@ -3476,7 +3476,11 @@ void loop() {
       // port itself (the host's 1 ms frames), not the battery pin: that pin's "on USB" stays
       // set after the cable comes out while the cell reads high (2026-11-20: 67 min unplugged,
       // ECO on, radios off, not one nap). A wall charger is no computer: naps there are fine.
+#if INW_M9
+      idle.usb = Battery::usbIn();   // the M9's log is a plain UART (CH340), always "open": the charger pin tells
+#else
       idle.usb = HWCDC::isPlugged() || (bool)Serial;
+#endif
       if (!idle.usb) {
         idle.bluetooth = !blePrepareLightSleep();
         if (!idle.bluetooth) {

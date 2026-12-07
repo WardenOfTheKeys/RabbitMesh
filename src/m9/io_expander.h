@@ -24,6 +24,8 @@ public:
         }
         ::pinMode(PIN_GPS_WAKE, OUTPUT);
         ::digitalWrite(PIN_GPS_WAKE, HIGH);           // the AG3352's idle line rests high
+        ::pinMode(PIN_GPS_RESET, OUTPUT);
+        ::digitalWrite(PIN_GPS_RESET, LOW);           // reset is HIGH (MeshCore's M9 variant): held out of it, not left floating
         ::pinMode(PIN_GPS_EN, OUTPUT);
         _gps(true);
         Serial.printf("[m9] board v%u (GPS on when %s)\n", _ver ? _ver : 2, _ver == 1 ? "LOW" : "HIGH");

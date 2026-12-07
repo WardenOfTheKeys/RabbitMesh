@@ -124,12 +124,14 @@ public:
 
     // One LED under the keys: dimmed by PWM.
     void setBacklight(uint8_t duty) {
-        if (!_blOn) { ledcSetup(BL_CHANNEL, 5000, 8); ledcAttachPin(PIN_KB_BL, BL_CHANNEL); _blOn = true; }
+        if (!_blOn) { ledcSetup(BL_CHANNEL, 20000, 8); ledcAttachPin(PIN_KB_BL, BL_CHANNEL); _blOn = true; }
         ledcWrite(BL_CHANNEL, duty);
     }
 
 private:
-    static constexpr uint8_t BL_CHANNEL = 5;
+    // LEDC channels go in pairs on one timer (n/2). 5 shared the buzzer's (4), whose every
+    // note retuned it. 7 shares the screen backlight's (6) at the same 20 kHz, 8 bits.
+    static constexpr uint8_t BL_CHANNEL = 7;
     static constexpr uint32_t POLL_MS = 25;
     bool _present(uint8_t a) {
         _w->beginTransmission(a);

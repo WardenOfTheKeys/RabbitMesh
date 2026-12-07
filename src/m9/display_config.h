@@ -21,9 +21,14 @@ public:
             auto c = _bus.config();
             c.spi_host    = SPI2_HOST;   // one host for the bus, as on the T-Deck (Meshtastic gives the panel SPI3)
             c.spi_mode    = 0;
-                        c.freq_write  = 40000000;   // the ST7789's safe speed; the T-Deck runs 80, to try here once it works
+            c.freq_write  = 40000000;   // the ST7789's safe speed; the T-Deck runs 80, to try here once it works
             c.freq_read   = 16000000;
-            c.dma_channel = SPI_DMA_CH_AUTO;
+            // No DMA on this board. On the owner's M9 everything sent by DMA (screen changes, the
+            // icons redrawn on their own) arrived with each pixel's two bytes swapped: the dark
+            // green theme came out brown and pink, its gold purple. Still frames, sent by the CPU,
+            // were right. Without a DMA channel every send takes that CPU path; a frame still
+            // takes the same ~31 ms at 40 MHz, the CPU is just busy for it.
+            c.dma_channel = 0;
             c.pin_sclk    = PIN_SPI_SCK;
             c.pin_mosi    = PIN_SPI_MOSI;
             c.pin_miso    = PIN_SPI_MISO;

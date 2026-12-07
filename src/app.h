@@ -88,6 +88,7 @@ namespace app {
   void openMap(double lat = 0, double lon = 0, const char* focusName = nullptr);
   void openTools();
   void openSettings();
+  void openGps();          // the GPS page: on/off, fix, satellites, position (the M9's location key)
   void openQuickSettings();   // Wi-Fi, Bluetooth, GPS, sound, brightness: a tap on the status bar's right half
   void openThreadForContact(const uint8_t* pub);
   void openOutbox();
