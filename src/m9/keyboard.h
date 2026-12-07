@@ -1,7 +1,7 @@
 // ThinkNode M9 keypad: an STC8H controller on I2C (0x6C on v1 boards, 0x6D on v2)
 // that hands over one key code per press and raises PIN_KB_INT when one is waiting.
 // The protocol is Meshtastic's STC8HKeyboard driver (GPL-3.0), which runs on real
-// M9s: write the register 0x01, read one byte; 0x03 sets the long-press time.
+// M9s: write the register 0x01, read one byte, every 25 ms; 0x03 sets the long-press time.
 //
 // Letters, digits, space, Enter and Del come out here as on the T-Deck. The arrows,
 // Home and Time go to rotary.h (moving, choosing, locking) through m9kb.
@@ -74,13 +74,20 @@ public:
     uint8_t version() const { return _addr == ADDR_M9_KB_V2 ? 2 : _addr == ADDR_M9_KB_V1 ? 1 : 0; }
 
     bool read(KeyEvent& ev) {
-        if (!_ok || !m9kb::takePending()) return false;
-        _ints++;
+        if (!_ok) return false;
+        // Read on a timer, as Meshtastic does (its runOnce): on a v1 board the interrupt
+        // line never moved (seen on the owner's M9, 2026-12-07). The interrupt, where it
+        // works, only gets a key read sooner. 0 and 0x88 mean no key.
+        const bool signalled = m9kb::takePending();
+        const uint32_t now = millis();
+        if (!signalled && now - _polledAt < POLL_MS) return false;
+        _polledAt = now;
+        if (signalled) _ints++;
         _w->beginTransmission(_addr);
         _w->write(0x01);
         uint8_t c = 0;
         if (_w->endTransmission(false) == 0 && _w->requestFrom(_addr, (uint8_t)1) == 1) c = (uint8_t)_w->read();
-        if (!c || c == K_INVALID) { _empty++; return false; }
+        if (!c || c == K_INVALID) { if (signalled) _empty++; return false; }
         _last = c;
         _count++;
         Serial.printf("[kb] 0x%02X\n", c);
@@ -118,6 +125,7 @@ public:
 
 private:
     static constexpr uint8_t BL_CHANNEL = 5;
+    static constexpr uint32_t POLL_MS = 25;
     bool _present(uint8_t a) {
         _w->beginTransmission(a);
         return _w->endTransmission() == 0;
@@ -127,5 +135,5 @@ private:
     uint8_t  _addr = 0;
     bool     _ok = false, _blOn = false;
     uint8_t  _last = 0;
-    uint32_t _count = 0, _ints = 0, _empty = 0;
+    uint32_t _count = 0, _ints = 0, _empty = 0, _polledAt = 0;
 };
