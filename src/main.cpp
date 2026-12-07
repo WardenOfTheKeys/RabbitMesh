@@ -2528,8 +2528,7 @@ void setup() {
 #endif
   bootStep("keyboard", keyboard.begin(Wire));
 #if INW_M9
-  // Test build: what answers on both I2C buses and what the keypad said, held on screen
-  // for a photo (the M9's USB serial log is not always easy to get at).
+  // What answers on both I2C buses and what the keypad said: to the log (Settings > logs).
   {
     char l1[64], l2[64];
     int n = snprintf(l1, sizeof l1, "bus0:");
@@ -2541,14 +2540,7 @@ void setup() {
     Serial.printf("[m9] %s\n[m9] %s\n", l1, l2);
     logs.add(LOG_INFO, "%s", l1);
     logs.add(LOG_INFO, "%s", l2);
-    BootBusLock lock;
-    display.setFont(&fonts::Font2);
-    display.setTextColor(theme.amber, theme.bg);
-    display.fillRect(0, L::H - 36, L::W, 36, theme.bg);
-    display.drawString(l1, 4, L::H - 34);
-    display.drawString(l2, 4, L::H - 18);
   }
-  delay(6000);
 #endif
 #if BOARD_HAS_TOUCH
   bootStep("touch", touchPanel.begin(Wire));
@@ -2998,20 +2990,24 @@ void loop() {
     else if (ev.ch && nchars < sizeof(chars)) chars[nchars++] = ev.ch;
   }
 #if INW_M9
-  // Test build: every keypad code on screen, so a photo shows what each key sends.
-  static uint32_t keysShown = 0;
-  if (keyboard.count() != keysShown) {
-    keysShown = keyboard.count();
-    static char kmsg[24];
-    snprintf(kmsg, sizeof kmsg, "key 0x%02X", keyboard.lastKey());
-    nav.toast(kmsg, 1500);
-  }
-  static uint32_t emptyShown = 0;
-  if (keyboard.empty() != emptyShown) {     // the keypad signalled, but no key code came back
-    emptyShown = keyboard.empty();
-    static char emsg[40];
-    snprintf(emsg, sizeof emsg, "keypad signalled, no code (%lu)", (unsigned long)emptyShown);
-    nav.toast(emsg, 1500);
+  // The M9's round keys. Pressed on a dark screen they only wake it (below).
+  if (const uint8_t fk = m9kb::takeFkey()) {
+    View* top = nav.top();
+    if (!dimmer.asleep() && !(top && top->isLock())) {     // the lock screen is not jumped past
+      anyKey = true;
+      const bool onHome = top && top->isHome();
+      switch (fk) {
+        case 0x82:                                   // home; on the home screen, lock and screen off
+          if (onHome) m9kb::timeKey();
+          else nav.popToHome();
+          break;
+        case 0x86: backspace = true; break;          // back
+        case 0x83: nav.popToHome(); app::openChats(); break;
+        case 0x85: nav.popToHome(); app::openMap(); break;
+        case 0x84: nav.popToHome(); app::openContacts(); break;
+        default:   nav.popToHome(); app::openTools(); break;   // the list key
+      }
+    }
   }
 #endif
 #if BOARD_HAS_TOUCH

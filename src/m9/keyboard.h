@@ -30,6 +30,8 @@ bool takePending();
 void arrow(int dx, int dy);
 void home();
 void timeKey();
+void fkey(uint8_t code);
+uint8_t takeFkey();
 void takeXY(int32_t& dx, int32_t& dy);
 bool takeHome();
 bool takeTime();
@@ -39,7 +41,7 @@ class Keyboard {
 public:
     // Key codes (Meshtastic STC8HKeyboard.cpp).
     enum : uint8_t {
-        K_MUTE = 0x81, K_HOME = 0x82, K_TIME = 0x83, K_GPS = 0x84, K_FM = 0x85, K_FM_LONG = 0x86,
+        K_MUTE = 0x81, K_HOME = 0x82, K_TIME = 0x83 /* chat */, K_GPS = 0x84 /* location */, K_FM = 0x85 /* map */, K_FM_LONG = 0x86 /* back */,
         K_PRESET = 0x87, K_INVALID = 0x88, K_DEL_LONG = 0x89,
         K_LEFT = 0xB4, K_UP = 0xB5, K_DOWN = 0xB6, K_RIGHT = 0xB7,
     };
@@ -101,8 +103,11 @@ public:
             case K_DOWN:  m9kb::arrow(0, 1); break;
             case K_LEFT:  m9kb::arrow(-1, 0); break;
             case K_RIGHT: m9kb::arrow(1, 0); break;
-            // The round keys beside the pad (chat, home, list, back, pin, map): which code
-            // each sends is not known yet, so they only show their code (test build).
+            // The round keys beside the pad, codes read off the owner's M9 (2026-12-07):
+            // home 0x82, chat 0x83, location 0x84, map 0x85, back 0x86; the list key is
+            // 0x81 or 0x87. main.cpp gives them their jobs.
+            case 0x81: case K_HOME: case K_TIME: case K_GPS: case K_FM: case K_FM_LONG: case K_PRESET:
+                m9kb::fkey(c); break;
             default:      if (c >= 0x20 && c < 0x7F) ev.ch = (char)c; break;
         }
         return true;

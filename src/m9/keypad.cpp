@@ -35,6 +35,9 @@ bool takePending() {
 void arrow(int dx, int dy) { s_dx += dx; s_dy += dy; }
 void home() { s_home = true; }
 void timeKey() { s_time = true; }
+static uint8_t s_fkey = 0;
+void fkey(uint8_t code) { s_fkey = code; }
+uint8_t takeFkey() { const uint8_t k = s_fkey; s_fkey = 0; return k; }
 
 void takeXY(int32_t& dx, int32_t& dy) { dx = s_dx; dy = s_dy; s_dx = s_dy = 0; }
 bool takeHome() { const bool h = s_home; s_home = false; return h; }
