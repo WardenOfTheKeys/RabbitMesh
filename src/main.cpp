@@ -2996,6 +2996,7 @@ void loop() {
   // The M9's round keys. Pressed on a dark screen they only wake it (below).
   if (const uint8_t fk = m9kb::takeFkey()) {
     View* top = nav.top();
+    Serial.printf("[kb] round key 0x%02X on '%s'%s\n", fk, g_screenTitle, dimmer.asleep() ? " (dark: wakes only)" : "");
     if (!dimmer.asleep() && top && top->isLock() && fk == 0x82) press = true;   // home unlocks, like the center
     else if (!dimmer.asleep() && !(top && top->isLock())) {     // the lock screen is not jumped past
       anyKey = true;
@@ -3006,10 +3007,10 @@ void loop() {
           else nav.popToHome();
           break;
         case 0x86: backspace = true; break;          // back
-        case 0x83: nav.popToHome(); app::openChats(); break;
-        case 0x85: nav.popToHome(); app::openMap(); break;
-        case 0x84: nav.popToHome(); app::openContacts(); break;
-        default:   nav.popToHome(); app::openTools(); break;   // the list key
+        case 0x83: nav.popToHome(); app::openChats(); nav.toast("chats", 1200); break;
+        case 0x85: nav.popToHome(); app::openMap(); nav.toast("map", 1200); break;
+        case 0x84: nav.popToHome(); app::openContacts(); nav.toast("contacts", 1200); break;
+        default:   nav.popToHome(); app::openTools(); nav.toast("tools", 1200); break;   // the list key
       }
     }
   }

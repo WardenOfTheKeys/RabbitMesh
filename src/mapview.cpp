@@ -218,6 +218,16 @@ public:
   bool wantsAllKeys() override { return true; }
 
   void rotate(int d) override { _z = constrain(_z + (d > 0 ? 1 : -1), 3, 17); dirty = true; }
+#if INW_M9
+  // The M9's arrows move the map; zoom is z (in) and x (out), or + and -.
+  bool roll(int dx, int dy) override {
+    for (; dx > 0; dx--) key('d');
+    for (; dx < 0; dx++) key('a');
+    for (; dy > 0; dy--) key('s');
+    for (; dy < 0; dy++) key('w');
+    return true;
+  }
+#endif
 
   void key(char c) override {
     const double step = 0.25;
@@ -238,7 +248,8 @@ public:
       case 'b': jump(-1); return;
       case 'm': stepNodeShow(); return;
       case 't': _layer = !_layer; dirty = true; return;
-      case '=': case '+': rotate(1); return;
+      case '=': case '+': case 'z': rotate(1); return;
+      case 'x': rotate(-1); return;
       case '-': rotate(-1); return;
       case '\n': press(); return;
       default: return;
@@ -675,7 +686,11 @@ public:
       _pillX = L::W - w - 6;
       drawPill(g, _pillX, L::H - 24, w, 20, t.panel, t.green, info);
     } else {
+#if INW_M9
+      const char* hint = "arrows move  z/x zoom  n node  c me";
+#else
       const char* hint = TOUCH ? "drag: move  pinch: zoom" : "turn zoom  wasd pan  n next node  c me";
+#endif
       g.setTextColor(t.txt, t.bg);
       g.fillRect(L::W - g.textWidth(hint) - 12, L::H - 22, g.textWidth(hint) + 12, 20, t.bg);
       g.drawString(hint, L::W - g.textWidth(hint) - 6, L::H - 20);

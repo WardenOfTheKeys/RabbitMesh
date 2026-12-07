@@ -608,6 +608,7 @@ public:
   }
   void press() override { launch(_focus); }
   void key(char c) override {
+    if (c == '\n') { press(); return; }            // Enter opens the highlighted tool, as a click does
     if (c >= '1' && c <= '9') { launch(c - '1'); return; }
     if (c == '0') { launch(9); return; }
     const char k = (char)tolower((unsigned char)c);
