@@ -22,6 +22,9 @@
 #include <SD.h>
 #include <time.h>
 #include "board_pins.h"
+#ifndef INW_M9
+#define INW_M9 0
+#endif
 #if BOARD_HAS_REPORTS
 #include "bugreport.h"
 #endif
@@ -2993,7 +2996,8 @@ void loop() {
   // The M9's round keys. Pressed on a dark screen they only wake it (below).
   if (const uint8_t fk = m9kb::takeFkey()) {
     View* top = nav.top();
-    if (!dimmer.asleep() && !(top && top->isLock())) {     // the lock screen is not jumped past
+    if (!dimmer.asleep() && top && top->isLock() && fk == 0x82) press = true;   // home unlocks, like the center
+    else if (!dimmer.asleep() && !(top && top->isLock())) {     // the lock screen is not jumped past
       anyKey = true;
       const bool onHome = top && top->isHome();
       switch (fk) {
@@ -3158,7 +3162,8 @@ void loop() {
       if (press) nav.press();
       for (uint8_t i = 0; i < nchars; i++) {
         View* v = nav.top();
-        if (chars[i] == '\n' && v && !v->wantsAllKeys() && !v->isHome() && !v->isLock()) nav.press();
+        // The M9 has no wheel to click: its center button (Enter) unlocks too.
+        if (chars[i] == '\n' && v && !v->wantsAllKeys() && !v->isHome() && (!v->isLock() || INW_M9)) nav.press();
         else nav.key(chars[i]);
       }
       if (backspace) nav.backspace();

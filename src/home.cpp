@@ -321,7 +321,11 @@ private:
   void hint() {
     if (millis() - _hintAt < 3000) return;
     _hintAt = millis();
+#if INW_M9
+    nav.toast("press the center button to unlock");
+#else
     nav.toast(BOARD_HAS_TOUCH ? "swipe up to unlock" : "press the wheel to unlock");
+#endif
   }
   // ---- the sasquatch talks (squatch_talk.h) ------------------------------------------
   static constexpr uint32_t QUIET_MS = 6000, HOP_MS = 380, BLINK_MS = 120;
