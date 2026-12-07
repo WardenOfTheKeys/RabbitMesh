@@ -3122,6 +3122,11 @@ void loop() {
   const bool btnTap = rotary.takeLongPress();
   if (dimmer.asleep() && (press || s_touchWake)) { btnPress = true; press = false; }
   s_touchWake = false;
+#if INW_M9
+  // The M9 is held like a phone and has no click to wake it: any key does, and is used
+  // up doing so.
+  if (dimmer.asleep() && (anyKey || detents)) { btnPress = true; press = false; nchars = 0; backspace = false; }
+#endif
 #endif
 
   if (dimmer.asleep()) {

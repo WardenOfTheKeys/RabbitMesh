@@ -101,8 +101,8 @@ public:
             case K_DOWN:  m9kb::arrow(0, 1); break;
             case K_LEFT:  m9kb::arrow(-1, 0); break;
             case K_RIGHT: m9kb::arrow(1, 0); break;
-            case K_HOME:  m9kb::home(); break;
-            case K_TIME:  m9kb::timeKey(); break;
+            // The round keys beside the pad (chat, home, list, back, pin, map): which code
+            // each sends is not known yet, so they only show their code (test build).
             default:      if (c >= 0x20 && c < 0x7F) ev.ch = (char)c; break;
         }
         return true;
