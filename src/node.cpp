@@ -1,4 +1,5 @@
 #include "outbox.h"   // RabbitMesh: messages waiting for the mesh
+#include "outbox_core.h"
 #include "node.h"
 #include "history.h"
 #include "sleep_deadline.h"
@@ -380,6 +381,19 @@ void InwNode::onMessageRecv(const ContactInfo& from, mesh::Packet* pkt, uint32_t
       had = prev->id;
       gotDM(from.id.pub_key, ts, hash, had);      // and its own retries after this one
     }
+  }
+  // RabbitMesh: a late resend from someone's outbox, of a message already here (outbox_core.h).
+  // Our memory of recent copies (_got) is small and lost on a restart; History isn't.
+  // Only with our clock set: a wrong clock would make every message look late.
+  if (!had && app::timeValid() && outboxcore::lateResend(ts, getRTCClock()->getCurrentTime())) {
+    static uint32_t ids[64];
+    const uint16_t n = history.collect(conv, ids, 64);   // the newest 64 of the chat
+    for (uint16_t i = n; i-- > 0 && !had;) {
+      const HistMsg* m = history.find(ids[i]);
+      if (m && !(m->flags & HF_OUT) && m->status == ST_RECV && outboxcore::heldCopy(ts, m->ts) &&
+          !strncmp(m->text, text, sizeof(m->text) - 1)) had = m->id;
+    }
+    if (had) gotDM(from.id.pub_key, ts, hash, had);
   }
 #if INW_DEV
   Serial.printf("[dm] got one from %s: %u hops, snr %.1f%s\n", from.name, hopsOf(pkt), pkt->getSNR(),

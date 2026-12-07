@@ -76,6 +76,10 @@ int main() {
   s.add(K_DM, 700, 1, alice, WALL, 60, nullptr);
   CHECK(s.count() == 1 && s.e[0].state == S_WAIT && s.e[0].rounds == 1);
 
+  // the receiving side: an old timestamp is a late resend; a copy held since then matches
+  CHECK(!lateResend(1000000, 1000000 + 60) && lateResend(1000000, 1000000 + 3600) && !lateResend(1000000, 0));
+  CHECK(heldCopy(1000000, 1000000 + 5) && heldCopy(1000000, 1000000 - 300) && !heldCopy(1000000, 1000000 - 3600));
+  CHECK(!heldCopy(1000000, 1000000 + 1800));   // a sender an hour behind: "ok" received 30 min ago isn't this one
   printf(fails ? "%d FAILED\n" : "all outbox_core tests passed\n", fails);
   return fails != 0;
 }

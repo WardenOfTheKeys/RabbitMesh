@@ -127,4 +127,19 @@ struct Outbox {
   }
 };
 
+// The receiving side. A message from the outbox can arrive hours after it was written, and a copy
+// of it may already be here (it got through before, only its receipt was lost). Its sender's
+// timestamp is old, unlike anything just typed. So: a message whose own time is more than
+// OLD_S behind our clock, with the same words from the same sender already received about that
+// time (SKEW_S allows for the two clocks), is that copy. A fresh message is never matched
+// this way, however often someone says "ok".
+constexpr uint32_t OLD_S = 5 * 60, SKEW_S = 10 * 60;
+inline bool lateResend(uint32_t senderTs, uint32_t now) { return now && senderTs && now > senderTs + OLD_S; }
+// The copy held arrived about when the message was first sent (within SKEW_S either way): what a
+// first try that got through looks like. A sender whose clock is off just isn't matched (it may
+// show twice, never vanish): a new "ok" an hour behind can't be taken for one received since.
+inline bool heldCopy(uint32_t senderTs, uint32_t heldAt) {
+  return heldAt + SKEW_S >= senderTs && heldAt <= senderTs + SKEW_S;
+}
+
 }  // namespace outboxcore

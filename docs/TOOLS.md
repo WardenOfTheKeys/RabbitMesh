@@ -129,6 +129,6 @@ A message that can't get through no longer just ends up FAILED. It waits in the 
 - **A direct message** that wasn't delivered after all its tries waits until that contact, or any repeater, is heard again.
 - **A channel post** that no repeater passed on within 30 seconds waits until a repeater is heard.
 
-A waiting message shows **waiting** in amber under the bubble. It goes out with its original time, so anyone who already got it doesn't see it twice. Between two tries it waits at least a minute; after 5 more rounds, or 12 hours, it's marked FAILED. Up to 8 messages wait at once (a 9th makes the oldest give up), and they keep waiting across a restart when the clock is set.
+A waiting message shows **waiting** in amber under the bubble. It goes out with its original time, so anyone who already got it doesn't see it twice (a RabbitMesh T-Deck also recognises a late copy of a message it already has, even after a restart). Between two tries it waits at least a minute; after 5 more rounds, or 12 hours, it's marked FAILED. Up to 8 messages wait at once (a 9th makes the oldest give up), and they keep waiting across a restart when the clock is set.
 
 While something waits, an **Outbox** row sits at the top of Messages. Open it, or select a waiting message in its chat, to **send now**, open the chat, or **stop sending it**. Settings > Messages > **resend when back in range** turns the outbox off; **outbox** there opens it too.
