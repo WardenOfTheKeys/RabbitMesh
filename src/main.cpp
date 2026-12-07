@@ -2997,8 +2997,11 @@ void loop() {
   if (const uint8_t fk = m9kb::takeFkey()) {
     View* top = nav.top();
     Serial.printf("[kb] round key 0x%02X on '%s'%s\n", fk, g_screenTitle, dimmer.asleep() ? " (dark: wakes only)" : "");
-    if (!dimmer.asleep() && top && top->isLock() && fk == 0x82) press = true;   // home unlocks, like the center
-    else if (!dimmer.asleep() && !(top && top->isLock())) {     // the lock screen is not jumped past
+    if (!dimmer.asleep() && top && top->isLock() && (fk == 0x82 || fk == 0x86)) press = true;   // home unlocks, like the center
+    else if (!dimmer.asleep()) {
+      // On the lock screen chat, map, location and the list key unlock and go straight
+      // there, as a phone's shortcut keys do.
+      if (top && top->isLock()) { nav.pop(); top = nav.top(); }
       anyKey = true;
       const bool onHome = top && top->isHome();
       switch (fk) {
