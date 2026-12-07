@@ -10,7 +10,7 @@
 
 class Rotary {
 public:
-  void begin(int, int, int) {}
+  void begin(int, int, int) { pinMode(PIN_BUTTON, INPUT_PULLUP); }
 
   int8_t takeDetents() {
     int8_t dx, dy;
@@ -25,10 +25,25 @@ public:
   }
   void setSpeed(uint8_t) {}                 // one press is one step
   void setReversed(bool r) { _rev = r; }
-  bool takePress() { return m9kb::takeHome(); }
-  bool takeLongPress() { return m9kb::takeTime(); }
-  bool pressed() const { return false; }
+  // BOOT (GPIO0) works too: a click chooses and wakes, held it locks, like the T-Deck's
+  // trackball click. A way in if the keypad is not answering.
+  bool takePress() { poll(); const bool c = _click; _click = false; return m9kb::takeHome() || c; }
+  bool takeLongPress() { poll(); const bool l = _long; _long = false; return m9kb::takeTime() || l; }
+  bool pressed() const { return _pressed; }
 
 private:
-  bool _rev = false;
+  static constexpr uint32_t DEBOUNCE_MS = 25, LONG_MS = 900;
+  void poll() {
+    const bool down = digitalRead(PIN_BUTTON) == LOW;
+    const uint32_t t = millis();
+    if (down != _pressed && t - _at >= DEBOUNCE_MS) {
+      _at = t;
+      _pressed = down;
+      if (!down && !_held) _click = true;
+      if (down) _held = false;
+    }
+    if (_pressed && !_held && t - _at >= LONG_MS) { _held = true; _long = true; }
+  }
+  bool _rev = false, _pressed = false, _held = false, _click = false, _long = false;
+  uint32_t _at = 0;
 };

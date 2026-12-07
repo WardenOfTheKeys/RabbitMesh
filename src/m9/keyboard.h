@@ -46,12 +46,18 @@ public:
 
     bool begin(TwoWire& w = Wire) {
         _w = &w;
-        for (int i = 0; i < 20 && !_addr; i++) {
+        // The keypad's controller runs from the battery on its own and may still be starting,
+        // or asleep (Meshtastic sends it to sleep, register 0x06 = 1, when it powers down): up to 2 s.
+        for (int i = 0; i < 80 && !_addr; i++) {
             if (_present(ADDR_M9_KB_V2)) _addr = ADDR_M9_KB_V2;
             else if (_present(ADDR_M9_KB_V1)) _addr = ADDR_M9_KB_V1;
             else delay(25);
         }
         if (!_addr) { Serial.println("[kb] keypad not found at 0x6C or 0x6D"); return false; }
+        _w->beginTransmission(_addr);                 // awake (Meshtastic's sleep is 1 in this register)
+        _w->write(0x06);
+        _w->write(0x00);
+        _w->endTransmission();
         const uint16_t ms = 700;                      // long-press time, as Meshtastic sets it
         _w->beginTransmission(_addr);
         _w->write(0x03);
@@ -69,12 +75,12 @@ public:
 
     bool read(KeyEvent& ev) {
         if (!_ok || !m9kb::takePending()) return false;
+        _ints++;
         _w->beginTransmission(_addr);
         _w->write(0x01);
-        if (_w->endTransmission(false) != 0) return false;
-        if (_w->requestFrom(_addr, (uint8_t)1) != 1) return false;
-        const uint8_t c = (uint8_t)_w->read();
-        if (!c || c == K_INVALID) return false;
+        uint8_t c = 0;
+        if (_w->endTransmission(false) == 0 && _w->requestFrom(_addr, (uint8_t)1) == 1) c = (uint8_t)_w->read();
+        if (!c || c == K_INVALID) { _empty++; return false; }
         _last = c;
         _count++;
         Serial.printf("[kb] 0x%02X\n", c);
@@ -96,7 +102,10 @@ public:
     }
 
     uint8_t lastKey() const { return _last; }
-    uint32_t count() const { return _count; }         // codes read so far: the test build shows each one
+    uint32_t count() const { return _count; }
+    uint32_t ints() const { return _ints; }           // key interrupts seen
+    uint32_t empty() const { return _empty; }         // of those, read back as no key
+    uint8_t address() const { return _addr; }         // codes read so far: the test build shows each one
     bool symbolHeld() const { return false; }
     bool capsOn() const { return false; }
     bool ok() const { return _ok; }
@@ -118,5 +127,5 @@ private:
     uint8_t  _addr = 0;
     bool     _ok = false, _blOn = false;
     uint8_t  _last = 0;
-    uint32_t _count = 0;
+    uint32_t _count = 0, _ints = 0, _empty = 0;
 };

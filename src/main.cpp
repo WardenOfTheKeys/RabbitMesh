@@ -2527,6 +2527,29 @@ void setup() {
   bootStep("vibration", haptic.ok());
 #endif
   bootStep("keyboard", keyboard.begin(Wire));
+#if INW_M9
+  // Test build: what answers on both I2C buses and what the keypad said, held on screen
+  // for a photo (the M9's USB serial log is not always easy to get at).
+  {
+    char l1[64], l2[64];
+    int n = snprintf(l1, sizeof l1, "bus0:");
+    for (uint8_t a = 8; a < 0x78 && n < 58; a++) { Wire.beginTransmission(a); if (!Wire.endTransmission()) n += snprintf(l1 + n, sizeof l1 - n, " %02X", a); }
+    Wire1.begin(PIN_I2C1_SDA, PIN_I2C1_SCL);
+    n += snprintf(l1 + n, sizeof l1 - n, "  bus1:");
+    for (uint8_t a = 8; a < 0x78 && n < 58; a++) { Wire1.beginTransmission(a); if (!Wire1.endTransmission()) n += snprintf(l1 + n, sizeof l1 - n, " %02X", a); }
+    snprintf(l2, sizeof l2, "keypad %s 0x%02X  int pin %d  vext 18", keyboard.ok() ? "ok" : "NOT FOUND", keyboard.address(), digitalRead(PIN_KB_INT));
+    Serial.printf("[m9] %s\n[m9] %s\n", l1, l2);
+    logs.add(LOG_INFO, "%s", l1);
+    logs.add(LOG_INFO, "%s", l2);
+    BootBusLock lock;
+    display.setFont(&fonts::Font2);
+    display.setTextColor(theme.amber, theme.bg);
+    display.fillRect(0, L::H - 36, L::W, 36, theme.bg);
+    display.drawString(l1, 4, L::H - 34);
+    display.drawString(l2, 4, L::H - 18);
+  }
+  delay(6000);
+#endif
 #if BOARD_HAS_TOUCH
   bootStep("touch", touchPanel.begin(Wire));
   // Pinch needs a second finger; the chip reports as many as its config says (0x804C).
@@ -2982,6 +3005,13 @@ void loop() {
     static char kmsg[24];
     snprintf(kmsg, sizeof kmsg, "key 0x%02X", keyboard.lastKey());
     nav.toast(kmsg, 1500);
+  }
+  static uint32_t emptyShown = 0;
+  if (keyboard.empty() != emptyShown) {     // the keypad signalled, but no key code came back
+    emptyShown = keyboard.empty();
+    static char emsg[40];
+    snprintf(emsg, sizeof emsg, "keypad signalled, no code (%lu)", (unsigned long)emptyShown);
+    nav.toast(emsg, 1500);
   }
 #endif
 #if BOARD_HAS_TOUCH
