@@ -95,7 +95,7 @@ RabbitMesh runs on the Elecrow ThinkNode M9 with its own pair of files (`-m9-` i
 - **Round keys** jump straight there from anywhere: chat to the chats, map to the map, location to the GPS page, the list key to the Deck.
 - No touchscreen: a letter or an arrow on the lock screen gets the rabbit talking.
 
-Known so far: screen, keys, sending, receiving, the phone app and the GPS's satellites work on a v1 board. Not checked yet: a GPS fix, battery %, the buzzer and power saving. The spectrum tool needs the T-Deck's radio and says so on the M9. Tell us what you find.
+Known so far: screen, keys, sending, receiving, the phone app and a GPS fix work on a v1 board. Not checked yet: battery %, the buzzer and power saving. The spectrum tool needs the T-Deck's radio and says so on the M9. Tell us what you find.
 
 **Coming from the stock firmware:** the full file replaces it, contacts included. Your phone still remembers the old pairing, so the app connects but shows nothing: **forget the M9 in the phone's Bluetooth settings** (and remove it in the MeshCore app), then pair again with the PIN under Settings > Bluetooth.
 
