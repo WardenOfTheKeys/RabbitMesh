@@ -1023,7 +1023,10 @@ void MenuView::rotate(int d) {
     dirty = true;
     return;
   }
-  if (!focusable(_focus)) { moveFocus(1); if (!focusable(_focus)) moveFocus(-1); }
+  // On a row that can't hold the highlight (a menu opening on info lines: Wardrive's "needs"
+  // and "status"), the press lands on the first one that can and goes no further: it used
+  // to land there and then step on, skipping it.
+  if (!focusable(_focus)) { moveFocus(1); if (!focusable(_focus)) moveFocus(-1); dirty = true; return; }
   // Info rows below the last selectable one (a message's route, hops and signal)
   // could never be reached: the wheel only moved the focus, and the page only
   // scrolled to follow it. Once the focus can't go further, scroll the page.
@@ -1090,6 +1093,12 @@ void MenuView::tick() {
 
 void MenuView::draw(Canvas& g) {
   const Theme& t = nav.theme();
+  // Shown from the start on the first row that can take it, not on an info line above it.
+  if (_wheel && !_editing && !_rows.empty() && _focus >= 0 && _focus < (int)_rows.size() && !focusable(_focus) && _focus >= _scroll) {
+    const int was = _focus, vis = (L::H - L::BODY_Y) / L::ROW_H;
+    moveFocus(1);
+    if (!focusable(_focus) || _focus >= _scroll + vis) _focus = was;   // none in view: the next press finds one
+  }
   char pos[24] = "";
   const int visible = (L::H - L::BODY_Y) / L::ROW_H;
   if ((int)_rows.size() > visible && _wheel) snprintf(pos, sizeof(pos), "%d/%d", _focus + 1, (int)_rows.size());
