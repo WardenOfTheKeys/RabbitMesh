@@ -3,7 +3,7 @@
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 OUT=$(mktemp -d)
-for t in wardrive_core_test deck_core_test spectrum_core_test mecp_core_test fox_core_test wigle_core_test flock_core_test holiday_core_test tz_core_test meshclock_core_test bricks_core_test updcore_test watch_core_test btmaker_core_test outbox_core_test roomsync_core_test; do
+for t in wardrive_core_test deck_core_test spectrum_core_test mecp_core_test fox_core_test wigle_core_test flock_core_test holiday_core_test tz_core_test meshclock_core_test bricks_core_test updcore_test updcore_m9_test watch_core_test btmaker_core_test outbox_core_test roomsync_core_test; do
   g++ -std=c++17 -Wall -Wextra -Wno-unused-function -I"$HERE/../src" "$HERE/$t.cpp" -o "$OUT/$t"
   "$OUT/$t"
 done

@@ -1,9 +1,9 @@
-# Builds RabbitMesh and publishes a GitHub Release with the two flash files: when a version tag
+# Builds RabbitMesh and publishes a GitHub Release with two flash files per board (T-Deck, M9): when a version tag
 # (v0.1.0, v0.1.1, ...) is pushed, or from the Actions tab (Run workflow, with the version), which
 # tags the commit it builds. The version has to match RABBITMESH_VERSION in platformio.ini.
 # Release notes come from docs/releases/<tag>.md when there is one.
 # With the RABBITMESH_SIGNING_KEY secret set (Settings > Secrets and variables > Actions), the
-# update file is signed (tools/sign_release.py), so T-Decks can install it over WiFi; without
+# update files are signed (tools/sign_release.py), so devices can install it over WiFi; without
 # it the release is published unsigned, and goes on by USB only.
 name: Release
 
@@ -46,25 +46,36 @@ jobs:
       - name: Host tests
         run: test/run.sh
 
-      - name: Build
+      - name: Build (T-Deck and ThinkNode M9)
         run: |
           pip install platformio
           pio run -e t-deck-rabbit
+          pio run -e thinknode-m9-rabbit
 
-      - name: The two flash files
+      - name: The flash files, two per board
         run: |
           v="${TAG#v}"
-          B=.pio/build/t-deck-rabbit
-          python3 ~/.platformio/packages/tool-esptoolpy/esptool.py --chip esp32s3 merge_bin \
-            -o "rabbitmesh-$v-tdeck-full.bin" --flash_mode dio --flash_size 16MB \
-            0x0 $B/bootloader.bin 0x8000 $B/partitions.bin \
-            0xe000 ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin \
-            0x10000 $B/firmware.bin
-          cp $B/firmware.bin "rabbitmesh-$v-tdeck-update.bin"
+          for pair in tdeck:t-deck-rabbit m9:thinknode-m9-rabbit; do
+            board="${pair%%:*}"; B=".pio/build/${pair#*:}"
+            python3 ~/.platformio/packages/tool-esptoolpy/esptool.py --chip esp32s3 merge_bin \
+              -o "rabbitmesh-$v-$board-full.bin" --flash_mode dio --flash_size 16MB \
+              0x0 $B/bootloader.bin 0x8000 $B/partitions.bin \
+              0xe000 ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin \
+              0x10000 $B/firmware.bin
+            cp $B/firmware.bin "rabbitmesh-$v-$board-update.bin"
+          done
+          # Each board's firmware asks GitHub only for its own update file (src/updcore.h): check
+          # every file is the board its name says, so a mix-up can't reach the other board.
+          for board in tdeck m9; do
+            other=m9; [ "$board" = m9 ] && other=tdeck
+            f="rabbitmesh-$v-$board-update.bin"
+            grep -qa -- "-$board-update.bin" "$f" || { echo "$f isn't a $board build"; exit 1; }
+            ! grep -qa -- "-$other-update.bin" "$f" || { echo "$f looks like a $other build"; exit 1; }
+          done
           sha256sum rabbitmesh-*.bin > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
-      - name: Sign the update file (for installing over WiFi)
+      - name: Sign the update files (for installing over WiFi)
         env:
           RABBITMESH_SIGNING_KEY: ${{ secrets.RABBITMESH_SIGNING_KEY }}
         run: |
@@ -74,8 +85,10 @@ jobs:
             exit 0
           fi
           pip install cryptography
-          python3 tools/sign_release.py "rabbitmesh-$v-tdeck-update.bin"
-          python3 tools/sign_release.py --verify "rabbitmesh-$v-tdeck-update.bin"
+          for board in tdeck m9; do
+            python3 tools/sign_release.py "rabbitmesh-$v-$board-update.bin"
+            python3 tools/sign_release.py --verify "rabbitmesh-$v-$board-update.bin"
+          done
 
       - name: Publish the release
         env:
@@ -84,7 +97,10 @@ jobs:
           v="${TAG#v}"
           notes="docs/releases/$TAG.md"
           if [ -f "$notes" ]; then set -- --notes-file "$notes"; else set -- --generate-notes; fi
-          sig=""
-          [ -f "rabbitmesh-$v-tdeck-update.bin.sig" ] && sig="rabbitmesh-$v-tdeck-update.bin.sig"
+          sigs=""
+          for board in tdeck m9; do
+            if [ -f "rabbitmesh-$v-$board-update.bin.sig" ]; then sigs="$sigs rabbitmesh-$v-$board-update.bin.sig"; fi
+          done
           gh release create "$TAG" --target "$GITHUB_SHA" --title "RabbitMesh $v" "$@" \
-            "rabbitmesh-$v-tdeck-full.bin" "rabbitmesh-$v-tdeck-update.bin" SHA256SUMS.txt $sig
+            "rabbitmesh-$v-tdeck-full.bin" "rabbitmesh-$v-tdeck-update.bin" \
+            "rabbitmesh-$v-m9-full.bin" "rabbitmesh-$v-m9-update.bin" SHA256SUMS.txt $sigs

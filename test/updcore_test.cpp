@@ -32,6 +32,15 @@ int main() {
   CHECK(trustedUrl(url));
   CHECK(asset(body, SIG_SUFFIX, url, sizeof url) && strstr(url, "update.bin.sig"));
   CHECK(!asset(body, "-tdeck-nothing.bin", url, sizeof url));
+  // a release with both boards' files: a T-Deck takes its own, never the M9's (test/updcore_m9_test.cpp: the other way)
+  const char* both =
+    "{\"tag_name\": \"v0.4.0\", \"assets\": ["
+    "{\"browser_download_url\": \"https://github.com/WardenOfTheKeys/RabbitMesh/releases/download/v0.4.0/rabbitmesh-0.4.0-m9-update.bin\"},"
+    "{\"browser_download_url\": \"https://github.com/WardenOfTheKeys/RabbitMesh/releases/download/v0.4.0/rabbitmesh-0.4.0-m9-update.bin.sig\"},"
+    "{\"browser_download_url\": \"https://github.com/WardenOfTheKeys/RabbitMesh/releases/download/v0.4.0/rabbitmesh-0.4.0-tdeck-update.bin\"},"
+    "{\"browser_download_url\": \"https://github.com/WardenOfTheKeys/RabbitMesh/releases/download/v0.4.0/rabbitmesh-0.4.0-tdeck-update.bin.sig\"}]}";
+  CHECK(asset(both, UPDATE_SUFFIX, url, sizeof url) && strstr(url, "-tdeck-update.bin") && !strstr(url, ".sig"));
+  CHECK(asset(both, SIG_SUFFIX, url, sizeof url) && strstr(url, "-tdeck-update.bin.sig"));
   char tiny[16];
   CHECK(!asset(body, UPDATE_SUFFIX, tiny, sizeof tiny));     // too long for the buffer: not found, not cut short
   CHECK(field("{\"tag_name\": 5}", "tag_name", tag, sizeof tag) < 0);
