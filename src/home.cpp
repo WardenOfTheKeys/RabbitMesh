@@ -285,9 +285,16 @@ public:
   }
   // By default only a wheel press unlocks: keys and wheel turns happen in a pocket,
   // and any of them used to open the pager. Settings can allow any key again.
+#if INW_M9
+  // No touchscreen to poke him with: on the M9 a letter or an arrow pokes the rabbit (he hops
+  // and talks, birthday lines on the day), with the unlock hint only when he's set quiet.
+  void rotate(int) override { if (ui_settings.wheelUnlock) keyPoke(); else nav.pop(); }
+  void key(char) override { if (ui_settings.wheelUnlock) keyPoke(); else nav.pop(); }
+#else
   void rotate(int) override { if (ui_settings.wheelUnlock) hint(); else nav.pop(); }
-  void press() override { nav.pop(); }
   void key(char) override { if (ui_settings.wheelUnlock) hint(); else nav.pop(); }
+#endif
+  void press() override { nav.pop(); }
   bool backspace() override { if (ui_settings.wheelUnlock) hint(); else nav.pop(); return true; }
   // Touchscreen: a swipe up unlocks, like a phone. Any drag that ends UNLOCK_PX above
   // where it began, mostly upward, however slowly: only flicks under 0.35 s used to
@@ -318,6 +325,9 @@ public:
     }
   }
 private:
+#if INW_M9
+  void keyPoke() { if (ui_settings.squatchQuiet) hint(); else poke(); }
+#endif
   void hint() {
     if (millis() - _hintAt < 3000) return;
     _hintAt = millis();
