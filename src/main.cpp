@@ -605,6 +605,14 @@ static void panelWake() {
   nav.waitPresented();
   display.wakeup();
   delay(120);
+#if INW_M9
+  // Each wake tells the panel again how it is set up (pixel format, rotation, colours), so a
+  // panel that lost its settings comes back right the next time the screen turns on.
+  display.startWrite();
+  display.writeCommand(0x3A); display.writeData(0x55);      // COLMOD: 16 bits a pixel
+  display.endWrite();
+  applyOrientation();                                         // rotation (MADCTL) and inversion
+#endif
   s_panelAt = millis();
   s_panelOff = false;
   nav.invalidate();
@@ -2549,9 +2557,12 @@ void setup() {
   bootStep("touch", touchPanel.begin(Wire));
   // Pinch needs a second finger; the chip reports as many as its config says (0x804C).
   Serial.printf("[touch] gt911 reports up to %u fingers\n", touchPanel.maxTouches());
-  applyOrientation();
+  { BootBusLock lock; applyOrientation(); }   // the boot animation draws meanwhile (see the M9's below)
 #elif INW_M9
-  applyOrientation();
+  // Under the bus lock: the boot animation is drawing from the other core, and a rotation
+  // command landing inside one of its pictures turned the panel's settings into whatever
+  // the picture's bytes were (seen on an M9: the screen sideways, repeated, wrong colours).
+  { BootBusLock lock; applyOrientation(); }
 #endif
   keyboard.setBacklight(ui_settings.kbBacklight);
   bootStep("battery gauge", battery.begin(Wire));
