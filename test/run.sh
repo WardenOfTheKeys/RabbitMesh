@@ -7,6 +7,9 @@ for t in wardrive_core_test deck_core_test spectrum_core_test mecp_core_test fox
   g++ -std=c++17 -Wall -Wextra -Wno-unused-function -I"$HERE/../src" "$HERE/$t.cpp" -o "$OUT/$t"
   "$OUT/$t"
 done
+# The GPS reader, through a stand-in serial port (test/gps_mock replaces Arduino.h and the pins).
+g++ -std=c++17 -Wall -Wextra -Wno-unused-function -Wno-unused-parameter -I"$HERE/gps_mock" -I"$HERE/../src" "$HERE/gps_parse_test.cpp" -o "$OUT/gps_parse_test"
+"$OUT/gps_parse_test"
 # The update signature, with the T-Deck's own Ed25519 code (MeshCore's), once a build has fetched it.
 ED="$HERE/../.pio/libdeps/t-deck-rabbit/MeshCore/lib/ed25519"
 if [ -d "$ED" ]; then
