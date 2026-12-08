@@ -1,4 +1,4 @@
-# Builds RabbitMesh and publishes a GitHub Release with two flash files per board (T-Deck, M9): when a version tag
+# Builds RabbitMesh and publishes a GitHub Release with two flash files per board in BOARDS (T-Deck; the M9 to come): when a version tag
 # (v0.1.0, v0.1.1, ...) is pushed, or from the Actions tab (Run workflow, with the version), which
 # tags the commit it builds. The version has to match RABBITMESH_VERSION in platformio.ini.
 # Release notes come from docs/releases/<tag>.md when there is one.
@@ -24,6 +24,9 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+      # The boards this release carries ("tdeck", "m9"): each gets its own full and update file.
+      # The ThinkNode M9 (m9) joins once it has been checked on hardware.
+      BOARDS: tdeck
     steps:
       - uses: actions/checkout@v4
 
@@ -46,17 +49,22 @@ jobs:
       - name: Host tests
         run: test/run.sh
 
-      - name: Build (T-Deck and ThinkNode M9)
+      - name: Build
         run: |
           pip install platformio
-          pio run -e t-deck-rabbit
-          pio run -e thinknode-m9-rabbit
+          for board in $BOARDS; do
+            case "$board" in
+              tdeck) pio run -e t-deck-rabbit ;;
+              m9)    pio run -e thinknode-m9-rabbit ;;
+              *)     echo "unknown board $board"; exit 1 ;;
+            esac
+          done
 
       - name: The flash files, two per board
         run: |
           v="${TAG#v}"
-          for pair in tdeck:t-deck-rabbit m9:thinknode-m9-rabbit; do
-            board="${pair%%:*}"; B=".pio/build/${pair#*:}"
+          for board in $BOARDS; do
+            B=.pio/build/t-deck-rabbit; [ "$board" = m9 ] && B=.pio/build/thinknode-m9-rabbit
             python3 ~/.platformio/packages/tool-esptoolpy/esptool.py --chip esp32s3 merge_bin \
               -o "rabbitmesh-$v-$board-full.bin" --flash_mode dio --flash_size 16MB \
               0x0 $B/bootloader.bin 0x8000 $B/partitions.bin \
@@ -66,7 +74,7 @@ jobs:
           done
           # Each board's firmware asks GitHub only for its own update file (src/updcore.h): check
           # every file is the board its name says, so a mix-up can't reach the other board.
-          for board in tdeck m9; do
+          for board in $BOARDS; do
             other=m9; [ "$board" = m9 ] && other=tdeck
             f="rabbitmesh-$v-$board-update.bin"
             grep -qa -- "-$board-update.bin" "$f" || { echo "$f isn't a $board build"; exit 1; }
@@ -85,7 +93,7 @@ jobs:
             exit 0
           fi
           pip install cryptography
-          for board in tdeck m9; do
+          for board in $BOARDS; do
             python3 tools/sign_release.py "rabbitmesh-$v-$board-update.bin"
             python3 tools/sign_release.py --verify "rabbitmesh-$v-$board-update.bin"
           done
@@ -97,10 +105,9 @@ jobs:
           v="${TAG#v}"
           notes="docs/releases/$TAG.md"
           if [ -f "$notes" ]; then set -- --notes-file "$notes"; else set -- --generate-notes; fi
-          sigs=""
-          for board in tdeck m9; do
-            if [ -f "rabbitmesh-$v-$board-update.bin.sig" ]; then sigs="$sigs rabbitmesh-$v-$board-update.bin.sig"; fi
+          files=""
+          for board in $BOARDS; do
+            files="$files rabbitmesh-$v-$board-full.bin rabbitmesh-$v-$board-update.bin"
+            if [ -f "rabbitmesh-$v-$board-update.bin.sig" ]; then files="$files rabbitmesh-$v-$board-update.bin.sig"; fi
           done
-          gh release create "$TAG" --target "$GITHUB_SHA" --title "RabbitMesh $v" "$@" \
-            "rabbitmesh-$v-tdeck-full.bin" "rabbitmesh-$v-tdeck-update.bin" \
-            "rabbitmesh-$v-m9-full.bin" "rabbitmesh-$v-m9-update.bin" SHA256SUMS.txt $sigs
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "RabbitMesh $v" "$@" $files SHA256SUMS.txt

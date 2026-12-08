@@ -1,6 +1,6 @@
 # RabbitMesh
 
-Mesh firmware for the **LilyGo T-Deck / T-Deck Plus**, and now the **Elecrow ThinkNode M9** (beta), with a cyberpunk rabbit. A hooded rabbit walks and talks on the lock screen, and a hub of radio and field tools called the **Deck** puts wardriving, surveillance spotting and signal hunting in your pocket. It runs on [MeshCore](https://github.com/meshcore-dev/MeshCore), so it talks to every other MeshCore device and the MeshCore phone app.
+Mesh firmware for the **LilyGo T-Deck / T-Deck Plus**, with the **Elecrow ThinkNode M9** on the way, and a cyberpunk rabbit. A hooded rabbit walks and talks on the lock screen, and a hub of radio and field tools called the **Deck** puts wardriving, surveillance spotting and signal hunting in your pocket. It runs on [MeshCore](https://github.com/meshcore-dev/MeshCore), so it talks to every other MeshCore device and the MeshCore phone app.
 
 ![Neon Rabbit lock screen](docs/lock-screen.png)
 
@@ -15,22 +15,20 @@ Built on [Squatch Mesh](https://github.com/BamBam1121/inw-mesh), with tools that
 ## What you need
 
 - A **LilyGo T-Deck or T-Deck Plus**. The Plus has GPS built in; a plain T-Deck needs one added for the GPS tools.
-- Or an **Elecrow ThinkNode M9** (beta: see [ThinkNode M9](#thinknode-m9-beta)).
+- The **Elecrow ThinkNode M9** is coming (see [ThinkNode M9](#thinknode-m9-coming-soon)).
 - A **microSD card** for the logs (wardrive, WiGLE, tracks, camera map), formatted **FAT32** (see [The SD card](#the-sd-card)). Most tools still run without one.
 - A computer with **Chrome or Edge** to flash it.
 
 ## Install
 
-You need two files from the [latest release](../../releases/latest), or build them yourself ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)). **Each device has its own files:** `tdeck` in the name for a T-Deck, `m9` for a ThinkNode M9. Never flash one device's file on the other.
+You need two files from the [latest release](../../releases/latest), or build them yourself ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)). `tdeck` in the name means the file is for a T-Deck; the ThinkNode M9 will get its own `m9` files. Never flash one device's file on the other.
 
 | File | Flash at | When |
 |---|---|---|
 | `rabbitmesh-<version>-tdeck-full.bin` | `0x0` | **First install**, coming from any other firmware. It replaces everything, settings included, so back up first. |
 | `rabbitmesh-<version>-tdeck-update.bin` | `0x10000` | **Updating** RabbitMesh. Keeps your settings, contacts and identity. |
-| `rabbitmesh-<version>-m9-full.bin` | `0x0` | ThinkNode M9, first install. |
-| `rabbitmesh-<version>-m9-update.bin` | `0x10000` | ThinkNode M9, updating. |
 
-1. Put the T-Deck in download mode: **hold the trackball down** while you switch it on, then plug it in by USB. (An M9: just plug it in.)
+1. Put the T-Deck in download mode: **hold the trackball down** while you switch it on, then plug it in by USB.
 2. Open the [Espressif web flasher](https://espressif.github.io/esptool-js/) in Chrome or Edge, set the baud rate to 921600, and press **Connect**.
 3. Add the file at its address from the table and press **Program**. When it's done, switch the T-Deck off and on.
 
@@ -85,9 +83,9 @@ Each tool says what it's waiting for, such as `needs: gps fix ok, sd card NO`. T
 
 A brick-breaker for the downtime. The rabbit's bunny-eared hoverboard bats a data packet into a wall of servers, five levels of it, then round again faster. Steel plates take two hits. Broken blocks sometimes drop a carrot: **W** a wider board, **M** three packets, **S** a slower packet, **+** a life. Roll the trackball (or `a` / `d`, or a finger on the screen) to move, press to launch, `p` to pause, `s` for sound, backspace to quit. Your best score is kept. The mesh carries on while you play: messages arrive as usual, and the game pauses itself when the screen goes dark.
 
-## ThinkNode M9 (beta)
+## ThinkNode M9 (coming soon)
 
-RabbitMesh runs on the Elecrow ThinkNode M9 with its own pair of files (`-m9-` in the name). It has the same app, mesh and Deck as the T-Deck, driven from the keypad:
+RabbitMesh runs on the Elecrow ThinkNode M9, and is being checked on one before it goes into the releases with its own pair of files (`-m9-` in the name). Until then it builds from source (`pio run -e thinknode-m9-rabbit`). It has the same app, mesh and Deck as the T-Deck, driven from the keypad:
 
 - **Arrows** move (on the map they pan); **z / x** zoom the map.
 - **Center** chooses, and unlocks the lock screen; so does any round key.
@@ -95,7 +93,7 @@ RabbitMesh runs on the Elecrow ThinkNode M9 with its own pair of files (`-m9-` i
 - **Round keys** jump straight there from anywhere: chat to the chats, map to the map, location to the GPS page, the list key to the Deck.
 - No touchscreen: a letter or an arrow on the lock screen gets the rabbit talking.
 
-Known so far: screen, keys, sending, receiving, the phone app and a GPS fix work on a v1 board. Not checked yet: battery %, the buzzer and power saving. The spectrum tool needs the T-Deck's radio and says so on the M9. Tell us what you find.
+Known so far: screen, keys, sending, receiving, the phone app and a GPS fix work on a v1 board. Still being checked: battery %, the buzzer and power saving. The spectrum tool needs the T-Deck's radio and says so on the M9.
 
 **Coming from the stock firmware:** the full file replaces it, contacts included. Your phone still remembers the old pairing, so the app connects but shows nothing: **forget the M9 in the phone's Bluetooth settings** (and remove it in the MeshCore app), then pair again with the PIN under Settings > Bluetooth.
 

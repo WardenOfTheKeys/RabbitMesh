@@ -29,12 +29,12 @@ cp $B/firmware.bin rabbitmesh-tdeck-update.bin
 
 **Sharing it.** RabbitMesh is GPL-3.0, like Squatch Mesh and WadaMesh. Anyone you give a binary to has the right to its source, so post the binary together with a link to this repository at the commit (or release) you built it from.
 
-## ThinkNode M9 (beta)
+## ThinkNode M9 (not released yet)
 
 `pio run -e thinknode-m9-rabbit` builds RabbitMesh for the Elecrow ThinkNode M9: the same app
 on the M9's own hardware layer (`src/m9`) and its LR1110 radio (`variants/inw_m9`). Pins come
-from MeshCore's and Meshtastic's M9 builds. It runs on a v1 M9 and is released alongside the T-Deck
-(`-m9-full.bin`, `-m9-update.bin`). Flash the full bin at 0x0 (it erases whatever was there). The USB port is a CH340
+from MeshCore's and Meshtastic's M9 builds. It runs on a v1 M9. The Release job is ready for it: add `m9` to
+`BOARDS` in `.github/workflows/release.yml` and the release carries `-m9-full.bin` and `-m9-update.bin`. Flash the full bin at 0x0 (it erases whatever was there). The USB port is a CH340
 to UART0, so the log is on that serial port at 115200, not the S3's own USB.
 
 Keys: arrows move (pan on the map, z/x zoom), the center button chooses and unlocks, back goes
@@ -123,7 +123,7 @@ The generated sprite files are committed, so building doesn't need Python. To ch
 2. Write the notes in `docs/releases/vX.Y.Z.md` (optional; without them GitHub writes a list of changes).
 3. Tag and push (`git tag vX.Y.Z && git push origin vX.Y.Z`), or on GitHub: Actions > Release > Run workflow, with the version; that tags the newest `main` itself.
 
-The **Release** job (`.github/workflows/release.yml`) checks the tag matches the version, runs the host tests, builds, makes two flash files per board (`-tdeck-` and `-m9-`) and `SHA256SUMS.txt`, checks each update file is the board its name says (each firmware names only its own file: `RABBIT_ASSET`, `src/updcore.h`), signs the update files, and publishes the release. T-Decks on WiFi notice it within a week (`src/updcheck.cpp`) and can install it from Settings > System.
+The **Release** job (`.github/workflows/release.yml`) checks the tag matches the version, runs the host tests, builds, makes two flash files for each board in its `BOARDS` list (`-tdeck-`; `-m9-` once added) and `SHA256SUMS.txt`, checks each update file is the board its name says (each firmware names only its own file: `RABBIT_ASSET`, `src/updcore.h`), signs the update files, and publishes the release. T-Decks on WiFi notice it within a week (`src/updcheck.cpp`) and can install it from Settings > System.
 
 **The release key.** A T-Deck installs over WiFi only an update file signed with RabbitMesh's release key: `rabbitmesh-<v>-tdeck-update.bin.sig`, Ed25519 over the file's SHA-256, made by `tools/sign_release.py`, checked against the public key in `src/updcore.h`. The private key (32 bytes, as 64 hex digits) is the repository secret `RABBITMESH_SIGNING_KEY` (Settings > Secrets and variables > Actions); without it the job publishes the release unsigned, with a warning, and that release goes on by USB only. Keep a copy of the key somewhere safe: GitHub won't show a secret again. If it's lost or leaks, make a new pair, put the new public key in `src/updcore.h`, and the release with it has to be flashed by USB once (T-Decks only trust the key they were built with).
 
