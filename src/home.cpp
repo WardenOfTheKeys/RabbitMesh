@@ -322,7 +322,7 @@ private:
     if (millis() - _hintAt < 3000) return;
     _hintAt = millis();
 #if INW_M9
-    nav.toast("press the center button to unlock");
+    nav.toast("press the center or a round key to unlock");
 #else
     nav.toast(BOARD_HAS_TOUCH ? "swipe up to unlock" : "press the wheel to unlock");
 #endif
