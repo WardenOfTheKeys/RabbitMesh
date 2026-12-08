@@ -196,7 +196,7 @@ static void tripTick() {
   const GpsFix& f = gps.fix();
   if (f.lat == 0 && f.lon == 0) return;
   const bool altOk = f.satellites >= 4;          // altitude wants a 3D fix
-  if (s_trip.feed(nowS(), f.lat, f.lon, altOk, f.altitudeM) && s_gpx) gpxAppend(f.lat, f.lon, altOk, f.altitudeM);
+  if (s_trip.feed(nowS(), f.lat, f.lon, altOk, f.altitudeM, f.speedMps, f.hdop) && s_gpx) gpxAppend(f.lat, f.lon, altOk, f.altitudeM);
 }
 
 // ---- packet log to SD ------------------------------------------------------------------------------

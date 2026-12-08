@@ -63,6 +63,32 @@ int main() {
   CHECK(NEAR(t.distM, 300, 1) && t.movingS == 60);
   CHECK(t.altMin == 9 && t.altMax == 20 && NEAR(t.climbM, 16, 0.01));   // 10 -> 15 (+5), 9 -> 20 (+11)
 
+  // indoors, on a desk: the position wanders 10-60 m every few seconds while the GPS's own speed
+  // says 0.1-0.4 m/s. Ten minutes of that adds nothing, and no moving time.
+  {
+    Trip s; s.start(0);
+    const double m = 1.0 / 111195.0;
+    CHECK(s.feed(0, 36.0, -76.0, false, 0, 0.1f, 2.5f));
+    const double wobble[][2] = {{25, -10}, {-30, 40}, {55, 5}, {-15, -45}, {10, 60}, {-40, -20}};
+    for (int i = 1; i <= 600; i++) {
+      const double* w = wobble[i % 6];
+      CHECK(!s.feed(i, 36.0 + w[0] * m, -76.0 + w[1] * m, false, 0, 0.1f + 0.05f * (i % 7), 2.5f));
+    }
+    CHECK(s.distM == 0 && s.movingS == 0);
+    // then a walk: 1.4 m/s, a fix every 10 s 14 m on: it counts, from where it stood
+    for (int k = 1; k <= 5; k++) CHECK(s.feed(600 + 10 * k, 36.0 + 14 * k * m, -76.0, false, 0, 1.4f, 1.0f));
+    CHECK(NEAR(s.distM, 70, 1) && s.movingS == 50);
+  }
+  // no speed from the GPS (GGA only): a poor fix needs a bigger step - HDOP 6 wanders 25 m and
+  // isn't counted, the same 25 m at HDOP 1 is
+  {
+    Trip s; s.start(0);
+    const double m = 1.0 / 111195.0;
+    CHECK(s.feed(0, 36.0, -76.0, false, 0));
+    CHECK(!s.feed(5, 36.0 + 25 * m, -76.0, false, 0, -1, 6.0f));
+    CHECK(s.feed(10, 36.0 + 25 * m, -76.0, false, 0, -1, 1.0f) && NEAR(s.distM, 25, 0.5));
+  }
+
   // GPX: head + point both end in the tail, so the file is always closed
   char g[512];
   gpxHead(g, sizeof g, "trip");

@@ -12,6 +12,8 @@ struct GpsFix {
     float    altitudeM = 0;
     uint8_t  satellites = 0;
     float    hdop = 0;           // RabbitMesh: GGA's horizontal dilution of precision, 0 = not reported
+    float    speedMps = -1;      // RabbitMesh: RMC's speed over ground (Doppler: near 0 standing still,
+                                 // even indoors where the position wanders), -1 = not reported
     uint16_t year = 0;
     uint8_t  month = 0, day = 0, hour = 0, minute = 0, second = 0;
     uint32_t updatedAt = 0;      // millis() of the last good sentence
@@ -251,6 +253,8 @@ private:
             _fix.lat = degMin(lat, *ns);
             _fix.lon = degMin(lon, *ew);
         }
+        char* sog = field(_line, 7);                       // knots
+        _fix.speedMps = (_fix.valid && sog && isdigit((unsigned char)sog[0])) ? (float)(atof(sog) * 0.514444) : -1;
 
         char* date = field(_line, 9);                      // ddmmyy
         if (date && isdigit((unsigned char)date[0]) && strlen(date) >= 6) {
@@ -278,6 +282,7 @@ private:
                 _fix.lon = degMin(lon, *ew);
                 _fix.updatedAt = millis();
             }
+            _fix.speedMps = -1;                            // GGA carries no speed
         }
         char* sats = field(_line, 7);
         if (sats) _fix.satellites = (uint8_t)atoi(sats);

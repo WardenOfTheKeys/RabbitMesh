@@ -153,12 +153,14 @@ inline double radarStep(double rangeM, bool miles, int d) {
 }
 
 // ---- trip --------------------------------------------------------------------------------------
-// Distance only counts a step of at least STEP_M (GPS wander parked in one spot is not a
-// walk), and a jump of more than JUMP_M in one fix is a glitch, not a drive. Moving time
-// counts the seconds spent above MOVING_MPS. No speed is kept or shown: the vehicle shows it, and it
-// tells you nothing about the mesh.
+// Distance only counts a step of at least STEP_M, or HDOP_M per unit of the GPS's HDOP when that
+// is bigger (a poor fix wanders further), and a jump of more than JUMP_M in one fix is a glitch,
+// not a drive. When the GPS reports its own speed (RMC, from Doppler), a fix under STILL_MPS is
+// standing still and adds nothing: indoors the position wanders tens of metres a minute while that
+// speed stays near zero. Moving time counts the seconds spent above MOVING_MPS. No speed is kept or
+// shown: the vehicle shows it, and it tells you nothing about the mesh.
 struct Trip {
-  static constexpr double STEP_M = 8, JUMP_M = 1500, MOVING_MPS = 0.7;
+  static constexpr double STEP_M = 8, JUMP_M = 1500, MOVING_MPS = 0.7, STILL_MPS = 0.8, HDOP_M = 5;
   bool on = false, have = false;
   double lat0 = 0, lon0 = 0;                  // the start
   double lat = 0, lon = 0;                    // the last counted point
@@ -170,7 +172,8 @@ struct Trip {
   void start(uint32_t nowS) { *this = Trip(); on = true; startS = lastS = nowS; }
   void stop() { on = false; }
   // A fix. Returns true when the point was counted (a new trackpoint for the GPX log).
-  bool feed(uint32_t nowS, double la, double lo, bool altOk, float altM) {
+  // speedMps: the GPS's own speed, -1 when it gives none; hdop 0 when not reported.
+  bool feed(uint32_t nowS, double la, double lo, bool altOk, float altM, float speedMps = -1, float hdop = 0) {
     if (!on) return false;
     if (altOk) {
       alt = altM;
@@ -181,12 +184,18 @@ struct Trip {
       else if (altM < altRef) altRef = altM;
     }
     if (!have) { have = true; lat0 = lat = la; lon0 = lon = lo; lastS = nowS; return true; }
+    const bool speedKnown = speedMps >= 0;
+    if (speedKnown && speedMps < STILL_MPS) {
+      lastS = nowS;              // standing still: the clock moves on, the counted point stays put
+      return false;
+    }
     const double d = metres(lat, lon, la, lo);
     const uint32_t dt = nowS > lastS ? nowS - lastS : 0;
     if (d > JUMP_M && dt < 30) return false;
-    if (d < STEP_M) return false;
+    const double minStep = hdop > 0 && hdop * HDOP_M > STEP_M ? hdop * HDOP_M : STEP_M;
+    if (d < minStep) return false;
     distM += d;
-    const double mps = dt ? d / dt : 0;
+    const double mps = speedKnown ? speedMps : dt ? d / dt : 0;
     if (mps >= MOVING_MPS) movingS += dt;                // only to tell moving from parked
     lat = la; lon = lo; lastS = nowS;
     return true;
