@@ -23,6 +23,27 @@ static uint32_t s_startedAt = 0, s_alerts0 = 0;
 static uint32_t s_watch0[watchcore::G_COUNT];    // Watch's counts when the drive started
 static bool s_startedTrip = false, s_startedWd = false, s_startedWifi = false, s_raisedAlerts = false;
 static char s_skipped[80] = "";              // what couldn't start, and why
+// The running figures when the drive started: a trip, survey or WiFi wardrive already going
+// carries its own totals, and the drive counts only what it adds.
+struct Base { double distM = 0; uint32_t movingS = 0, stops = 0, answered = 0, newRep = 0, wifi = 0, open = 0, bt = 0, rows = 0; };
+static Base s_base;
+static Base now() {
+  Base b;
+  b.distM = deck::tripDistM(); b.movingS = deck::tripMovingS();
+  b.stops = wardrive::stops(); b.answered = wardrive::answeredStops(); b.newRep = wardrive::newRepeaters();
+  b.wifi = wifidrive::wifiCount(); b.open = wifidrive::openCount(); b.bt = wifidrive::bleCount(); b.rows = wifidrive::rowsLogged();
+  return b;
+}
+// This drive's figures so far.
+static Base onThisDrive() {
+  using deckcore::since;
+  const Base n = now(), &b = s_base;
+  Base d;
+  d.distM = since(n.distM, b.distM); d.movingS = since(n.movingS, b.movingS);
+  d.stops = since(n.stops, b.stops); d.answered = since(n.answered, b.answered); d.newRep = since(n.newRep, b.newRep);
+  d.wifi = since(n.wifi, b.wifi); d.open = since(n.open, b.open); d.bt = since(n.bt, b.bt); d.rows = since(n.rows, b.rows);
+  return d;
+}
 
 // The figures at the end, kept for the summary page.
 struct Summary {
@@ -62,7 +83,7 @@ static String hms(uint32_t s) {
 static void start() {
   s_skipped[0] = 0;
   s_startedTrip = !deck::tripOn();
-  if (s_startedTrip) deck::tripSet(true);
+  if (s_startedTrip) deck::tripSet(true, true);
   s_startedWd = false;
   if (field::rangeOn()) strlcat(s_skipped, "mesh survey (range test on) ", sizeof s_skipped);
   else if (!wardrive::running()) { wardrive::setRunning(true); s_startedWd = wardrive::running(); }
@@ -73,6 +94,7 @@ static void start() {
   if (s_raisedAlerts) flockhunt::setAlerts(true);
   s_alerts0 = flockhunt::alertsGiven();
   for (uint8_t g = 0; g < watchcore::G_COUNT; g++) s_watch0[g] = watch::count(g);
+  s_base = now();                              // after starting what it starts (they start from 0)
   s_startedAt = millis();
   s_on = true;
   logs.add(LOG_INFO, "drive mode on");
@@ -83,9 +105,10 @@ static void stop() {
   Summary& m = s_last;
   m = Summary();
   m.secs = (millis() - s_startedAt) / 1000;
-  m.distM = deck::tripDistM(); m.movingS = deck::tripMovingS();
-  m.stops = wardrive::stops(); m.answered = wardrive::answeredStops(); m.newRep = wardrive::newRepeaters();
-  m.wifi = wifidrive::wifiCount(); m.open = wifidrive::openCount(); m.bt = wifidrive::bleCount(); m.rows = wifidrive::rowsLogged();
+  const Base d = onThisDrive();
+  m.distM = d.distM; m.movingS = d.movingS;
+  m.stops = d.stops; m.answered = d.answered; m.newRep = d.newRep;
+  m.wifi = d.wifi; m.open = d.open; m.bt = d.bt; m.rows = d.rows;
   for (uint8_t g = 1; g < watchcore::G_COUNT; g++) m.watch[g] = watch::count(g) - s_watch0[g];
   m.cams = flockhunt::alertsGiven() - s_alerts0 + m.watch[watchcore::G_SURVEIL];   // passed on the map + heard
   m.following = watch::following();
@@ -151,12 +174,13 @@ static void fill(tooldraw::DriveModel& m, tooldraw::DriveModel::Page page) {
     return;
   }
   strlcpy(m.time, hms((millis() - s_startedAt) / 1000).c_str(), sizeof m.time);
-  strlcpy(m.moving, hms(deck::tripMovingS()).c_str(), sizeof m.moving);
-  strlcpy(m.dist, dist(deck::tripDistM()).c_str(), sizeof m.dist);
+  const Base d = onThisDrive();
+  strlcpy(m.moving, hms(d.movingS).c_str(), sizeof m.moving);
+  strlcpy(m.dist, dist(d.distM).c_str(), sizeof m.dist);
   m.meshOn = wardrive::running();
-  m.stops = wardrive::stops(); m.answered = wardrive::answeredStops(); m.newRep = wardrive::newRepeaters();
+  m.stops = d.stops; m.answered = d.answered; m.newRep = d.newRep;
   m.wifiOn = wifidrive::running();
-  m.wifi = wifidrive::wifiCount(); m.open = wifidrive::openCount(); m.bt = wifidrive::bleCount();
+  m.wifi = d.wifi; m.open = d.open; m.bt = d.bt;
   m.camMap = flockhunt::mappedCount() > 0;
   uint32_t wn[watchcore::G_COUNT] = {};
   for (uint8_t g = 1; g < watchcore::G_COUNT; g++) wn[g] = watch::count(g) - s_watch0[g];
@@ -183,7 +207,7 @@ static void showSummary() { nav.push(new SummaryView()); }
 
 String tileText() {
   if (!s_on) return s_last.secs ? String("last ") + dist(s_last.distM) : String("start a drive");
-  return dist(deck::tripDistM()) + " " + hms((millis() - s_startedAt) / 1000);
+  return dist(onThisDrive().distM) + " " + hms((millis() - s_startedAt) / 1000);
 }
 
 class DriveView : public View {

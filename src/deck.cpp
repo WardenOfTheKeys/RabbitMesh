@@ -147,7 +147,10 @@ static void gpxAppend(double la, double lo, bool altOk, float alt) {
 // Saved to flash (its own Preferences space) every minute while it runs and when it starts or
 // stops, and read back at boot: a running trip carries on, distance, moving time and GPX track
 // and all. Its seconds count from boot (millis), so the last-point time is re-based on the way in.
+// A trip Drive mode started ends with the restart instead: Drive mode doesn't come back, so that
+// trip would run on with nothing to stop it, and every later drive's distance would start from it.
 static uint32_t s_tripSavedAt = 0;
+static bool s_tripByDrive = false;
 static void tripSave() {
   s_tripSavedAt = millis();
   Preferences p;
@@ -155,6 +158,7 @@ static void tripSave() {
   p.putBytes("t", &s_trip, sizeof s_trip);
   p.putString("gpx", s_gpxPath);
   p.putBool("gpxOn", s_gpx);
+  p.putBool("byDrive", s_tripByDrive);
   p.end();
 }
 static void tripRestore() {
@@ -164,8 +168,16 @@ static void tripRestore() {
   const bool ok = p.getBytesLength("t") == sizeof t && p.getBytes("t", &t, sizeof t) == sizeof t;
   const String gpx = p.getString("gpx", "");
   s_gpx = p.getBool("gpxOn", s_gpx);
+  const bool byDrive = p.getBool("byDrive", false);
   p.end();
   if (!ok || (!t.on && !t.have)) return;
+  if (t.on && byDrive) {
+    t.stop();
+    s_trip = t;
+    logs.add(LOG_INFO, "trip from a drive ended by the restart: %.0f m", t.distM);
+    tripSave();
+    return;
+  }
   t.startS = t.lastS = nowS();                    // seconds since this boot from here on
   s_trip = t;
   strlcpy(s_gpxPath, gpx.c_str(), sizeof s_gpxPath);
@@ -573,7 +585,10 @@ static void countNearby() {
 }
 
 bool tripOn() { return s_trip.on; }
-void tripSet(bool on) { if (on && !s_trip.on) tripStart(); else if (!on && s_trip.on) tripStop(); }
+void tripSet(bool on, bool forDrive) {
+  if (on && !s_trip.on) { s_tripByDrive = forDrive; tripStart(); }
+  else if (!on && s_trip.on) { tripStop(); s_tripByDrive = false; }
+}
 double tripDistM() { return s_trip.distM; }
 uint32_t tripMovingS() { return s_trip.movingS; }
 const char* tripGpx() { return s_gpxPath; }

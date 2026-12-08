@@ -35,7 +35,7 @@ namespace deck {
 
   // The trip, for Drive mode (drive.cpp).
   bool tripOn();
-  void tripSet(bool on);       // start a fresh trip / stop it
+  void tripSet(bool on, bool forDrive = false);   // start a fresh trip / stop it (forDrive: Drive mode's, ended by a restart)
   double tripDistM();
   uint32_t tripMovingS();
   const char* tripGpx();       // the GPX track's path, "" if none

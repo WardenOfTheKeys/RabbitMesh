@@ -203,6 +203,13 @@ struct Trip {
 };
 
 
+// ---- a count since a start ----------------------------------------------------------------------
+// Drive mode's figures are what happened on this drive: a running count minus its value when the
+// drive started. A count that went back (its tool was stopped and started again mid-drive, which
+// starts it from 0) counts from 0.
+inline uint32_t since(uint32_t now, uint32_t base) { return now >= base ? now - base : now; }
+inline double since(double now, double base) { return now >= base ? now - base : now; }
+
 // ---- GPX ---------------------------------------------------------------------------------------
 // A track file that is complete after every point: the closing tags are written after
 // each point and the next point overwrites them, so a flat battery still leaves a file

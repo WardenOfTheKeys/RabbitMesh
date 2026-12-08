@@ -89,6 +89,12 @@ int main() {
     CHECK(s.feed(10, 36.0 + 25 * m, -76.0, false, 0, -1, 1.0f) && NEAR(s.distM, 25, 0.5));
   }
 
+  // a drive's figures: what the running counts added since it started; a count that went back to 0
+  // (its tool stopped and started mid-drive) counts from 0
+  CHECK(since(1250.0, 1000.0) == 250.0 && since(40u, 12u) == 28u);
+  CHECK(since(5u, 12u) == 5u && since(30.0, 900.0) == 30.0);
+  CHECK(since(0u, 0u) == 0u);
+
   // GPX: head + point both end in the tail, so the file is always closed
   char g[512];
   gpxHead(g, sizeof g, "trip");
