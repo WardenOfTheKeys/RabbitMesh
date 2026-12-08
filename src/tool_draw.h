@@ -154,7 +154,7 @@ inline void drive(G& g, const Theme& t, const DriveModel& m) {
   if (m.page == DriveModel::IDLE) {
     panel(g, t, 4, y, W - 8, 118, "ONE PRESS STARTS, TOGETHER");
     struct { const char* what; const char* why; } items[] = {
-        {"TRIP", "distance, speed, gpx track"},
+        {"TRIP", "distance, moving time, gpx track"},
         {"MESH SURVEY", "which repeaters answer"},
         {"WIFI + BT", "a log for wigle.net"},
         {"CAMERA WARNINGS", m.camMap ? "mapped plate readers ahead" : "no map yet: c gets it (wifi)"},

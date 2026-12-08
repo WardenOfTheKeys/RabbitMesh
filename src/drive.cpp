@@ -83,7 +83,7 @@ static String hms(uint32_t s) {
 static void start() {
   s_skipped[0] = 0;
   s_startedTrip = !deck::tripOn();
-  if (s_startedTrip) deck::tripSet(true, true);
+  if (s_startedTrip) deck::tripSet(true);
   s_startedWd = false;
   if (field::rangeOn()) strlcat(s_skipped, "mesh survey (range test on) ", sizeof s_skipped);
   else if (!wardrive::running()) { wardrive::setRunning(true); s_startedWd = wardrive::running(); }
