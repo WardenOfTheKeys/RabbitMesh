@@ -3010,10 +3010,10 @@ void loop() {
           else nav.popToHome();
           break;
         case 0x86: backspace = true; break;          // back
-        case 0x83: nav.popToHome(); app::openChats(); nav.toast("chats", 1200); break;
-        case 0x85: nav.popToHome(); app::openMap(); nav.toast("map", 1200); break;
-        case 0x84: nav.popToHome(); app::openGps(); nav.toast("gps", 1200); break;     // location: the fix, sats, position
-        default:   nav.popToHome(); app::openTools(); nav.toast("tools", 1200); break;   // the list key
+        case 0x83: nav.popToHome(); app::openChats(); break;
+        case 0x85: nav.popToHome(); app::openMap(); break;
+        case 0x84: nav.popToHome(); app::openGps(); break;     // location: the fix, sats, position
+        default:   nav.popToHome(); app::openTools(); break;   // the list key
       }
     }
   }
@@ -3264,8 +3264,8 @@ void loop() {
     nav.draw();
   }
   // (They wait for a frame on its way out themselves, and only when they have something to draw.)
-  if (!dimmer.asleep() && nav.top() && !nav.top()->isLock()) animateBatteryIcon(nav.displayNoWait(), theme);
-  if (!dimmer.asleep() && nav.top() && !nav.top()->isLock() && !nav.overlayActive()) animateSignalIcon(nav.displayNoWait(), theme);
+  if (!dimmer.asleep() && nav.top() && !nav.top()->isLock() && !nav.top()->fullScreen()) animateBatteryIcon(nav.displayNoWait(), theme);
+  if (!dimmer.asleep() && nav.top() && !nav.top()->isLock() && !nav.top()->fullScreen() && !nav.overlayActive()) animateSignalIcon(nav.displayNoWait(), theme);
   lap(5);
   if (!dimmer.asleep()) panelWake();       // before the light can come up
 #if BOARD_FADE_BY_CLOCK

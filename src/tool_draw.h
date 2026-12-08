@@ -56,15 +56,6 @@ inline int chip(G& g, const Theme& t, int x, int y, const char* text, uint16_t c
 }
 
 // A strip across the screen that has to be seen: tinted, bordered, the text centred (Font2).
-template <class G>
-inline void alertBar(G& g, const Theme& t, int y, const char* text, uint16_t c, int h = 20) {
-  g.fillRoundRect(4, y, W - 8, h, 3, mix(t.bg, c, 0.28f));
-  g.drawRoundRect(4, y, W - 8, h, 3, c);
-  g.setFont(&fonts::Font2);
-  g.setTextColor(t.white, mix(t.bg, c, 0.28f));
-  g.drawString(text, (W - g.textWidth(text)) / 2, y + (h - 16) / 2 + 1);
-}
-
 // Text cut to fit w pixels in the current font, with ".." when it had to be cut.
 template <class G>
 inline void fitString(G& g, const char* s, int x, int y, int w) {
@@ -79,6 +70,17 @@ inline void fitString(G& g, const char* s, int x, int y, int w) {
     n--;
   }
   if (n) g.drawString(b, x, y);
+}
+
+template <class G>
+inline void alertBar(G& g, const Theme& t, int y, const char* text, uint16_t c, int h = 20) {
+  g.fillRoundRect(4, y, W - 8, h, 3, mix(t.bg, c, 0.28f));
+  g.drawRoundRect(4, y, W - 8, h, 3, c);
+  g.setFont(&fonts::Font2);
+  g.setTextColor(t.white, mix(t.bg, c, 0.28f));
+  const int room = W - 20, tw = g.textWidth(text);
+  if (tw <= room) g.drawString(text, (W - tw) / 2, y + (h - 16) / 2 + 1);
+  else fitString(g, text, 10, y + (h - 16) / 2 + 1, room);   // too long to centre: from the start, cut with ".."
 }
 
 // Names heard over the air (network and Bluetooth names, a camera's operator) can carry UTF-8 and

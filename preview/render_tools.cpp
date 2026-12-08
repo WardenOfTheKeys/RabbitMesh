@@ -53,6 +53,9 @@ int main(int argc, char** argv) {
   DriveModel dm;
   strcpy(dm.last, "12.4 mi in 0h42m: 83 mesh stops, 412 wifi, 96 bt, 3 cameras");
   clear(); drive(d, t, dm); save(d, "tool_drive_idle", t, "Drive mode");
+  dm.needsMet = false; strcpy(dm.needs, "no sd card, no gps fix: 6 sats too weak, open sky helps");   // the longest it gets
+  clear(); drive(d, t, dm); save(d, "tool_drive_needs", t, "Drive mode");
+  dm.needsMet = true; dm.needs[0] = 0;
   dm.page = DriveModel::DRIVING; dm.meshOn = dm.wifiOn = dm.camMap = true;
   strcpy(dm.time, "0h42m"); strcpy(dm.moving, "0h37m"); strcpy(dm.dist, "12.4 mi");
   dm.stops = 83; dm.answered = 61; dm.newRep = 2; dm.wifi = 412; dm.open = 37; dm.bt = 96; dm.cams = 3;

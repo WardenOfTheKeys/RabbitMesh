@@ -48,6 +48,22 @@ inline String line(uint8_t what) {
   if (what & WIFI_ON) add("wifi", wifi::connected());
   return s;
 }
+// Only what's missing, in few words, for a warning bar one line wide (the full line() above
+// doesn't fit 320 px once the GPS is hearing satellites). Empty when everything is there.
+inline String missing(uint8_t what) {
+  String s;
+  auto add = [&](const String& m) { if (s.length()) s += ", "; s += m; };
+  // the short ones first, so a cut only ever takes the end of the gps detail
+  if ((what & SD_CARD) && !sdOk()) add(sdShort());
+  if ((what & GPS) && !gpsOk()) {
+    const uint8_t n = gps.heard();
+    add(!n ? String("no gps fix: no sats heard, go outside")
+           : String("no gps fix: ") + n + " sats" + (gps.bestSignal() >= 35 ? ", fixing soon" : " too weak, open sky helps"));
+  }
+  if ((what & WIFI_OFF) && wifi::enabled()) add("wifi must be off");
+  if ((what & WIFI_ON) && !wifi::connected()) add("no wifi");
+  return s;
+}
 // True when everything listed is there.
 inline bool met(uint8_t what) {
   return (!(what & GPS) || gpsOk()) && (!(what & SD_CARD) || sdOk()) && (!(what & WIFI_OFF) || !wifi::enabled()) &&

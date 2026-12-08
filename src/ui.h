@@ -61,6 +61,7 @@ public:
   virtual void render(bool full) {}
   virtual bool isHome() { return false; }
   virtual bool isLock() { return false; }
+  virtual bool fullScreen() { return false; }  // draws over the status bar's place too: its icons aren't animated over it
   virtual bool hasClock() { return false; }   // shows the time itself: the status bar leaves it out
   virtual bool wantsAllKeys() { return false; }  // don't treat letters as shortcuts
   // Touch (boards with a touchscreen only). True if the view used the event.

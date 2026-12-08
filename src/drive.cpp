@@ -120,7 +120,7 @@ static void fill(tooldraw::DriveModel& m, tooldraw::DriveModel::Page page) {
   const uint8_t want = needs::GPS | needs::SD_CARD;
   m.page = page;
   m.needsMet = needs::met(want);
-  strlcpy(m.needs, needs::line(want).c_str(), sizeof m.needs);
+  strlcpy(m.needs, needs::missing(want).c_str(), sizeof m.needs);   // shown only when something is missing
   if (page == tooldraw::DriveModel::SUMMARY) {
     const Summary& s = s_last;
     strlcpy(m.time, hm(s.secs).c_str(), sizeof m.time);

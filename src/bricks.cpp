@@ -97,6 +97,7 @@ public:
   }
   bool wantsAllKeys() override { return true; }   // a, d, p, s are the game's
   bool coasts() override { return false; }
+  bool fullScreen() override { return true; }     // its own title bar: score and lives where the battery would be
 
 private:
   Game _g;
