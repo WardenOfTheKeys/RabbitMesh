@@ -31,7 +31,7 @@ The deck is a hub of 15 tiles, three across. Each tile shows a live figure and i
 
 
 **Motion, what to know.**
-- **Needs your WiFi:** join a network first (Settings > WiFi). While it runs it pings the router 20 times a second so there's always something to read, and keeps WiFi power saving off; both go back when you leave the page.
+- **Needs your WiFi:** join a network first (Settings > WiFi). While it runs it pings the router 20 times a second so there's always something to read; that stops when you leave the page.
 - **It's a guess, not an alarm system.** Set the device down and leave it still: moving it, or the router, looks like movement. It works best in a quiet room between you and the router; a fan, a pet, a busy network or a router that changes channel can trigger it, and a thick wall can hide someone. If it keeps calling movement in an empty room, press `c` to learn the room again.
 - **Shares the WiFi radio:** it won't run while Watch is listening or the WiFi/BT wardrive is on, and says which to stop. The mesh and the phone app carry on.
 - **Only movement:** the [RuView](https://github.com/ruvnet/ruview) project (MIT) this follows also reads breathing, heart rate and body pose, but that takes a computer doing the sums and several sensors; one handheld can only tell still from moving. Nothing is logged or sent anywhere.

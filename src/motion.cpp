@@ -55,7 +55,6 @@ static bool take(Frame& out) {
 
 // ---- starting and stopping --------------------------------------------------------------------
 static esp_ping_handle_t s_ping = nullptr;
-static wifi_ps_type_t s_psWas = WIFI_PS_MIN_MODEM;
 static bool s_running = false;
 
 // Why it can't run now, or "" when it can.
@@ -74,8 +73,8 @@ static bool start() {
   if (!s_ring) return false;
   s_head = s_tail = 0;
   memcpy(s_bssid, WiFi.BSSID(), 6);
-  esp_wifi_get_ps(&s_psWas);
-  esp_wifi_set_ps(WIFI_PS_NONE);                          // power saving skips frames between beacons
+  // WiFi power saving stays as it is: with Bluetooth on (the phone app), turning it off makes the
+  // WiFi driver abort and the board restart. The pings below keep the radio awake for the answers.
   wifi_csi_config_t cfg = {};
   cfg.lltf_en = true;                                     // the legacy field: every frame has it
   cfg.htltf_en = false;
@@ -85,7 +84,7 @@ static bool start() {
   cfg.manu_scale = false;
   if (esp_wifi_set_csi_config(&cfg) != ESP_OK || esp_wifi_set_csi_rx_cb(&onCsi, nullptr) != ESP_OK ||
       esp_wifi_set_csi(true) != ESP_OK) {
-    esp_wifi_set_ps(s_psWas);
+    esp_wifi_set_csi(false);
     logs.add(LOG_WARN, "motion: the wifi driver refused channel data");
     return false;
   }
@@ -110,7 +109,6 @@ static void stop() {
   if (s_ping) { esp_ping_stop(s_ping); esp_ping_delete_session(s_ping); s_ping = nullptr; }
   esp_wifi_set_csi(false);
   esp_wifi_set_csi_rx_cb(nullptr, nullptr);
-  esp_wifi_set_ps(s_psWas);
   s_running = false;
   logs.add(LOG_INFO, "motion: stopped");
 }
