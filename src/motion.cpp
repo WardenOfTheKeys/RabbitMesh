@@ -166,7 +166,7 @@ public:
     m.rssi = _rssi;
     strlcpy(m.via, wifi::ssid(), sizeof m.via);
     if (!s_running) strlcpy(m.warn, _warn.c_str(), sizeof m.warn);
-    else if (_d.state == Detector::NO_SIGNAL) strlcpy(m.warn, "the router isn't answering: too far, or busy", sizeof m.warn);
+    else if (_d.state == Detector::NO_SIGNAL) strlcpy(m.warn, "the router isn't answering", sizeof m.warn);
     m.sound = _sound;
     m.phase = now / 1000.0f;
     tooldraw::motion(g, nav.theme(), m);

@@ -791,72 +791,112 @@ struct MotionModel {
 template <class G>
 inline void motion(G& g, const Theme& t, const MotionModel& m) {
   char b[80];
-  int y = BODY_Y + 3;
-  // the room, in one word
+  const bool on = m.state != MotionModel::OFF;
   const bool moving = m.state == MotionModel::MOTION;
-  panel(g, t, 4, y, W - 8, 58, "ROOM", moving);
-  static const char* WORD[] = {"LEARNING", "STILL", "MOVEMENT", "NO SIGNAL", "NOT RUNNING"};
   const uint16_t wc = moving ? BAD : m.state == MotionModel::STILL ? GOOD : m.state == MotionModel::LEARNING ? WARN : t.dim;
-  g.setFont(&fonts::Font4);
-  g.setTextColor(wc, t.panel);
-  g.drawString(WORD[m.state], 12, y + 20);
-  if (moving) {                                     // a pulsing dot beside the word
-    const int r = 4 + (int)(2.5f * (sinf(m.phase * 8) * 0.5f + 0.5f));
-    g.fillCircle(12 + g.textWidth(WORD[m.state]) + 14, y + 32, r, BAD);
+
+  // The scope. One antenna can't tell where movement is, only that it is: so movement sends rings out
+  // all round, bigger and brighter the stronger it is, never a blip at a bearing it can't know.
+  const int R = 78, cx = 6 + R, cy = BODY_Y + 4 + R;
+  const uint16_t sc = mix(t.bg, t.panel, 0.8f);
+  g.fillCircle(cx, cy, R, moving ? mix(sc, BAD, 0.12f + 0.1f * (m.level > 2 ? 1 : m.level / 2)) : sc);
+  for (int k = 1; k <= 3; k++) g.drawCircle(cx, cy, R * k / 3, k == 3 ? t.line : mix(t.bg, t.line, 0.7f));
+  g.drawFastHLine(cx - R, cy, 2 * R, mix(t.bg, t.line, 0.6f));
+  g.drawFastVLine(cx, cy - R, 2 * R, mix(t.bg, t.line, 0.6f));
+  if (on) {
+    const float sw = m.phase * 2.2f;                       // the sweep, a fading wedge behind it
+    for (int k = 0; k < 14; k++) {
+      const float a = sw - k * 0.05f;
+      g.drawLine(cx, cy, cx + (int)(sinf(a) * R), cy - (int)(cosf(a) * R), mix(sc, wc, 0.5f * (1 - k / 14.0f)));
+    }
+    // pings: a slow, faint one when still; when moving, three at once, fast, as strong as the movement
+    const int rings = moving ? 3 : 1;
+    const float period = moving ? 1.2f : 2.5f;
+    for (int i = 0; i < rings; i++) {
+      float f = fmodf(m.phase / period + i / (float)rings, 1.0f);
+      const int r = 4 + (int)(f * (R - 5));
+      const float bright = (moving ? 0.95f : 0.45f) * (1 - f);
+      const uint16_t c = mix(sc, wc, bright);
+      g.drawCircle(cx, cy, r, c);
+      if (moving) { g.drawCircle(cx, cy, r - 1, c); if (m.level >= 1.5f) g.drawCircle(cx, cy, r - 2, c); }
+    }
   }
+  if (m.state == MotionModel::LEARNING)                    // learning: an arc round the rim fills up
+    for (float a = 0; a < m.learned * 2 * (float)M_PI; a += 0.02f)
+      for (int d = 0; d < 3; d++) g.drawPixel(cx + (int)(sinf(a) * (R - d)), cy - (int)(cosf(a) * (R - d)), WARN);
+  static const char* WORD[] = {"LEARNING", "STILL", "MOTION", "NO SIGNAL", "OFF"};
+  g.setFont(&fonts::Font4);
+  int th = 26;
+  if (g.textWidth(WORD[m.state]) > 2 * R - 30) { g.setFont(&fonts::Font2); th = 16; }
+  const int tw = g.textWidth(WORD[m.state]);
+  g.fillRoundRect(cx - tw / 2 - 5, cy - th / 2 - 3, tw + 10, th + 4, 3, sc);
+  g.setTextColor(wc);
+  g.drawString(WORD[m.state], cx - tw / 2, cy - th / 2);
+
+  // Beside it: when, how hard, the last minute
+  const int lx = cx + R + 8, lw = W - lx - 4;
+  int y = BODY_Y + 3;
+  panel(g, t, lx, y, lw, 58, "ROOM", moving);
   g.setFont(&fonts::Font0);
-  g.setTextColor(t.dim, t.panel);
-  if (m.state == MotionModel::LEARNING) snprintf(b, sizeof b, "learning the room: %lus", (unsigned long)m.learnLeftS);
-  else if (m.events && m.haveLast) snprintf(b, sizeof b, "%lu %s, last %lus ago", (unsigned long)m.events, m.events == 1 ? "time" : "times", (unsigned long)m.lastAgoS);
-  else if (m.state == MotionModel::OFF) b[0] = 0;
-  else snprintf(b, sizeof b, "nothing moved yet");
-  g.drawString(b, W - 12 - g.textWidth(b), y + 4);
+  g.setTextColor(t.txt, t.panel);
+  if (m.state == MotionModel::LEARNING) {
+    snprintf(b, sizeof b, "learning: %lus left", (unsigned long)m.learnLeftS);
+    fitString(g, b, lx + 6, y + 16, lw - 10);
+    g.setTextColor(t.dim, t.panel);
+    fitString(g, "set it down and keep", lx + 6, y + 30, lw - 10);
+    fitString(g, "still, or leave", lx + 6, y + 42, lw - 10);
+  } else if (m.events && m.haveLast) {
+    snprintf(b, sizeof b, "moved %lu %s", (unsigned long)m.events, m.events == 1 ? "time" : "times");
+    fitString(g, b, lx + 6, y + 16, lw - 10);
+    g.setTextColor(t.dim, t.panel);
+    snprintf(b, sizeof b, "last %lus ago", (unsigned long)m.lastAgoS);
+    fitString(g, b, lx + 6, y + 30, lw - 10);
+  } else if (on) {
+    fitString(g, "nothing moved yet", lx + 6, y + 16, lw - 10);
+  }
+  if (on && m.state != MotionModel::LEARNING) {
+    g.setTextColor(t.dim, t.panel);
+    fitString(g, "can't tell where", lx + 6, y + 42, lw - 10);
+  }
   y += 62;
 
-  // how hard it's moving: a bar, the line where movement starts at its middle (level 1)
+  // how hard: the white line is where movement starts (level 1)
+  g.drawRoundRect(lx, y, lw, 14, 3, t.line);
   if (m.state == MotionModel::LEARNING) {
-    g.drawRoundRect(4, y, W - 8, 14, 3, t.line);
-    g.fillRect(6, y + 2, (int)((W - 12) * m.learned), 10, WARN);
+    g.fillRect(lx + 2, y + 2, (int)((lw - 4) * m.learned), 10, WARN);
   } else {
-    g.drawRoundRect(4, y, W - 8, 14, 3, t.line);
     const float f = m.level / 2 > 1 ? 1 : m.level / 2;
-    const int bw = (int)((W - 12) * f);
-    if (bw > 0) g.fillRect(6, y + 2, bw, 10, m.level >= 1 ? BAD : m.level >= 0.7f ? WARN : GOOD);
-    g.drawFastVLine(4 + (W - 8) / 2, y - 2, 18, t.white);
+    const int bw = (int)((lw - 4) * f);
+    if (bw > 0) g.fillRect(lx + 2, y + 2, bw, 10, m.level >= 1 ? BAD : m.level >= 0.7f ? WARN : GOOD);
+    g.drawFastVLine(lx + lw / 2, y - 2, 18, t.white);
   }
   y += 18;
 
-  // the last minute: one bar a second, the line dashed
-  const int ph = 66;
-  panel(g, t, 4, y, W - 8, ph, "LAST MINUTE");
-  const int gx = 8, gw = W - 16, gy = y + 14, gh = ph - 18;
+  const int ph = BODY_Y + 4 + 2 * R - y + 1;
+  panel(g, t, lx, y, lw, ph, "LAST MINUTE");
+  const int bw = (lw - 8) / 60, gw = bw * 60, gx = lx + (lw - gw) / 2, gy = y + 14, gh = ph - 18;
   const int lineY = gy + gh / 2;
   for (int x = gx; x < gx + gw; x += 6) g.drawFastHLine(x, lineY, 3, mix(t.panel, t.white, 0.5f));
-  const int bw = gw / 60;
   for (int i = 0; i < 60; i++) {
     const float v = m.hist[i] / 2 > 1 ? 1 : m.hist[i] / 2;
     const int h = (int)(v * gh);
-    if (h <= 0) continue;
-    g.fillRect(gx + i * bw, gy + gh - h, bw - 1, h, m.hist[i] >= 1 ? BAD : mix(t.panel, t.green, 0.75f));
+    if (h > 0) g.fillRect(gx + i * bw, gy + gh - h, bw, h, m.hist[i] >= 1 ? BAD : mix(t.panel, t.green, 0.75f));
   }
-  y += ph + 4;
 
   // through what, how well
+  y = BODY_Y + 4 + 2 * R + 4;
   g.setFont(&fonts::Font0);
   if (m.warn[0]) {
-    alertBar(g, t, y, m.warn, WARN);
+    alertBar(g, t, y, m.warn, WARN, 18);
   } else {
     g.setTextColor(t.txt);
     snprintf(b, sizeof b, "via %s   %.0f frames/s   %d dBm", m.via, m.fps, m.rssi);
-    fitString(g, b, 6, y + 2, W - 12);
-    g.setTextColor(t.dim);
-    if (m.state == MotionModel::LEARNING) fitString(g, "set it down; keep still or leave while it learns", 6, y + 14, W - 12);
-    else fitString(g, "a guess from wifi echoes: best in a quiet room", 6, y + 14, W - 12);
+    fitString(g, b, 6, y + 4, W - 12);
   }
   g.setFont(&fonts::Font0);
   g.setTextColor(t.dim);
   snprintf(b, sizeof b, "c: learn the room again   s: sound %s", m.sound ? "off" : "on");
-  g.drawString(b, (W - g.textWidth(b)) / 2, H - 11);
+  g.drawString(b, (W - g.textWidth(b)) / 2, H - 10);
 }
 
 }  // namespace tooldraw
