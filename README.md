@@ -64,6 +64,7 @@ esptool.py --chip esp32s3 write_flash 0x10000 rabbitmesh-0.1.0-tdeck-update.bin 
 | `e` | **MECP** | emergency codes: write them, and get alerted by MAYDAY/URGENT |
 | `i` | **Field** | range test, SOS, breadcrumb trail |
 | `c` | **SD card** | what's on the card; look at or delete files; formats a card the T-Deck can't read |
+| `m` | **Motion** | WiFi sensing: learns your still room, then says when someone moves in it (needs your WiFi; a guess, not an alarm) |
 | `g` | **Game** | Burrow Breaker: knock down the server wall with the rabbit's hoverboard (see below) |
 | `o` | **More** | every other tool and setting |
 
@@ -184,4 +185,5 @@ GPL-3.0, like both projects it's built from.
 - [SquachWatch-CYD](https://github.com/skizzophrenic/SquachWatch-CYD) by skizzophrenic, GPL-3.0: Watch's signatures and their confidence grades, the Remote ID decoder, and the deauth-flood and evil-twin rules (`src/watch_core.h`), with the registry corrections to the Flock list. It credits flock-you, nite-oui-collection, DeFlockJoplin, all-cameras-are-beacons, OUI-SPY, [nyanBOX](https://github.com/jbohack/nyanBOX) (the AirTag patterns) and the furiousMAC continuity research
 - [flock-you](https://github.com/colonelpanichacks/flock-you) by colonelpanichacks, MIT (`licenses/flock-you-MIT.txt`): the Flock camera signatures and detection method in `src/flock_core.h`, built on research by @NitekryDPaul ([nite-oui-collection](https://github.com/nitekry/nite-oui-collection)) and DeFlockJoplin
 - [DeFlock](https://deflock.org) and [deflock-data](https://github.com/flockhopper3/deflock-data) (MIT): the camera map's source; the cameras themselves are © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL
+- [RuView](https://github.com/ruvnet/ruview) by ruvnet, MIT: the idea and method behind Motion (WiFi channel-state motion sensing: per-carrier amplitude spread against a learned still-room baseline), written afresh for the ESP32 in `src/motion_core.h`
 - [miniz](https://github.com/richgel999/miniz), MIT (`licenses/miniz-MIT.txt`): the gzip inflate the host tests use (the T-Deck uses the copy in the ESP32-S3 ROM)

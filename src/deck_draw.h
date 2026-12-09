@@ -75,7 +75,7 @@ inline void dashedH(G& g, int x, int y, int w, uint16_t c, int on = 3, int off =
 
 // ---- the hub ---------------------------------------------------------------------------------
 enum Icon : uint8_t { IC_RF = 0, IC_AIR, IC_RADAR, IC_TRIP, IC_WARDRIVE, IC_DISCOVER, IC_SNIFF, IC_FIELD, IC_MORE, IC_SPECTRUM, IC_MECP, IC_GPS,
-                      IC_FOX, IC_WIFI, IC_FLOCK, IC_DRIVE, IC_SD, IC_GAME };
+                      IC_FOX, IC_WIFI, IC_FLOCK, IC_DRIVE, IC_SD, IC_GAME, IC_MOTION };
 
 struct Tile {
   const char* title;
@@ -217,6 +217,15 @@ inline void icon(G& g, const Theme& t, uint8_t ic, int x, int y, uint16_t c, uin
       const float b = fabsf(sinf(phase * 2.2f));
       g.fillCircle(x + 6 + (int)(b * 8), y + 10 + (int)(b * 5), 1, t.white);
       g.fillRect(x + 4, y + 18, 12, 2, c);
+      break;
+    }
+    case IC_MOTION: {                                      // a figure in a room, the air rippling round it
+      const float w = sinf(phase * 3) * 0.5f + 0.5f;
+      g.drawCircle(x + 10, y + 11, 6 + (int)(w * 3), mix(t.panel, c2, 0.5f - w * 0.3f));
+      g.fillCircle(x + 10, y + 5, 2, c);                   // the head
+      g.drawLine(x + 10, y + 8, x + 10, y + 13, c);         // the body
+      g.drawLine(x + 10, y + 9, x + 7, y + 12, c); g.drawLine(x + 10, y + 9, x + 13, y + 11, c);
+      g.drawLine(x + 10, y + 13, x + 7, y + 18, c); g.drawLine(x + 10, y + 13, x + 13, y + 18, c);
       break;
     }
     case IC_GPS:                                           // a satellite

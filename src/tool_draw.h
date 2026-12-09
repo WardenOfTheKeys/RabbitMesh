@@ -770,4 +770,93 @@ inline void meshWd(G& g, const Theme& t, const MeshWdModel& m) {
   }
 }
 
+// ---- Motion (WiFi sensing, motion_core.h) ------------------------------------------------------
+struct MotionModel {
+  enum : uint8_t { LEARNING, STILL, MOTION, NO_SIGNAL, OFF };
+  uint8_t state = OFF;
+  float learned = 0;                // learning: 0..1
+  uint32_t learnLeftS = 0;
+  float level = 0;                  // score / threshold
+  float hist[60] = {};              // the last minute, newest last
+  uint32_t events = 0, lastAgoS = 0;
+  bool haveLast = false;
+  float fps = 0;
+  int rssi = 0;
+  char via[34] = "";                // the network it listens through
+  char warn[72] = "";               // why it isn't running
+  bool sound = true;
+  float phase = 0;
+};
+
+template <class G>
+inline void motion(G& g, const Theme& t, const MotionModel& m) {
+  char b[80];
+  int y = BODY_Y + 3;
+  // the room, in one word
+  const bool moving = m.state == MotionModel::MOTION;
+  panel(g, t, 4, y, W - 8, 58, "ROOM", moving);
+  static const char* WORD[] = {"LEARNING", "STILL", "MOVEMENT", "NO SIGNAL", "NOT RUNNING"};
+  const uint16_t wc = moving ? BAD : m.state == MotionModel::STILL ? GOOD : m.state == MotionModel::LEARNING ? WARN : t.dim;
+  g.setFont(&fonts::Font4);
+  g.setTextColor(wc, t.panel);
+  g.drawString(WORD[m.state], 12, y + 20);
+  if (moving) {                                     // a pulsing dot beside the word
+    const int r = 4 + (int)(2.5f * (sinf(m.phase * 8) * 0.5f + 0.5f));
+    g.fillCircle(12 + g.textWidth(WORD[m.state]) + 14, y + 32, r, BAD);
+  }
+  g.setFont(&fonts::Font0);
+  g.setTextColor(t.dim, t.panel);
+  if (m.state == MotionModel::LEARNING) snprintf(b, sizeof b, "learning the room: %lus", (unsigned long)m.learnLeftS);
+  else if (m.events && m.haveLast) snprintf(b, sizeof b, "%lu %s, last %lus ago", (unsigned long)m.events, m.events == 1 ? "time" : "times", (unsigned long)m.lastAgoS);
+  else if (m.state == MotionModel::OFF) b[0] = 0;
+  else snprintf(b, sizeof b, "nothing moved yet");
+  g.drawString(b, W - 12 - g.textWidth(b), y + 4);
+  y += 62;
+
+  // how hard it's moving: a bar, the line where movement starts at its middle (level 1)
+  if (m.state == MotionModel::LEARNING) {
+    g.drawRoundRect(4, y, W - 8, 14, 3, t.line);
+    g.fillRect(6, y + 2, (int)((W - 12) * m.learned), 10, WARN);
+  } else {
+    g.drawRoundRect(4, y, W - 8, 14, 3, t.line);
+    const float f = m.level / 2 > 1 ? 1 : m.level / 2;
+    const int bw = (int)((W - 12) * f);
+    if (bw > 0) g.fillRect(6, y + 2, bw, 10, m.level >= 1 ? BAD : m.level >= 0.7f ? WARN : GOOD);
+    g.drawFastVLine(4 + (W - 8) / 2, y - 2, 18, t.white);
+  }
+  y += 18;
+
+  // the last minute: one bar a second, the line dashed
+  const int ph = 66;
+  panel(g, t, 4, y, W - 8, ph, "LAST MINUTE");
+  const int gx = 8, gw = W - 16, gy = y + 14, gh = ph - 18;
+  const int lineY = gy + gh / 2;
+  for (int x = gx; x < gx + gw; x += 6) g.drawFastHLine(x, lineY, 3, mix(t.panel, t.white, 0.5f));
+  const int bw = gw / 60;
+  for (int i = 0; i < 60; i++) {
+    const float v = m.hist[i] / 2 > 1 ? 1 : m.hist[i] / 2;
+    const int h = (int)(v * gh);
+    if (h <= 0) continue;
+    g.fillRect(gx + i * bw, gy + gh - h, bw - 1, h, m.hist[i] >= 1 ? BAD : mix(t.panel, t.green, 0.75f));
+  }
+  y += ph + 4;
+
+  // through what, how well
+  g.setFont(&fonts::Font0);
+  if (m.warn[0]) {
+    alertBar(g, t, y, m.warn, WARN);
+  } else {
+    g.setTextColor(t.txt);
+    snprintf(b, sizeof b, "via %s   %.0f frames/s   %d dBm", m.via, m.fps, m.rssi);
+    fitString(g, b, 6, y + 2, W - 12);
+    g.setTextColor(t.dim);
+    if (m.state == MotionModel::LEARNING) fitString(g, "set it down; keep still or leave while it learns", 6, y + 14, W - 12);
+    else fitString(g, "a guess from wifi echoes: best in a quiet room", 6, y + 14, W - 12);
+  }
+  g.setFont(&fonts::Font0);
+  g.setTextColor(t.dim);
+  snprintf(b, sizeof b, "c: learn the room again   s: sound %s", m.sound ? "off" : "on");
+  g.drawString(b, (W - g.textWidth(b)) / 2, H - 11);
+}
+
 }  // namespace tooldraw

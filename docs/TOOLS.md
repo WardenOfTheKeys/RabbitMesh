@@ -6,7 +6,7 @@ Everything on the T-Deck's **Deck**, what each tool shows, its keys, and what to
 
 ## The Deck
 
-The deck is a hub of 14 tiles, three across. Each tile shows a live figure and its shortcut letter, and tools running in the background pulse. Open it with `t` on the home screen, the **Deck** card or dock button, or Tools > deck. Move with the trackball, tap a tile, or press its letter: `d` drive, `w` wardrive, `b` wifi/bt, `f` flock, `x` fox, `r` rf monitor, `s` spectrum, `a` airtime, `n` radar, `e` mecp, `i` field, `c` sd card, `g` game, `o` more (`1`–`9`/`0` open the first ten).
+The deck is a hub of 15 tiles, three across. Each tile shows a live figure and its shortcut letter, and tools running in the background pulse. Open it with `t` on the home screen, the **Deck** card or dock button, or Tools > deck. Move with the trackball, tap a tile, or press its letter: `d` drive, `w` wardrive, `b` wifi/bt, `f` flock, `x` fox, `r` rf monitor, `s` spectrum, `a` airtime, `n` radar, `e` mecp, `i` field, `c` sd card, `m` motion, `g` game, `o` more (`1`–`9`/`0` open the first ten).
 
 ![Deck](deck-hub.png)
 
@@ -25,9 +25,18 @@ The deck is a hub of 14 tiles, three across. Each tile shows a live figure and i
 | **Wardrive** | the mesh coverage survey: see [Wardrive](#wardrive-mesh-coverage) below | menu: start/stop, live view, show coverage, review a run |
 | **Field** | range test (a discover every few seconds, logged), SOS (a call for help on a channel every 5 minutes, after a 20-second countdown you can cancel), breadcrumb trail (with a way back to the start) | menu |
 | **SD card** | a card that's in but can't be read (exFAT, or a Mac format) says so and offers to format it as FAT32; how full the card is; what each tool saved (files and size per folder); the files newest first; a look at the start of one; delete a file or a folder's logs (each asks first) | press: open, backspace: back |
+| **Motion** | WiFi sensing: is anyone moving in the room? It reads how your WiFi router's signal reaches the device across 51 sub-channels (the WiFi chip's channel state information) and spots the ripples a person walking makes. It learns the still room for 30 s, then says **STILL** or **MOVEMENT**, with a level bar (the white line is where movement starts) and the last minute, a bar a second; a jingle when movement starts, and a count of how often. See below | `c` or press: learn the room again, `s`: sound |
 | **Game** | Burrow Breaker, a brick-breaker on the whole screen: the rabbit's hoverboard bats a data packet into a wall of servers. Five levels (Port Scan, Firewall, Carrot, Ears, Mainframe), then round again faster; steel plates take two hits; carrots drop power-ups (W wider board for 15 s, M three packets, S slower packet for 10 s, + a life). Three lives; the best score is kept across restarts. The mesh keeps running; the game pauses when the screen goes dark or another screen opens over it | roll / `a` `d` / a finger: move, press: launch, `p`: pause, `s`: sound, backspace: quit |
 | **More** | the full Tools list (Discover, GPS, settings and the rest) | |
 
+
+**Motion, what to know.**
+- **Needs your WiFi:** join a network first (Settings > WiFi). While it runs it pings the router 20 times a second so there's always something to read, and keeps WiFi power saving off; both go back when you leave the page.
+- **It's a guess, not an alarm system.** Set the device down and leave it still: moving it, or the router, looks like movement. It works best in a quiet room between you and the router; a fan, a pet, a busy network or a router that changes channel can trigger it, and a thick wall can hide someone. If it keeps calling movement in an empty room, press `c` to learn the room again.
+- **Shares the WiFi radio:** it won't run while Watch is listening or the WiFi/BT wardrive is on, and says which to stop. The mesh and the phone app carry on.
+- **Only movement:** the [RuView](https://github.com/ruvnet/ruview) project (MIT) this follows also reads breathing, heart rate and body pose, but that takes a computer doing the sums and several sensors; one handheld can only tell still from moving. Nothing is logged or sent anywhere.
+
+![Motion](tool-motion.png)
 
 **Packet log.** `l` on the RF Monitor writes every packet heard or sent to `/rabbit/packets/pk-<date>-<time>.csv`: `time_utc,uptime_ms,dir,type,route,hops,len,rssi_dbm,snr_db,lat,lon`. The RF Monitor's header shows LOG and the count while it runs.
 

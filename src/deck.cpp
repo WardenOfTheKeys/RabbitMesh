@@ -23,6 +23,7 @@
 #include "tzauto.h"
 #include "meshclock.h"
 #include "drive.h"
+#include "motion.h"
 #include "bricks.h"
 #include "watch.h"
 #include "sdview.h"
@@ -594,8 +595,8 @@ void openRadar() { nav.push(new RadarView()); }
 // The tiles, in hub order, with their shortcut letters (shown on each tile). Numbers 1-9 and 0
 // open the first ten as before.
 enum TileId : uint8_t { T_DRIVE, T_WARDRV, T_WIFI, T_FLOCK, T_FOX, T_RF, T_SPECTRUM, T_AIR,
-                        T_RADAR, T_MECP, T_FIELD, T_SD, T_GAME, T_MORE, T_COUNT };
-static const char TILE_KEY[T_COUNT] = {'d', 'w', 'b', 'f', 'x', 'r', 's', 'a', 'n', 'e', 'i', 'c', 'g', 'o'};
+                        T_RADAR, T_MECP, T_FIELD, T_SD, T_MOTION, T_GAME, T_MORE, T_COUNT };
+static const char TILE_KEY[T_COUNT] = {'d', 'w', 'b', 'f', 'x', 'r', 's', 'a', 'n', 'e', 'i', 'c', 'm', 'g', 'o'};
 
 class HubView : public View {
 public:
@@ -640,7 +641,7 @@ private:
 
   void refresh() { countNearby(); _sdText = sdview::tileText(); }
 
-  // Five rows of three (the last of two): driving, hunting, the radio, comms and the field, then the card, the game and the rest.
+  // Five rows of three: driving, hunting, the radio, comms and the field, then the card, WiFi motion, the game and the rest.
   void build(Tile* t) {
     setTile(t[T_DRIVE], "DRIVE", drive::tileText().c_str(), IC_DRIVE, drive::on(), TILE_KEY[T_DRIVE]);
     setTile(t[T_RF], "RF MON", "", IC_RF, false, TILE_KEY[T_RF]);
@@ -677,6 +678,7 @@ private:
     else if (flockhunt::mappedCount()) snprintf(t[T_FLOCK].stat, sizeof t[T_FLOCK].stat, "%lu mapped", (unsigned long)flockhunt::mappedCount());
     else snprintf(t[T_FLOCK].stat, sizeof t[T_FLOCK].stat, "trackers/cams");
     setTile(t[T_SD], "SD CARD", _sdText.c_str(), IC_SD, false, TILE_KEY[T_SD]);
+    setTile(t[T_MOTION], "MOTION", "wifi sensing", IC_MOTION, false, TILE_KEY[T_MOTION]);
     setTile(t[T_GAME], "GAME", "", IC_GAME, false, TILE_KEY[T_GAME]);
     if (bricks::best()) snprintf(t[T_GAME].stat, sizeof t[T_GAME].stat, "best %lu", bricks::best());
     else snprintf(t[T_GAME].stat, sizeof t[T_GAME].stat, "brick breaker");
@@ -696,6 +698,7 @@ private:
       case T_FIELD: field::openMenu(); break;
       case T_FLOCK: flockhunt::openMenu(); break;
       case T_SD: sdview::open(); break;
+      case T_MOTION: motion::open(); break;
       case T_GAME: bricks::open(); break;
       default: app::openTools(); break;
     }

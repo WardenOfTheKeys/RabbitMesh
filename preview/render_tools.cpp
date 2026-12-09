@@ -67,6 +67,23 @@ int main(int argc, char** argv) {
   strcpy(dm.files[2], "wigle  wigle-2026-12-03-1702.csv");
   strcpy(dm.files[3], "watch  watch-2026-12-03.csv"); strcpy(dm.files[4], "#upload the wigle file at wigle.net"); dm.nFiles = 5;
   clear(); drive(d, t, dm); save(d, "tool_drive_summary", t, "Drive summary");
+
+  // Motion: learning, still with an earlier burst in the minute, movement now, not running
+  {
+    MotionModel mo;
+    strcpy(mo.via, "home-net"); mo.fps = 19.6f; mo.rssi = -47;
+    mo.state = MotionModel::LEARNING; mo.learned = 0.4f; mo.learnLeftS = 18; mo.phase = 0.3f;
+    clear(); motion(d, t, mo); save(d, "tool_motion_learning", t, "Motion");
+    for (int i = 0; i < 60; i++) mo.hist[i] = 0.25f + 0.1f * sinf(i * 1.7f) + ((i > 20 && i < 31) ? 1.1f + 0.4f * sinf(i) : 0);
+    mo.state = MotionModel::STILL; mo.level = 0.3f; mo.events = 2; mo.haveLast = true; mo.lastAgoS = 29;
+    clear(); motion(d, t, mo); save(d, "tool_motion_still", t, "Motion");
+    for (int i = 50; i < 60; i++) mo.hist[i] = 1.3f + 0.5f * sinf(i * 0.9f);
+    mo.state = MotionModel::MOTION; mo.level = 1.6f; mo.events = 3; mo.lastAgoS = 0;
+    clear(); motion(d, t, mo); save(d, "tool_motion_moving", t, "Motion");
+    MotionModel off;
+    strcpy(off.warn, "stop the WiFi/BT wardrive first");
+    clear(); motion(d, t, off); save(d, "tool_motion_off", t, "Motion");
+  }
   dm.camMap = false; strcpy(dm.time, "1h20m"); strcpy(dm.moving, "53m"); dm.cams = 0;   // no camera map: the long-time case
   clear(); drive(d, t, dm); save(d, "tool_drive_summary_nomap", t, "Drive summary");
 

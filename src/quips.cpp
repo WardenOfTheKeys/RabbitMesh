@@ -278,13 +278,14 @@ static bool liveLine(int which, char* out, size_t cap) {
 }
 
 // Lines about the pager's own hardware (its wheel, being a pager) read wrong on
-// another board, which skips them.
+// another board (the T-Deck, the M9), which skips them.
 static bool fitsBoard(const char* q) {
 #if RABBITMESH
-  // The upstream lines about its sasquatch and its home turf aren't the rabbit's.
-  for (const char* w : {"squatch", "Inland Northwest"}) if (strcasestr(q, w)) return false;
+  // The upstream lines about its sasquatch and its home turf aren't the rabbit's, nor its
+  // Aurora theme (not offered here) or NFC (neither the T-Deck nor the M9 has it).
+  for (const char* w : {"squatch", "Inland Northwest", "Aurora", "NFC"}) if (strcasestr(q, w)) return false;
 #endif
-#if BOARD_HAS_TOUCH
+#if BOARD_HAS_TOUCH || INW_M9
   for (const char* w : {"pager", "wheel", "PCNT", "orange", "rotary"}) if (strcasestr(q, w)) return false;
 #endif
   return true;
