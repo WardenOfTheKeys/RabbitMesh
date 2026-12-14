@@ -899,4 +899,78 @@ inline void motion(G& g, const Theme& t, const MotionModel& m) {
   g.drawString(b, (W - g.textWidth(b)) / 2, H - 10);
 }
 
+// ---- what a drive found (finds.cpp): every network and device in a WiGLE log -----------------
+struct FindRow { char name[34] = ""; char sub[52] = ""; int rssi = -100; bool open = false, weak = false, ble = false; };
+struct FindsModel {
+  uint8_t list = 0;                 // 0 wifi, 1 open, 2 bluetooth
+  uint32_t count[3] = {};
+  char status[64] = "";             // the file, or "reading... 1200 rows"
+  char pos[16] = "";                // "3/412"
+  FindRow rows[5];
+  int nRows = 0, sel = -1;          // sel: which of rows is picked
+  char empty[48] = "";              // the list is empty: why
+};
+inline constexpr int FINDS_ROW_Y = BODY_Y + 36, FINDS_ROW_H = 30, FINDS_ROWS = 5;
+
+template <class G>
+inline void finds(G& g, const Theme& t, const FindsModel& m) {
+  char b[40];
+  int y = BODY_Y + 3;
+  static const char* TAB[] = {"WIFI", "OPEN", "BLUETOOTH"};
+  const int tw = (W - 16) / 3;
+  for (int i = 0; i < 3; i++) {
+    const int x = 4 + i * (tw + 4);
+    const bool on = i == m.list;
+    const uint16_t c = i == 1 ? WARN : t.green;
+    g.fillRoundRect(x, y, tw, 16, 3, on ? c : t.panel);
+    g.drawRoundRect(x, y, tw, 16, 3, on ? c : t.line);
+    g.setFont(&fonts::Font0);
+    g.setTextColor(on ? t.bg : t.dim, on ? c : t.panel);
+    snprintf(b, sizeof b, "%s %lu", TAB[i], (unsigned long)m.count[i]);
+    g.drawString(b, x + (tw - g.textWidth(b)) / 2, y + 4);
+  }
+  y += 20;
+  g.setFont(&fonts::Font0);
+  g.setTextColor(t.dim);
+  const int pw = m.pos[0] ? g.textWidth(m.pos) : 0;
+  if (pw) g.drawString(m.pos, W - 6 - pw, y + 2);
+  fitString(g, m.status, 6, y + 2, W - 18 - pw);
+
+  y = FINDS_ROW_Y;
+  if (!m.nRows) {
+    g.setFont(&fonts::Font2);
+    g.setTextColor(t.dim);
+    g.drawString(m.empty, (W - g.textWidth(m.empty)) / 2, y + 50);
+  }
+  for (int i = 0; i < m.nRows; i++) {
+    const FindRow& r = m.rows[i];
+    const int ry = y + i * FINDS_ROW_H;
+    const bool sel = i == m.sel;
+    panel(g, t, 4, ry, W - 8, FINDS_ROW_H - 3, nullptr, sel);
+    // the signal, right; an open network says so beside it
+    g.setFont(&fonts::Font2);
+    snprintf(b, sizeof b, "%d", r.rssi);
+    const int rw = g.textWidth(b);
+    g.setTextColor(r.weak ? t.dim : t.txt, t.panel);
+    g.drawString(b, W - 12 - rw, ry + 2);
+    int right = rw + 10;
+    if (r.open) {
+      g.setFont(&fonts::Font0);
+      const int cw = g.textWidth("OPEN") + 8;
+      chip(g, t, W - 12 - right - cw, ry + 4, "OPEN", WARN, true);
+      right += cw + 6;
+    }
+    g.setFont(&fonts::Font2);
+    g.setTextColor(sel ? t.white : r.open ? WARN : t.txt, t.panel);
+    fitName(g, r.name, 10, ry + 2, W - 24 - right);
+    g.setFont(&fonts::Font0);
+    g.setTextColor(t.dim, t.panel);
+    fitString(g, r.sub, 10, ry + 17, W - 20);
+  }
+  g.setFont(&fonts::Font0);
+  g.setTextColor(t.dim);
+  const char* hint = "</> or m: list   up/down: pick   press: details";
+  g.drawString(hint, (W - g.textWidth(hint)) / 2, H - 10);
+}
+
 }  // namespace tooldraw

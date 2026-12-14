@@ -65,7 +65,7 @@ int main(int argc, char** argv) {
   strcpy(dm.files[0], "track  trip-2026-12-03-1702.gpx");
   strcpy(dm.files[1], "mesh   wardrive-2026-12-03-1702.csv");
   strcpy(dm.files[2], "wigle  wigle-2026-12-03-1702.csv");
-  strcpy(dm.files[3], "watch  watch-2026-12-03.csv"); strcpy(dm.files[4], "#upload the wigle file at wigle.net"); dm.nFiles = 5;
+  strcpy(dm.files[3], "watch  watch-2026-12-03.csv"); strcpy(dm.files[4], "#press: see them; upload wigle at wigle.net"); dm.nFiles = 5;
   clear(); drive(d, t, dm); save(d, "tool_drive_summary", t, "Drive summary");
 
   // Motion: learning, still with an earlier burst in the minute, movement now, not running
@@ -83,6 +83,29 @@ int main(int argc, char** argv) {
     MotionModel off;
     strcpy(off.warn, "stop the WiFi/BT wardrive first");
     clear(); motion(d, t, off); save(d, "tool_motion_off", t, "Motion");
+  }
+  // What a drive found: all wifi, the open ones, bluetooth
+  {
+    FindsModel fm;
+    fm.count[0] = 412; fm.count[1] = 23; fm.count[2] = 96;
+    strcpy(fm.status, "wigle-20261214-093112.csv  1840 rows");
+    struct R { const char* n; const char* s; int r; bool o, b; } rs[] = {
+      {"Coffee Corner Guest", "OPEN  ch 6  x3  14 Dec 09:41", -52, true, false},
+      {"NETGEAR-5G-ext", "WPA2  ch 11  x1  14 Dec 09:33", -61, false, false},
+      {"(hidden network)", "WPA2/3  ch 1  x2  14 Dec 09:35", -66, false, false},
+      {"xfinitywifi", "OPEN  ch 1  x5  14 Dec 09:38", -71, true, false},
+      {"DIRECT-7F-HP OfficeJet", "WPA2  ch 6  x1  14 Dec 09:50", -88, false, false},
+    };
+    for (auto& r : rs) { FindRow& f = fm.rows[fm.nRows++]; strcpy(f.name, r.n); strcpy(f.sub, r.s); f.rssi = r.r; f.open = r.o; f.weak = r.r < -85; }
+    fm.sel = 0; strcpy(fm.pos, "1/412");
+    clear(); finds(d, t, fm); save(d, "tool_finds_wifi", t, "Found on the drive");
+    fm.list = 1; fm.nRows = 0; strcpy(fm.pos, "2/23");
+    struct R2 { const char* n; const char* s; int r; } os[] = {
+      {"Coffee Corner Guest", "OPEN  ch 6  x3  14 Dec 09:41", -52}, {"xfinitywifi", "OPEN  ch 1  x5  14 Dec 09:38", -71},
+      {"Library-Public", "OPEN  ch 11  x2  14 Dec 10:02", -77}, {"ATT-WIFI-guest", "OPEN  ch 6  x1  14 Dec 10:11", -90}};
+    for (auto& r : os) { FindRow& f = fm.rows[fm.nRows++]; strcpy(f.name, r.n); strcpy(f.sub, r.s); f.rssi = r.r; f.open = true; f.weak = r.r < -85; }
+    fm.sel = 1;
+    clear(); finds(d, t, fm); save(d, "tool_finds_open", t, "Found on the drive");
   }
   dm.camMap = false; strcpy(dm.time, "1h20m"); strcpy(dm.moving, "53m"); dm.cams = 0;   // no camera map: the long-time case
   clear(); drive(d, t, dm); save(d, "tool_drive_summary_nomap", t, "Drive summary");

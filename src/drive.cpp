@@ -13,6 +13,7 @@
 #include "needs.h"
 #include "ui.h"
 #include "tool_draw.h"
+#include "finds.h"
 
 extern LogStore logs;
 
@@ -161,7 +162,7 @@ static void fill(tooldraw::DriveModel& m, tooldraw::DriveModel::Page page) {
       if (path[0] && m.nFiles < 5) snprintf(m.files[m.nFiles++], sizeof m.files[0], "%s  %s", tag, fileOf(path).c_str());
     };
     file("track", s.trip); file("mesh ", s.wd); file("wigle", s.wigle); file("watch", s.watchLog);
-    if (s.wigle[0] && m.nFiles < 5) strlcpy(m.files[m.nFiles++], "#upload the wigle file at wigle.net", sizeof m.files[0]);
+    if (s.wigle[0] && m.nFiles < 5) strlcpy(m.files[m.nFiles++], "#press: see them; upload wigle at wigle.net", sizeof m.files[0]);
     if (!m.nFiles) snprintf(m.needs, sizeof m.needs, "nothing (%s)", needs::sdShort());
     return;
   }
@@ -196,11 +197,14 @@ static void fill(tooldraw::DriveModel& m, tooldraw::DriveModel::Page page) {
 class SummaryView : public View {
 public:
   void draw(Canvas& g) override {
-    drawHeader(g, "Drive summary", "");
+    drawHeader(g, "Drive summary", s_last.wigle[0] ? "press: what was found" : "");
     tooldraw::DriveModel m;
     fill(m, tooldraw::DriveModel::SUMMARY);
     tooldraw::drive(g, nav.theme(), m);
   }
+  // Every network and device the drive logged, on the device (no need to take the card out).
+  void press() override { finds::open(s_last.wigle, "Found on the drive"); }
+  void key(char k) override { if (k == 'v' || k == 'V') press(); }
   bool coasts() override { return false; }
 };
 static void showSummary() { nav.push(new SummaryView()); }

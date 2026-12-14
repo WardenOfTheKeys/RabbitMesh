@@ -6,6 +6,7 @@
 #include "dataio.h"
 #include "logstore.h"
 #include "ui.h"
+#include "finds.h"
 
 extern LogStore logs;
 
@@ -94,6 +95,8 @@ static void fileMenu(const String& path, uint32_t bytes) {
   m->rebuild = [](MenuView& v) {
     v.info("size", []() -> String { return size(s_bytes); });
     v.info("folder", []() -> String { return s_path.substring(0, s_path.lastIndexOf('/')); });
+    if (s_path.startsWith("/rabbit/wigle/") && s_path.endsWith(".csv"))
+      v.action("see what was found", [] { finds::open(s_path.c_str()); });
     v.action("look at the start of it", [] { viewFile(s_path); });
     v.action("delete it", [] {
       confirm("Delete this file?", baseName(s_path), [] {

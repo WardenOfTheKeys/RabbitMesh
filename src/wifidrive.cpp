@@ -1,5 +1,6 @@
 // RabbitMesh WiFi + Bluetooth wardrive (see wifidrive.h).
 #include "wifidrive.h"
+#include "finds.h"
 #include "watch.h"
 #include <WiFi.h>
 #include <vector>
@@ -472,6 +473,11 @@ void openMenu() {
     });
     v.action("live view", [] { livePage(); });
     v.action("follow one (with the direction arrow)", [] { followMenu(); });
+    v.action("what was found (this log)", [] {
+      if (!s_path[0]) { nav.toast("no log yet: it needs an sd card and a gps fix", 3000); return; }
+      flush();                                              // what's still waiting to be written, first
+      finds::open(s_path, "Found: wifi + bt");
+    });
     v.header("scan");
     v.toggle("wifi access points", [] { return s_wifiOn; }, [] { s_wifiOn = !s_wifiOn; savePrefs(); });
     v.toggle("bluetooth le devices", [] { return s_bleOn; }, [] { s_bleOn = !s_bleOn; savePrefs(); });
