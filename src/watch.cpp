@@ -668,6 +668,7 @@ public:
     tooldraw::SkimModel m;
     m.listening = _listening;
     m.secs = (now - _start) / 1000;
+    strlcpy(m.dev, BOARD_NAME, sizeof m.dev);
     for (int k = 0; k < _n; k++) {
       const Seen& s = tb[_idx[k]];
       m.rows[k].rssi = s.rssi;

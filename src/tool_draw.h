@@ -354,13 +354,14 @@ struct SkimRow { int rssi = -100; uint8_t close = 0; char name[28] = ""; };   //
 struct SkimModel {
   bool listening = true;
   uint32_t secs = 0;                // listening for
+  char dev[20] = "device";          // what to call this unit ("T-Deck", "ThinkNode M9")
   SkimRow rows[6];
   int n = 0, sel = 0;
 };
 
 template <class G>
 inline void skimmer(G& g, const Theme& t, const SkimModel& m) {
-  char b[48];
+  char b[48], holdbuf[48];
   int y = BODY_Y + 3;
   const uint8_t closest = m.n ? m.rows[0].close : 0;
   const char *head, *l1, *l2 = "";
@@ -368,7 +369,7 @@ inline void skimmer(G& g, const Theme& t, const SkimModel& m) {
   if (!m.listening) { c = WARN; head = "CAN'T LISTEN"; l1 = "bluetooth won't start"; }
   else if (m.n && closest == 2) { c = BAD; head = "DON'T USE IT"; l1 = "a serial module right at this spot"; l2 = "pay inside, and tell the staff"; }
   else if (m.n && closest == 1) { c = WARN; head = "CHECK AROUND"; l1 = "a serial module nearby, not at this spot"; l2 = "check the other pumps or readers"; }
-  else if (m.secs < 20) { c = t.txt; head = "LISTENING"; l1 = "hold the t-deck at the card reader"; }
+  else if (m.secs < 20) { c = t.txt; head = "LISTENING"; snprintf(holdbuf, sizeof holdbuf, "hold the %s at the card reader", m.dev); l1 = holdbuf; }
   else { c = GOOD; head = "LOOKS CLEAR"; l1 = "nothing suspicious heard here"; l2 = "classic-bt & cell skimmers can't be heard"; }
   g.fillRoundRect(4, y, W - 8, 72, 4, mix(t.panel, c, 0.12f));
   g.drawRoundRect(4, y, W - 8, 72, 4, c);
