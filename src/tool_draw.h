@@ -973,4 +973,130 @@ inline void finds(G& g, const Theme& t, const FindsModel& m) {
   g.drawString(hint, (W - g.textWidth(hint)) / 2, H - 10);
 }
 
+// ---- the Warren: the rabbit's level, badges and daily quests (warren.cpp) --------------------
+struct WarrenRow { char name[26] = ""; char sub[22] = ""; char right[12] = ""; bool got = false; uint8_t pct = 0; bool quest = false; };
+struct WarrenModel {
+  uint8_t tab = 0;                  // 0 rabbit, 1 badges, 2 quests
+  uint32_t level = 0, xpInto = 0, xpNext = 1, xpTotal = 0;
+  uint8_t mood = 0;
+  int badgeGot = 0, badgeTotal = 0;
+  char head[4][22] = {};            // rabbit tab headline tallies
+  int nHead = 0;
+  WarrenRow rows[6];
+  int nRows = 0, first = 0, total = 0, sel = -1;
+  char foot[40] = "";               // quests: "new quests tomorrow"
+};
+
+// A small rabbit face that shows the mood (0 sleepy, 1 calm, 2 curious, 3 excited).
+template <class G>
+inline void moodRabbit(G& g, const Theme& t, int cx, int cy, uint8_t mood, float phase) {
+  const uint16_t fur = t.white, in = mix(t.bg, BAD, 0.4f);
+  const int earH = mood == 3 ? 20 : mood == 0 ? 8 : 16;     // excited: ears up; sleepy: flat
+  const int earDrop = mood == 0 ? 10 : 0;
+  g.fillRoundRect(cx - 9, cy - 10 - earH + earDrop, 5, earH, 2, fur);
+  g.fillRoundRect(cx + 4, cy - 10 - earH + earDrop, 5, earH, 2, fur);
+  g.fillRoundRect(cx - 7, cy - 9 - earH + earDrop, 2, earH - 3, 1, in);
+  g.fillRoundRect(cx + 6, cy - 9 - earH + earDrop, 2, earH - 3, 1, in);
+  g.fillCircle(cx, cy, 11, fur);                            // head
+  const int eye = mood == 0 ? 1 : 2;                        // sleepy: slits
+  if (mood == 0) { g.drawFastHLine(cx - 6, cy - 1, 4, t.bg); g.drawFastHLine(cx + 3, cy - 1, 4, t.bg); }
+  else { g.fillCircle(cx - 4, cy - 1, eye, t.bg); g.fillCircle(cx + 4, cy - 1, eye, t.bg); }
+  g.fillCircle(cx, cy + 3, 2, mix(t.bg, BAD, 0.6f));        // nose
+  if (mood == 3) { const int w = (int)(sinf(phase * 8) * 2); g.drawLine(cx - 2, cy + 4, cx - 6, cy + 6 + w, t.dim); g.drawLine(cx + 2, cy + 4, cx + 6, cy + 6 - w, t.dim); }
+}
+
+template <class G>
+inline void warren(G& g, const Theme& t, const WarrenModel& m, float phase) {
+  char b[48];
+  int y = BODY_Y + 3;
+  static const char* TAB[] = {"RABBIT", "BADGES", "QUESTS"};
+  const int tw = (W - 16) / 3;
+  for (int i = 0; i < 3; i++) {
+    const int x = 4 + i * (tw + 4);
+    const bool on = i == m.tab;
+    g.fillRoundRect(x, y, tw, 16, 3, on ? t.green : t.panel);
+    g.drawRoundRect(x, y, tw, 16, 3, on ? t.green : t.line);
+    g.setFont(&fonts::Font0);
+    g.setTextColor(on ? t.bg : t.dim, on ? t.green : t.panel);
+    g.drawString(TAB[i], x + (tw - g.textWidth(TAB[i])) / 2, y + 4);
+  }
+  y += 22;
+
+  if (m.tab == 0) {                                         // the rabbit: level, XP, mood, tallies
+    const int ph = 70;
+    panel(g, t, 4, y, W - 8, ph, nullptr, m.mood == 3);
+    moodRabbit(g, t, 32, y + 32, m.mood, phase);
+    g.setFont(&fonts::Font4);
+    g.setTextColor(num(t), t.panel);
+    snprintf(b, sizeof b, "LEVEL %lu", (unsigned long)m.level);
+    g.drawString(b, 56, y + 6);
+    g.setFont(&fonts::Font0);
+    g.setTextColor(t.dim, t.panel);
+    static const char* MD[] = {"sleepy", "calm", "curious", "excited"};
+    snprintf(b, sizeof b, "%s   %d/%d badges", MD[m.mood & 3], m.badgeGot, m.badgeTotal);
+    g.drawString(b, 56, y + 30);
+    const int bx = 56, bw = W - bx - 12, by = y + 42;        // the XP bar to the next level
+    g.drawRoundRect(bx, by, bw, 9, 2, t.line);
+    const float f = m.xpNext ? (float)m.xpInto / m.xpNext : 0;
+    g.fillRect(bx + 1, by + 1, (int)((bw - 2) * (f > 1 ? 1 : f)), 7, GOOD);
+    snprintf(b, sizeof b, "%lu / %lu XP to level %lu", (unsigned long)m.xpInto, (unsigned long)m.xpNext, (unsigned long)(m.level + 1));
+    g.setTextColor(t.dim, t.panel);
+    g.drawString(b, bx, by + 12);
+    y += ph + 4;
+    panel(g, t, 4, y, W - 8, H - y - 6, "HEARD SO FAR");
+    for (int i = 0; i < m.nHead; i++) {
+      g.setFont(&fonts::Font2);
+      g.setTextColor(t.txt, t.panel);
+      g.drawString(m.head[i], 14 + (i % 2) * (W / 2 - 6), y + 18 + (i / 2) * 22);
+    }
+    return;
+  }
+
+  if (m.tab == 1) {                                         // badges: a ticked list
+    const int rh = 25;
+    for (int i = 0; i < m.nRows; i++) {
+      const WarrenRow& r = m.rows[i];
+      const int ry = y + i * rh;
+      panel(g, t, 4, ry, W - 8, rh - 3, nullptr, i == m.sel);
+      const uint16_t c = r.got ? GOOD : t.dim;
+      g.drawRoundRect(10, ry + 4, 13, 13, 2, c);
+      if (r.got) { g.drawLine(13, ry + 10, 16, ry + 14, GOOD); g.drawLine(16, ry + 14, 21, ry + 6, GOOD); }
+      g.setFont(&fonts::Font2);
+      g.setTextColor(r.got ? t.txt : t.dim, t.panel);
+      g.drawString(r.name, 32, ry + 1);
+      g.setFont(&fonts::Font0);
+      g.setTextColor(t.dim, t.panel);
+      g.drawString(r.sub, 32, ry + 15);
+    }
+  } else {                                                   // quests: name + reward, the count, a bar
+    const int rh = 44;
+    for (int i = 0; i < m.nRows; i++) {
+      const WarrenRow& r = m.rows[i];
+      const int ry = y + i * rh;
+      panel(g, t, 4, ry, W - 8, rh - 4, nullptr, false);
+      g.setFont(&fonts::Font2);
+      const char* rt = r.got ? "DONE" : r.right;
+      const int rtw = g.textWidth(rt);
+      g.setTextColor(r.got ? GOOD : t.txt, t.panel);
+      fitString(g, r.name, 10, ry + 2, W - 26 - rtw);
+      g.setTextColor(r.got ? GOOD : t.dim, t.panel);
+      g.drawString(rt, W - 12 - rtw, ry + 2);
+      g.setFont(&fonts::Font0);
+      g.setTextColor(t.dim, t.panel);
+      g.drawString(r.sub, 10, ry + 22);
+      const int bx = 10, bw = W - 20, by = ry + 32;
+      g.drawRoundRect(bx, by, bw, 7, 2, t.line);
+      g.fillRect(bx + 1, by + 1, (int)((bw - 2) * r.pct / 100.0f), 5, r.got ? GOOD : num(t));
+    }
+  }
+  if (!m.nRows) {
+    g.setFont(&fonts::Font2);
+    g.setTextColor(t.dim);
+    g.drawString("nothing yet", (W - g.textWidth("nothing yet")) / 2, y + 40);
+  }
+  g.setFont(&fonts::Font0);
+  g.setTextColor(t.dim);
+  if (m.foot[0]) g.drawString(m.foot, (W - g.textWidth(m.foot)) / 2, H - 10);
+}
+
 }  // namespace tooldraw

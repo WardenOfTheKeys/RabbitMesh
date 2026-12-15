@@ -6,7 +6,8 @@
 #include "logstore.h"
 #include "fieldtools.h"
 #include "wardrive.h"   // RabbitMesh
-#include "deck.h"       // RabbitMesh
+#include "deck.h"
+#include "warren.h"       // RabbitMesh
 #include "fx.h"
 #include "extport.h"
 #if BOARD_HAS_TOUCH
@@ -317,6 +318,7 @@ void gps() { gpsPage(); }
 void app::openTools() {
   auto* m = new MenuView("Tools");
   m->action("deck: rf monitor, airtime, radar", [] { deck::open(); });   // RabbitMesh
+  m->action("warren: the rabbit's level & badges", [] { warren::open(); });   // RabbitMesh
   m->header("mesh");
   m->action("advert: nearby (zero hop)", [] { nav.toast(g_node && g_node->advertZeroHop() ? "advert sent nearby" : "failed"); });
   m->action("advert: whole mesh (flood)", [] { nav.toast(g_node && g_node->advertFlood() ? "flood advert sent" : "failed"); });

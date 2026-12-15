@@ -1,5 +1,6 @@
 // RabbitMesh deck (see deck.h). Data and keys here; the look is deck_draw.h.
 #include "deck.h"
+#include "warren.h"
 #include "needs.h"
 #include <vector>
 #include <algorithm>
@@ -310,6 +311,7 @@ void tick() {
   watch::tick();
   spectrum::watch();
   mecp::tick();
+  warren::tick();
 }
 
 // ---- RF Monitor ----------------------------------------------------------------------------------

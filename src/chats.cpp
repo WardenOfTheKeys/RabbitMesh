@@ -10,6 +10,7 @@ void openChannelRegionScope(const uint8_t* secret16);   // settings_ui.cpp
 #include "notify.h"
 #include "fx.h"
 #include "chats.h"
+#include "warren.h"
 
 ConvKey g_openConv;                 // the thread on screen, for notification muting
 
@@ -277,6 +278,7 @@ public:
                                       g_node->name(), text, app::now());
       g_node->sendDM(pub, text, id);
     }
+    warren::countMessageSent();
     _compose = "";
     _sel = -1;
     _tAnchor = -1; _px = 0;

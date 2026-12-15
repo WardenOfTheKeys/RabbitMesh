@@ -44,6 +44,18 @@ The deck is a hub of 15 tiles, three across. Each tile shows a live figure and i
 
 ![Motion](tool-motion.png)
 
+**The Warren — your rabbit's level, badges and quests.** Tools > *warren*. The rabbit earns XP for what the Deck tools **hear** — never for transmitting anything. New WiFi networks and Bluetooth devices, cameras and trackers Watch spots, new mesh repeaters and contacts, miles wardriven, messages you send: each gives a little XP, the rabbit levels up (with a chime), and badges pop as you hit milestones. Three tabs:
+
+- **Rabbit** — your level, the XP bar to the next one, the rabbit's mood (it perks up when it's hearing a lot), and your running tallies.
+- **Badges** — 22 to earn (e.g. "Nosy Rabbit: hear 100 networks", "Not Today: catch a tracker following you"), ticked as you get them.
+- **Quests** — three each day, easy/medium/hard, that refresh at midnight; finishing one gives bonus XP.
+
+It all runs off the passive tools you're already using, so just driving and listening levels you up. Nothing is logged or sent; your level is kept on the device. Idea borrowed from the game layer of [M5PORKCHOP](https://github.com/0ct0sec/M5PORKCHOP) — the recon, the rabbit way (no attacks).
+
+| The rabbit | Quests |
+|---|---|
+| ![warren](tool-warren.png) | ![quests](tool-warren-quests.png) |
+
 **Packet log.** `l` on the RF Monitor writes every packet heard or sent to `/rabbit/packets/pk-<date>-<time>.csv`: `time_utc,uptime_ms,dir,type,route,hops,len,rssi_dbm,snr_db,lat,lon`. The RF Monitor's header shows LOG and the count while it runs.
 
 **WiFi + BT wardrive, what to know.**

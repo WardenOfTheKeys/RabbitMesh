@@ -107,6 +107,32 @@ int main(int argc, char** argv) {
     fm.sel = 1;
     clear(); finds(d, t, fm); save(d, "tool_finds_open", t, "Found on the drive");
   }
+  // The Warren: the rabbit's level, its badges, its daily quests
+  {
+    WarrenModel wm;
+    wm.level = 7; wm.xpInto = 180; wm.xpNext = 400; wm.xpTotal = 2130; wm.mood = 3;
+    wm.badgeGot = 9; wm.badgeTotal = 22;
+    strcpy(wm.head[0], "412 networks"); strcpy(wm.head[1], "3 cameras");
+    strcpy(wm.head[2], "7 trackers"); strcpy(wm.head[3], "12.4 mi driven"); wm.nHead = 4;
+    clear(); warren(d, t, wm, 0.4f); save(d, "tool_warren_rabbit", t, "The Warren");
+
+    wm.tab = 1; wm.total = 22;
+    struct B { const char* n; const char* h; bool g; } bs[] = {
+      {"First Sniff", "hear 10 wifi networks", true}, {"Nosy Rabbit", "hear 100 wifi networks", true},
+      {"Spotted", "spot your first camera", true}, {"Not Today", "catch a tracker following you", true},
+      {"Big Ears", "hear 1000 wifi networks", false}, {"Road Rabbit", "wardrive 10 miles", false}};
+    for (auto& x : bs) { WarrenRow& r = wm.rows[wm.nRows++]; strcpy(r.name, x.n); strcpy(r.sub, x.h); r.got = x.g; }
+    clear(); warren(d, t, wm, 0.4f); save(d, "tool_warren_badges", t, "The Warren");
+
+    wm.tab = 2; wm.nRows = 0;
+    struct Q { const char* n; const char* s; const char* rt; int pct; bool g; } qs[] = {
+      {"EASY \xE2\x80\x94 10 networks", "10 / 10", "+15 XP", 100, true},
+      {"MED \xE2\x80\x94 3 cameras", "1 / 3", "+50 XP", 33, false},
+      {"HARD \xE2\x80\x94 16000 metres", "9200 / 16000", "+150 XP", 57, false}};
+    for (auto& x : qs) { WarrenRow& r = wm.rows[wm.nRows++]; r.quest = true; strcpy(r.name, x.n); strcpy(r.sub, x.s); strcpy(r.right, x.rt); r.pct = x.pct; r.got = x.g; }
+    strcpy(wm.foot, "new quests each day");
+    clear(); warren(d, t, wm, 0.4f); save(d, "tool_warren_quests", t, "The Warren");
+  }
   dm.camMap = false; strcpy(dm.time, "1h20m"); strcpy(dm.moving, "53m"); dm.cams = 0;   // no camera map: the long-time case
   clear(); drive(d, t, dm); save(d, "tool_drive_summary_nomap", t, "Drive summary");
 
