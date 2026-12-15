@@ -627,11 +627,11 @@ inline void wifiBt(G& g, const Theme& t, const WifiBtModel& m) {
   snprintf(a, sizeof a, "%lu", (unsigned long)m.wifiN);
   snprintf(u, sizeof u, "%lu open", (unsigned long)m.openN);
   snprintf(b, sizeof b, "%lu in range", (unsigned long)m.wifiNow);
-  card(g, t, 4, y, c3, ch, "WIFI LOGGED", m.wifiOn ? a : "off", m.wifiOn ? num(t) : t.dim, m.wifiOn ? u : "", m.wifiOn ? b : "turned off",
+  card(g, t, 4, y, c3, ch, "WIFI HEARD", m.wifiOn ? a : "off", m.wifiOn ? num(t) : t.dim, m.wifiOn ? u : "", m.wifiOn ? b : "turned off",
        t.dim, WARN);
   snprintf(a, sizeof a, "%lu", (unsigned long)m.bleN);
   snprintf(b, sizeof b, "%lu in range", (unsigned long)m.bleNow);
-  card(g, t, 8 + c3, y, c3, ch, "BT LOGGED", m.bleOn ? a : "off", m.bleOn ? t.blue : t.dim, "", m.bleOn ? b : "turned off", t.dim);
+  card(g, t, 8 + c3, y, c3, ch, "BT HEARD", m.bleOn ? a : "off", m.bleOn ? t.blue : t.dim, "", m.bleOn ? b : "turned off", t.dim);
   snprintf(a, sizeof a, "%lu", (unsigned long)m.rows);
   card(g, t, 12 + 2 * c3, y, c3, ch, "ROWS SAVED", a, m.fileOk ? t.txt : WARN, "", m.file, m.fileOk ? t.dim : WARN);
   y += ch + 4;

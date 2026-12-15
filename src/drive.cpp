@@ -197,13 +197,14 @@ static void fill(tooldraw::DriveModel& m, tooldraw::DriveModel::Page page) {
 class SummaryView : public View {
 public:
   void draw(Canvas& g) override {
-    drawHeader(g, "Drive summary", s_last.wigle[0] ? "press: what was found" : "");
+    drawHeader(g, "Drive summary", wifidrive::sessionFinds() ? "press: what was found" : "");
     tooldraw::DriveModel m;
     fill(m, tooldraw::DriveModel::SUMMARY);
     tooldraw::drive(g, nav.theme(), m);
   }
-  // Every network and device the drive logged, on the device (no need to take the card out).
-  void press() override { finds::open(s_last.wigle, "Found on the drive"); }
+  // Every network and device the drive heard, on the device (no need to take the card out, and
+  // it works with no GPS fix too).
+  void press() override { finds::open(wifidrive::sessionFinds(), "Found on the drive"); }
   void key(char k) override { if (k == 'v' || k == 'V') press(); }
   bool coasts() override { return false; }
 };

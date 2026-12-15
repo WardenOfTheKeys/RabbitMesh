@@ -41,6 +41,15 @@ constexpr uint32_t WIFI_EVERY_MS = 8000, BLE_EVERY_MS = 10000, BLE_LISTEN_S = 3;
 constexpr uint32_t RESEEN_S = 60;            // a repeat row needs this long AND ...
 constexpr double RESEEN_MOVE_M = 50;          // ... this far from where its last row was
 constexpr size_t SEEN_SLOTS = 4096;          // per kind: 64 KB each, in PSRAM
+constexpr uint32_t FINDS_CAP = 4000;         // devices kept for "what was found" this run, in PSRAM
+
+// Everything heard this run (fix or not), one entry per address, so "what was found" can list it
+// on the device even with no GPS. Separate from the WiGLE file, which keeps positioned rows only.
+static findscore::Find* s_findMem = nullptr;
+static uint16_t* s_findIdx = nullptr;
+static uint32_t s_findIdxCap = 0;
+static findscore::Finds s_finds;
+static bool s_findsReady = false;
 
 static bool s_wifiOn = true, s_bleOn = true, s_loaded = false;
 static bool s_on = false, s_weRaisedWifi = false;
@@ -159,9 +168,10 @@ static void remember(bool ble, const uint8_t mac[6], int ch, int rssi, bool open
   s_recentNext = (s_recentNext + 1) % 6;
 }
 
-// One sighting: counted, and logged if it's new or due again.
+// One sighting: always counted and kept for "what was found"; written to the WiGLE upload file
+// only when there's a GPS position (WiGLE needs one for every row). `pos` is whether la/lo are real.
 static void sighting(bool ble, const uint8_t mac[6], const char* name, const char* caps, int ch, int freq, int mfgr,
-                     int rssi, bool open, double la, double lo, const char* when, bool randomAddr = false) {
+                     int rssi, bool open, bool pos, double la, double lo, const char* when, bool randomAddr = false) {
   Seen* seen = ble ? s_bleSeen : s_wifiSeen;
   const int r = seen->note(macKey(mac), millis() / 1000, RESEEN_S, la, lo, RESEEN_MOVE_M);
   if (r == 0) return;
@@ -172,14 +182,12 @@ static void sighting(bool ble, const uint8_t mac[6], const char* name, const cha
   }
   char m[18], line[256];
   macString(m, mac);
-  const int n = row(line, sizeof line, m, name, caps, when, ch, freq, rssi, la, lo, gps.fix().altitudeM,
-                    accuracyM(gps.fix().hdop, gps.fix().satellites), mfgr, ble);
-  if (n > 0) { s_buf += line; s_rows++; }
-}
-
-// Seen without a GPS fix: shown on the live page, not counted or logged (WiGLE needs a position).
-static void glimpse(bool ble, const uint8_t mac[6], int ch, int rssi, bool open, bool randomAddr, const char* name, int mfgr) {
-  remember(ble, mac, ch, rssi, open, randomAddr, name, mfgr);
+  const int n = row(line, sizeof line, m, name, caps, when, ch, freq, rssi, pos ? la : 0.0, pos ? lo : 0.0,
+                    gps.fix().altitudeM, accuracyM(gps.fix().hdop, gps.fix().satellites), mfgr, ble);
+  if (n > 0) {
+    if (pos) { s_buf += line; s_rows++; }       // the WiGLE upload file: positioned rows only
+    if (s_findsReady) s_finds.line(line);        // the on-device "what was found": everything heard (edits line in place)
+  }
 }
 
 static void bleDone(BLEScanResults) { s_bleDone = true; }
@@ -221,6 +229,14 @@ static void start() {
   if (!s_wifiMem || !s_bleMem) { nav.toast("out of memory"); return; }
   if (!s_wifiSeen) s_wifiSeen = new Seen(s_wifiMem, SEEN_SLOTS); else s_wifiSeen->clear();
   if (!s_bleSeen) s_bleSeen = new Seen(s_bleMem, SEEN_SLOTS); else s_bleSeen->clear();
+  if (!s_findMem) {                              // "what was found" table: one allocation, reused each run
+    s_findIdxCap = 1;
+    while (s_findIdxCap < FINDS_CAP * 2) s_findIdxCap <<= 1;
+    s_findMem = (findscore::Find*)heap_caps_malloc(sizeof(findscore::Find) * FINDS_CAP, MALLOC_CAP_SPIRAM);
+    s_findIdx = (uint16_t*)heap_caps_malloc(sizeof(uint16_t) * s_findIdxCap, MALLOC_CAP_SPIRAM);
+  }
+  s_findsReady = s_findMem && s_findIdx;
+  if (s_findsReady) s_finds.begin(s_findMem, FINDS_CAP, s_findIdx, s_findIdxCap);
   if (!openLog()) { s_path[0] = 0; nav.toast((String(needs::sdShort()) + ": scanning without a log").c_str(), 3000); }
   s_weRaisedWifi = false;
   if (s_wifiOn && !wifi::enabled()) {           // Squatch's wifi is off: bring the radio up just to scan
@@ -268,7 +284,7 @@ static void stop() {
 
 static bool s_fastBle = false;                // a skimmer check: Bluetooth every 3.5 s, not 10
 
-static void wifiTick(uint32_t now, bool have, double la, double lo, const char* when) {
+static void wifiTick(uint32_t now, bool pos, double la, double lo, const char* when) {
   if (!s_wifiOn) { s_wifiNote = "off"; return; }
   if (s_wifiScanning) {
     if (!s_wifiDoneEvt && now - s_wifiScanStart < 20000) return;   // still going (20 s: it never came back)
@@ -286,8 +302,7 @@ static void wifiTick(uint32_t now, bool have, double la, double lo, const char* 
       const int ch = WiFi.channel(i);
       watch::seenWifi(b, WiFi.SSID(i).c_str(), a != AUTH_OPEN, (int8_t)WiFi.RSSI(i), (uint8_t)ch);   // Watch hears it too
       noteCand(false, b, ch, WiFi.RSSI(i), false, WiFi.SSID(i).c_str(), -1);
-      if (have) sighting(false, b, WiFi.SSID(i).c_str(), authString(a), ch, wifiFreqMHz(ch), -1, WiFi.RSSI(i), a == AUTH_OPEN, la, lo, when);
-      else glimpse(false, b, ch, WiFi.RSSI(i), a == AUTH_OPEN, false, WiFi.SSID(i).c_str(), -1);
+      sighting(false, b, WiFi.SSID(i).c_str(), authString(a), ch, wifiFreqMHz(ch), -1, WiFi.RSSI(i), a == AUTH_OPEN, pos, la, lo, when);
     }
     WiFi.scanDelete();
     return;
@@ -305,7 +320,7 @@ static void wifiTick(uint32_t now, bool have, double la, double lo, const char* 
   }
 }
 
-static void bleTick(uint32_t now, bool have, double la, double lo, const char* when) {
+static void bleTick(uint32_t now, bool pos, double la, double lo, const char* when) {
   if (!s_bleOn) return;
   BLEScan* sc = BLEDevice::getScan();
   if (s_bleScanning) {
@@ -328,8 +343,7 @@ static void bleTick(uint32_t now, bool have, double la, double lo, const char* w
         const bool rnd = d.getAddressType() == BLE_ADDR_TYPE_RANDOM;
         watch::seenBle(mac, d.getAddressType() == BLE_ADDR_TYPE_PUBLIC, nm.c_str(), d.getPayload(), d.getPayloadLength(), (int8_t)d.getRSSI());
         noteCand(true, mac, 0, d.getRSSI(), rnd, nm.c_str(), mfgr);
-        if (have) sighting(true, mac, nm.c_str(), BLE_CAPS, 0, 0, mfgr, d.getRSSI(), false, la, lo, when, rnd);
-        else glimpse(true, mac, 0, d.getRSSI(), false, rnd, nm.c_str(), mfgr);
+        sighting(true, mac, nm.c_str(), BLE_CAPS, 0, 0, mfgr, d.getRSSI(), false, pos, la, lo, when, rnd);
       }
     }
     sc->clearResults();
@@ -373,13 +387,15 @@ void tick() {
   const uint32_t now = millis();
   double la = 0, lo = 0;
   char when[24] = "";
-  const bool have = fix(la, lo) && utc(when, sizeof when);
-  wifiTick(now, have, la, lo, when);
-  bleTick(now, have, la, lo, when);
+  const bool pos = fix(la, lo);                 // a position for the WiGLE file
+  utc(when, sizeof when);                       // a timestamp if the clock or GPS date is known (may stay empty)
+  wifiTick(now, pos, la, lo, when);
+  bleTick(now, pos, la, lo, when);
   if (now - s_flushAt > 5000 || s_buf.length() > 8192) flush();
 }
 
 void setRunning(bool on) { loadPrefs(); if (on && !s_on) start(); else if (!on && s_on) stop(); }
+const findscore::Finds* sessionFinds() { return (s_findsReady && s_finds.n) ? &s_finds : nullptr; }
 uint32_t openCount() { return s_openN; }
 uint32_t rowsLogged() { return s_rows; }
 const char* logPath() { return s_path; }
@@ -412,7 +428,7 @@ public:
     if (m.fileOk) strlcpy(m.file, file ? file + 1 : s_path, sizeof m.file);
     else snprintf(m.file, sizeof m.file, "no log: %s", needs::sdShort());
     auto note = [&](const String& n) { if (m.nNotes < 3) strlcpy(m.notes[m.nNotes++], n.c_str(), sizeof m.notes[0]); };
-    if (!m.fix) note(String("logging starts with a gps fix: ") + needs::gpsWait());
+    if (!m.fix) note(String("no gps: still listing what's around; the wigle upload file needs a fix"));
     if (s_wifiOn && s_wifiNote[0]) note(String("wifi: ") + s_wifiNote);
     if (s_bleOn && s_bleNote[0]) note(String("bluetooth: ") + s_bleNote);
     if (s_full) note(String("table full: ") + s_full + " not logged");
@@ -473,10 +489,9 @@ void openMenu() {
     });
     v.action("live view", [] { livePage(); });
     v.action("follow one (with the direction arrow)", [] { followMenu(); });
-    v.action("what was found (this log)", [] {
-      if (!s_path[0]) { nav.toast("no log yet: it needs an sd card and a gps fix", 3000); return; }
+    v.action("what was found (around you)", [] {
       flush();                                              // what's still waiting to be written, first
-      finds::open(s_path, "Found: wifi + bt");
+      finds::open(sessionFinds(), "Found: wifi + bt");       // everything heard this run, fix or not
     });
     v.header("scan");
     v.toggle("wifi access points", [] { return s_wifiOn; }, [] { s_wifiOn = !s_wifiOn; savePrefs(); });

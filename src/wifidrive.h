@@ -1,9 +1,10 @@
 // RabbitMesh WiFi + Bluetooth wardrive: classic wardriving with the T-Deck's own ESP32 radio,
 // alongside the mesh. While it runs it scans WiFi access points (every 8 s) and Bluetooth LE
-// devices (a 3 s listen every 10 s) and logs each one it sees, with the GPS position, to a
-// WiGLE CSV on the SD card (/rabbit/wigle/wigle-<date>-<time>.csv) that uploads to wigle.net
-// as it is. It scans with or without a GPS fix (the live page shows what's in range), but
-// nothing is logged without one.
+// devices (a 3 s listen every 10 s). Everything it hears is counted and kept on the device, so
+// "what was found" lists it whether or not there's a GPS fix. Each sighting that has a position
+// is also written to a WiGLE CSV on the SD card (/rabbit/wigle/wigle-<date>-<time>.csv) that
+// uploads to wigle.net as it is; without a fix it's still seen and listed, just not written to
+// that upload file (WiGLE needs a position for every row).
 //
 // A transmitter is logged when first seen, and again only after a minute AND 50 m of travel
 // (another vantage point for WiGLE to place it with; parked, it isn't logged over and over).
@@ -19,12 +20,16 @@
 // the Bluetooth stack first if it was parked with Bluetooth off (ble_up.h).
 #pragma once
 #include <Arduino.h>
+#include "finds_core.h"
 
 namespace wifidrive {
   void tick();                 // from deck::tick
   bool running();
-  uint32_t wifiCount();        // unique logged this run, or in range now if more (no fix yet)
+  uint32_t wifiCount();        // unique heard this run, or in range now if more
   uint32_t bleCount();
+  // Everything heard this run (one entry per address, strongest kept), fix or not, for "what was
+  // found". Lives until the next run starts; nullptr if nothing's been heard or there's no room.
+  const findscore::Finds* sessionFinds();
   void openMenu();
   // For Drive mode (drive.cpp).
   void setRunning(bool on);

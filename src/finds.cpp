@@ -100,6 +100,10 @@ public:
     _size = _f.size();
     _reading = true;
   }
+  // A table already built in memory (the wardrive's live session): no file, no allocation.
+  FindsView(const findscore::Finds* ext, const char* title) : _title(title), _live(true), _src(ext) {
+    buildLists();
+  }
   ~FindsView() override {
     if (_f) _f.close();
     free(_store);
@@ -120,11 +124,7 @@ public:
     if (!_f.available()) {
       _f.close();
       _reading = false;
-      for (uint8_t l = 0; l < findscore::L_COUNT; l++) {
-        _lists[l].resize(_t.n);
-        _lists[l].resize(findscore::build(_t, l, _lists[l].data(), _t.n));
-      }
-      if (_lists[0].empty() && !_lists[2].empty()) _list = 2;
+      buildLists();
       logs.add(LOG_INFO, "finds: %s: %lu wifi (%lu open), %lu bt from %lu rows", _path.c_str(), (unsigned long)_t.wifi,
                (unsigned long)_t.open, (unsigned long)_t.ble, (unsigned long)_t.rows);
     }
@@ -135,18 +135,19 @@ public:
     drawHeader(g, _title.c_str(), "");
     tooldraw::FindsModel m;
     m.list = _list;
-    m.count[0] = _t.wifi; m.count[1] = _t.open; m.count[2] = _t.ble;
+    m.count[0] = _src->wifi; m.count[1] = _src->open; m.count[2] = _src->ble;
     const char* file = strrchr(_path.c_str(), '/');
     file = file ? file + 1 : _path.c_str();
     if (_err.length()) snprintf(m.status, sizeof m.status, "%s", _err.c_str());
     else if (_reading) snprintf(m.status, sizeof m.status, "reading... %lu%%  %lu rows", (unsigned long)(_size ? _done * 100 / _size : 0), (unsigned long)_t.rows);
-    else if (_t.full) snprintf(m.status, sizeof m.status, "%s  first %lu shown", file, (unsigned long)_t.n);
-    else snprintf(m.status, sizeof m.status, "%s  %lu rows", file, (unsigned long)_t.rows);
+    else if (_live) snprintf(m.status, sizeof m.status, "heard around you  %lu wifi  %lu bt", (unsigned long)_src->wifi, (unsigned long)_src->ble);
+    else if (_src->full) snprintf(m.status, sizeof m.status, "%s  first %lu shown", file, (unsigned long)_src->n);
+    else snprintf(m.status, sizeof m.status, "%s  %lu rows", file, (unsigned long)_src->rows);
     const std::vector<uint16_t>& l = _lists[_list];
     if (!_reading && !_err.length()) {
       if (!l.empty()) snprintf(m.pos, sizeof m.pos, "%d/%u", _sel + 1, (unsigned)l.size());
       for (int i = 0; i < tooldraw::FINDS_ROWS && _first + i < (int)l.size(); i++) {
-        const Find& e = _t.f[l[_first + i]];
+        const Find& e = _src->f[l[_first + i]];
         tooldraw::FindRow& r = m.rows[m.nRows++];
         strlcpy(r.name, nameOf(e).c_str(), sizeof r.name);
         r.rssi = e.best;
@@ -159,7 +160,7 @@ public:
       }
       m.sel = _sel - _first;
     }
-    static const char* EMPTY[] = {"no wifi networks in this log", "no open networks: all locked", "no bluetooth devices in this log"};
+    static const char* EMPTY[] = {"no wifi networks heard", "no open networks: all locked", "no bluetooth devices heard"};
     strlcpy(m.empty, _err.length() ? "" : _reading ? "reading the log..." : EMPTY[_list], sizeof m.empty);
     tooldraw::drawName = drawUtf8;
     tooldraw::finds(g, nav.theme(), m);
@@ -179,7 +180,7 @@ public:
   }
   void press() override {
     const std::vector<uint16_t>& l = _lists[_list];
-    if (_sel >= 0 && _sel < (int)l.size()) detail(_t.f[l[_sel]]);
+    if (_sel >= 0 && _sel < (int)l.size()) detail(_src->f[l[_sel]]);
   }
   bool touch(const TouchEvent& e) override {
     if (e.type != TouchEvent::Tap) return false;
@@ -197,15 +198,23 @@ private:
   String _path, _title, _err;
   File _f;
   uint32_t _size = 0, _done = 0, _drawn = 0;
-  bool _reading = false;
+  bool _reading = false, _live = false;
   Find* _store = nullptr;
   uint16_t* _idx = nullptr;
   uint32_t _cap = 0, _idxCap = 0;
-  findscore::Finds _t;
+  findscore::Finds _t;                           // the table when reading a file
+  const findscore::Finds* _src = &_t;            // what the view reads (a file's _t, or a live table)
   std::vector<uint16_t> _lists[findscore::L_COUNT];
   uint8_t _list = 0;
   int _sel = 0, _first = 0;
 
+  void buildLists() {
+    for (uint8_t l = 0; l < findscore::L_COUNT; l++) {
+      _lists[l].resize(_src->n);
+      _lists[l].resize(findscore::build(*_src, l, _lists[l].data(), _src->n));
+    }
+    if (_lists[0].empty() && !_lists[2].empty()) _list = 2;   // only bluetooth: open on that tab
+  }
   void setList(int l) { _list = (uint8_t)l; _sel = _first = 0; dirty = true; }
   void select(int i) {
     const int n = (int)_lists[_list].size();
@@ -220,6 +229,11 @@ private:
 void open(const char* path, const char* title) {
   if (!path || !path[0]) { nav.toast("no wifi/bt log: it needs an sd card and a gps fix", 3000); return; }
   nav.push(new FindsView(path, title));
+}
+
+void open(const findscore::Finds* table, const char* title) {
+  if (!table || !table->n) { nav.toast("nothing heard yet: start scanning first", 3000); return; }
+  nav.push(new FindsView(table, title));
 }
 
 }  // namespace finds
