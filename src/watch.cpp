@@ -455,6 +455,15 @@ uint16_t following() {
   for (int i = 0; i < CAP; i++) if (t[i].used && !t[i].mine && watchcore::following(t[i].kind, t[i].flags, t[i].trail)) n++;
   return n;
 }
+// Forget every device heard so far and zero the counts, so the list starts fresh. Keeps your
+// settings, your own tags and the SD log; only the live in-memory list is wiped.
+void clear() {
+  if (s_seen) memset(s_seen, 0, sizeof(Seen) * CAP);
+  for (uint8_t g = 0; g < G_COUNT; g++) s_counts[g] = 0;
+  s_total = s_alerts = 0;
+  for (auto& r : s_recent) { r.at = 0; }       // let alerts fire fresh for devices heard again
+  s_recentNext = 0;
+}
 
 // ---- screens ---------------------------------------------------------------------------------------
 static String ago(uint32_t ms) {
@@ -719,6 +728,10 @@ void addMenuRows(MenuView& v) {
   v.header("what's around");
   v.action("watch live", [] { openLive(); });
   v.action("skimmer check (at a pump or atm)", [] { openSkimmerCheck(); });
+  if (total()) v.action("clear the list (start fresh)", [] {
+    confirm("Clear the watch list?", "forget every device heard so far and zero the counts. your tags, settings and the sd log are kept",
+            [] { clear(); nav.toast("watch list cleared"); });
+  });
   static const uint8_t G[] = {G_SURVEIL, G_TRACKER, G_ROOM, G_HACKER, G_DRONE, G_SKIMMER};
   for (uint8_t g : G) {
     v.submenu(groupName(g), [g] { openGroup(g); }, [g]() -> String {

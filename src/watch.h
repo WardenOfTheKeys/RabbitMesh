@@ -27,6 +27,7 @@ namespace watch {
   uint32_t count(uint8_t group);                          // watchcore::Group; seen this session
   uint32_t total();
   uint16_t following();                                   // trackers that look like they're following you now
+  void clear();                                           // forget every device heard so far, zero the counts
   uint32_t alertsGiven();
   const char* logPath();                                  // this session's log on the card, "" if none yet
   // What Watch made of this address, if it recognised it ("Ring camera", "AirTag / Find My"), or
