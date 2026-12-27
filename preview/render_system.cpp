@@ -9,6 +9,7 @@
 #include "rabbitmesh_face_draw.h"
 #include "deck_front.h"
 #include "tool_draw.h"
+#include "rabbitmesh_pages.h"
 #if !RM_SYSTEM_UI || !RM_THEMED_BOOT
 #error Use a supported RabbitMesh handheld profile
 #endif
@@ -54,13 +55,16 @@ static void locked(int theme,unsigned ms,const char*line="",int typed=99,int lif
 static void messages(bool home,int id=0,uint32_t ms=1400){
   prepare(id,!home,3);
   if(home)rmui::homeTop(g,t,"09:41","Sun Dec 27",38,true,true,ms);
-  else rmui::header(g,t,"Messages","3 unread");
+  else rmui::inboxTop(g,t,3,3,"");
   int h=home?34:44,y=home?65:42;
   rmui::recent(g,t,y,h,!home,"Harbor Mesh",10,"We are back on the air.","now",2,false);
   rmui::recent(g,t,y+h,h,false,"Scout",1,"Meet at the pier?","4m",1,true);
   rmui::recent(g,t,y+2*h,h,false,"Relay North",2,"Battery check looks good.","18m",0,false,"Muted");
   if(home)rmui::dock(g,t,0,3);
-  else rmui::recent(g,t,y+3*h,h,false,"New message",10,"Write a message or join a channel","",0,false);
+  else {
+    rmui::recent(g,t,y+3*h,h,false,"New message",rmui::ComposeRow,"Start a chat or join a channel","",0,false);
+    rmui::foot(g,t,"Type to find a chat",keypad?"Center  Open":"Tap or click to open");
+  }
 }
 static void tools(){
   prepare(0,true);Front m;
@@ -98,10 +102,7 @@ static void profile(){
 static void people(){
   prepare(0,true);
   rmui::header(g,t,"Contacts","38/38  type to find");
-  const Ink p(t);
-  box(g,8,45,90,20,t.line);box(g,106,45,106,20,t.line);
-  type(g,8,51,90,Tag,"show: All",white,t.line,Centre);
-  type(g,106,51,106,Tag,"sort: Recent",white,t.line,Centre);
+  rmui::filters(g,t,45,"All","Recent",-1);
   const char*names[]={"Scout","Relay North","Jetty","Blue Harbor","Lightship"};
   const char*route[]={"direct   0.4 mi","2 hops   6.2 mi","1 hop   1.7 mi","direct","3 hops   20 mi"};
   const char*ago[]={"now","1m","8m","17m","1h"};
@@ -270,6 +271,23 @@ static void lockAction(){
   puts("LockView, poke, quiet, birthday, dim sleep, unlock and both strip transitions passed.");
 }
 #include "render_flow.inc"
+// Discover nearby, the progress page and the SOS countdown, in every theme.
+static void pages(){
+  const char* names[]={"Hilltop RPT","Ghent Repeater","a1b2c3 (new)","Larchmont North Tower","Dock 12","Oak \xF0\x9F\x8C\xB3 Ridge","Pier"};
+  for(int id=0;id<9;id++){
+    const std::string n=std::to_string(id);
+    auto head=[&](const char*r){prepare(id,true);rmui::header(g,t,"Discover nearby",r);rmpage::discoverScope(g,t,60,140,54,id%2?-1:.7f);};
+    head("Listening 7s");
+    for(int i=0;i<7;i++){
+      rmpage::Answer a{names[i],9.f-4*i,6.f-3.5f*i,60+(int)(cosf(i*1.7f)*(12+5*i)),140+(int)(sinf(i*1.7f)*(12+5*i)),i==6?300u:9000u,i==1};
+      rmpage::discoverBlip(g,a);rmpage::discoverRow(g,t,60+22*i,a);
+    }
+    rmpage::discoverHead(g,t,7);rmpage::discoverFoot(g,t);save("discover-"+n);
+    head(keypad?"R: again":"Tap: again");rmpage::discoverNone(g,t,id%2);save("discover-none-"+n);
+    prepare(id,true);rmpage::progress(g,t,"downloading update",id*400000u,3204357);save("progress-"+n,false);
+    prepare(id,true);g.fillRect(0,18,320,222,rmpage::SOS_RED);rmpage::sos(g,7,"#hrmesh");save("sos-"+n);
+  }
+}
 int main(int argc,char**argv){
   assert(argc==2);dir=argv[1];assert(rmface::hit(160,120) && !rmface::hit(160,215) && !rmface::hit(85,120));
   for(int i=0;i<9;i++){
@@ -286,6 +304,7 @@ int main(int argc,char**argv){
   warrencompanion::draw(g,t,s,false);rmui::companionNav(g,t);save("companion");
   prepare(0,false);rmstart::goodbye(g,t,1220,380);save("off",false);
   lockAction();
+  pages();
   checkFlow();
   printf("%s system surfaces passed\n",keypad?"M9":"T-Deck");
 }

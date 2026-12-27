@@ -362,7 +362,7 @@ template<class G,class M> inline int meterPage(G&g,const Theme&t,const M&m){
   }
   if(m.have && m.peakLevel>0)g.fillRect(9+bound(int(m.peakLevel*302),0,300),146,2,16,white);
   // Keep the native fixed-height direction pane and touch tab coordinates intact.
-  g.fillRect(0,166,320,36,t.bg);
+  box(g,5,165,310,38,p.card);
   type(g,8,206,304,Text,m.note,m.noteWarn?gold:fog,p.bg);
   foot(g,p,m.sound?"M Mode   < > Target   S Mute   P Reset peak":"M Mode   < > Target   S Sound   P Reset peak");
   return 166;

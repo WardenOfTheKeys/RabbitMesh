@@ -2,6 +2,7 @@
 #include "themes.h"
 #include "deck_front.h"
 #include "tool_draw.h"
+#include "direction_draw.h"
 #include <cassert>
 #include <fstream>
 #include <iostream>
@@ -72,9 +73,10 @@ static void home(){
   assert(moved(2,0,-1)==Library && moved(Library,0,1)==2 && moved(1,0,1)==4);
 }
 static void pages();
+static void instruments();
 int main(int argc,char**argv){
   if(argc!=2)return 1;
-  folder=argv[1];home();pages();std::cerr<<"Tools preview checks passed\n";
+  folder=argv[1];home();pages();instruments();std::cerr<<"Tools preview checks passed\n";
 }
 
 static void pages(){
@@ -187,4 +189,97 @@ static void pages(){
       char stem[22];snprintf(stem,sizeof stem,"anim-%02d",j);save(stem);
     }
   }
+}
+
+// The instruments and safety pages (deck_scopes.h), in every state they have. "all" draws each
+// one in all nine themes: nothing may spill onto the status bar or out of its touch rows.
+static void walk(foxcore::Gradient& gr,uint32_t& now){                 // an L-shaped walk, louder to the north-east
+  now=1000;
+  for(int i=0;i<40;i++,now+=1000){
+    const double e=i<20?i*2.0:40,n=i<20?0:(i-20)*2.0;
+    gr.add(36.85+n/111320.0,-76.28+e/(111320.0*cos(36.85*M_PI/180)),-80+.2f*(e+n),now);
+  }
+}
+static void instruments(){
+  auto&g=display;
+  auto every=[&](const char*name,auto draw){
+    for(int id=0;id<9;id++){prepare(id);draw();save(id?std::string(name)+"-t"+std::to_string(id):std::string(name));}
+  };
+  // skimmer check
+  tooldraw::SkimModel s;s.secs=9;strcpy(s.dev,keypad?"ThinkNode M9":"T-Deck");
+  every("skim-listen",[&]{tooldraw::skimmer(g,theme,s);});
+  s.secs=41;every("skim-clear",[&]{tooldraw::skimmer(g,theme,s);});
+  s.n=6;for(int i=0;i<6;i++){s.rows[i].rssi=-52-7*i;s.rows[i].close=i<1?2:i<3?1:0;snprintf(s.rows[i].name,28,i?"A long serial module name %d":"HC-05",i);}
+  every("skim-here",[&]{tooldraw::skimmer(g,theme,s);});
+  s.sel=5;s.rows[0].close=1;prepare();tooldraw::skimmer(g,theme,s);save("skim-near");s.sel=0;s.rows[0].close=0;
+  s=tooldraw::SkimModel{};s.listening=false;prepare();tooldraw::skimmer(g,theme,s);save("skim-off");
+  // flock cameras
+  tooldraw::FlockModel f;strcpy(f.near1,"no camera map: menu > update camera map");
+  prepare();assert(tooldraw::flock(g,theme,f)==-1);save("cams-off");
+  f.listening=f.wifi=true;f.ch=6;prepare();assert(tooldraw::flock(g,theme,f)==-1);save("cams-wait");
+  f.heard=23;f.camLike=2;f.target=true;strcpy(f.what,"Flock camera: probe request");f.level=2;
+  strcpy(f.mac,"xx:xx:xx:4f:a1:07");f.dbm=-71;f.agoS=2;f.strength=.58f;f.vLevel=2;f.mapped=1204;
+  strcpy(f.verdict,"CONFIRMED: mapped camera 40 m away");strcpy(f.near1,"nearest 0.3 km NE: Flock Safety");
+  strcpy(f.near2,"faces SW   Town of Example Police");
+  foxcore::Gradient gr;foxcore::SmoothBearing sm;uint32_t now=0;walk(gr,now);
+  every("cams",[&]{int y=tooldraw::flock(g,theme,f);assert(y==110);g.setFont(&fonts::Font2);
+    dirdraw::draw(g,theme,10,y,312,gr,sm,true,true,now);});
+  f.level=1;f.vLevel=1;f.ble=true;f.wifi=false;strcpy(f.verdict,"not on the map: worth adding to OpenStreetMap");
+  foxcore::Gradient none;foxcore::SmoothBearing sn;
+  prepare();dirdraw::draw(g,theme,10,tooldraw::flock(g,theme,f),312,none,sn,false,true,now,7,21);save("cams-nogps");
+  // the pointer under the fox hunt's meter
+  tooldraw::FoxModel x;x.mode=2;strcpy(x.target,"CoffeeShop-Guest  ch 6");strcpy(x.pos,"2/9  </>");x.have=x.fresh=true;
+  x.avg=-64;x.last=-62;x.peak=-58;x.level=.62f;x.peakLevel=.71f;x.trend=1;x.agoS=1;
+  every("fox-way",[&]{int y=tooldraw::fox(g,theme,x);dirdraw::draw(g,theme,8,y,320,gr,sm,true,true,now);});
+  // motion
+  tooldraw::MotionModel m;using MM=tooldraw::MotionModel;
+  strcpy(m.via,"home-net");m.fps=19.6f;m.rssi=-47;m.phase=.9f;
+  m.state=MM::LEARNING;m.learned=.4f;m.learnLeftS=18;prepare();tooldraw::motion(g,theme,m);save("motion-learn");
+  for(int i=0;i<60;i++)m.hist[i]=.25f+.1f*sinf(i*1.7f)+((i>20&&i<31)?1.1f+.4f*sinf(i):0);
+  m.state=MM::STILL;m.level=.3f;m.events=2;m.haveLast=true;m.lastAgoS=29;every("motion-still",[&]{tooldraw::motion(g,theme,m);});
+  for(int i=50;i<60;i++)m.hist[i]=1.3f+.5f*sinf(i*.9f);
+  m.state=MM::MOTION;m.level=1.6f;m.events=3;m.lastAgoS=0;every("motion-moving",[&]{tooldraw::motion(g,theme,m);});
+  m.state=MM::NO_SIGNAL;strcpy(m.warn,"the router isn't answering");prepare();tooldraw::motion(g,theme,m);save("motion-nosignal");
+  m=MM{};strcpy(m.warn,"stop the WiFi/BT wardrive first");prepare();tooldraw::motion(g,theme,m);save("motion-off");
+  // airtime
+  deckcore::Airtime air;
+  for(int k=0;k<600;k+=10){air.add(1000+k,250+200*sinf(k*.02f)+(k*7919%300),false);if(k%40==0)air.add(1000+k,70,true);}
+  deckdraw::AirModel am;am.a=&air;am.nowS=1600;am.load1=air.loadPct(1600,6);am.load10=air.loadPct(1600,59);am.peak=air.peakPct();
+  am.txPct10=.12f;strcpy(am.radio,"20 B = 41 ms on air");
+  every("air",[&]{airPage(g,theme,am);});
+  am.duty=10;am.load1=34;prepare();airPage(g,theme,am);save("air-duty");
+  deckcore::Airtime quiet;am=deckdraw::AirModel{};am.a=&quiet;prepare();airPage(g,theme,am);save("air-quiet");
+  // radar
+  deckdraw::Blip bl[8]={};
+  const char*nm[]={"Hilltop RPT","Ocean View Rm","WardenBase","Ghent Repeater","Larchmont","NorfolkSensor","Dock 12","CBBT Relay"};
+  const uint8_t ty[]={2,3,1,2,1,4,1,2};
+  const double di[]={420,900,1150,1600,2300,3100,4200,9000},br[]={40,300,170,95,220,10,130,60};
+  for(int i=0;i<8;i++){strcpy(bl[i].name,nm[i]);bl[i].type=ty[i];bl[i].dist=di[i];bl[i].brg=br[i];
+    bl[i].eastM=di[i]*sin(br[i]*M_PI/180);bl[i].northM=di[i]*cos(br[i]*M_PI/180);}
+  deckdraw::RadarModel r;r.b=bl;r.n=8;r.sel=1;r.rangeM=deckcore::radarRange(2300,true);r.haveMe=true;r.sweep=1.2f;
+  every("radar",[&]{radarPage(g,theme,r);});
+  r=deckdraw::RadarModel{};prepare();radarPage(g,theme,r);save("radar-empty");
+  // spectrum
+  static speccore::Sweep sw;sw.reset();
+  deckdraw::SpecModel sp;sp.s=&sw;sp.meshMHz=910.525f;sp.span=speccore::makeSpan(910.525f,24);
+  for(int q=0;q<speccore::WF_ROWS+4;q++)for(int i=0;i<speccore::BINS;i++){
+    const float mhz=sp.span.freq(i);int v=-120+int((i*7919+q*104729)%5);
+    if(fabsf(mhz-910.525f)<.1f&&(q%5==1||q%7==3))v=-84+(q%3)*4;
+    if(fabsf(mhz-915.f)<.08f)v=-76;
+    if(mhz>902.2f&&mhz<903.6f&&q%9<4)v=-100+(i%3);
+    sw.put(sw.pos,v);sw.next();
+  }
+  sp.cursor=sp.span.bin(915.f);sp.owns=true;every("spectrum",[&]{spectrumPage(g,theme,sp);});
+  sp.cursor=speccore::BINS-1;sp.owns=false;sp.frozen=true;prepare();spectrumPage(g,theme,sp);save("spectrum-held");
+  sp=deckdraw::SpecModel{};sp.s=&sw;prepare();spectrumPage(g,theme,sp);save("spectrum-none");
+  // MECP
+  deckdraw::MecpItem it[4]={};
+  const char*raw[]={"MECP/0/M01 S01 P05 3pax 36.8500,-76.2800 trail washed out","MECP/1/T01 T04 36.9101,-76.1922","MECP/3/L07 L15","MECP/1/M01 M02 M03 T01 T04 S01 S02 L07 12pax 36.8500,-76.2800 bridge is out, take the north road and bring rope, water and blankets"};
+  const char*from[]={"Hilltop in #hrmesh","Ghent RPT in #757","you in #hrmesh","A long sender name here in #a-long-channel"};
+  const char*age[]={"2m","41m","3h","12d"};
+  for(int i=0;i<4;i++){mecpcore::Decoded d;mecpcore::decode(raw[i],d);it[i].sev=d.sev;strcpy(it[i].words,d.words);
+    snprintf(it[i].from,sizeof it[i].from,"%s",from[i]);strcpy(it[i].age,age[i]);it[i].hasPos=d.hasPos;}
+  deckdraw::MecpModel me;me.items=it;me.n=4;every("mecp",[&]{mecpPage(g,theme,me);});
+  me.sel=3;me.first=1;assert(length(Text,it[3].words)>540);prepare();mecpPage(g,theme,me);save("mecp-last");
+  me=deckdraw::MecpModel{};prepare();mecpPage(g,theme,me);save("mecp-empty");
 }

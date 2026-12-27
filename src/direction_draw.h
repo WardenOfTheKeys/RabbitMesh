@@ -6,6 +6,7 @@
 #pragma once
 #include <ctype.h>
 #include "fox_core.h"
+#include "deck_scopes.h"
 
 namespace dirdraw {
 
@@ -31,6 +32,13 @@ inline int draw(G& g, const T& t, int x, int y, int screenW, const foxcore::Grad
     for (char* p = word; *p; p++) *p = (char)toupper((unsigned char)*p);
     snprintf(l1, sizeof l1, "GO %s", word);
     snprintf(l2, sizeof l2, "toward %s, +%.1f dB/10 m, up = ahead", compass8(sm.deg()), s10);
+#if RM_TOOLS_UI
+    if (rabbitScene(t.scene)) {
+      l2[0] -= 32;                                         // "Toward"
+      rmtools::pointer(g, t, x, y, screenW - x, rmtools::Ink(t).card, true, rel * (float)M_PI / 180.0f, l1, l2, rmtools::mint);
+      return y + 38;
+    }
+#endif
     // the arrow: up is the way you're walking
     const int cx = x + 15, cy = y + 17, r = 14;
     const float a = rel * (float)M_PI / 180.0f;
@@ -56,8 +64,8 @@ inline int draw(G& g, const T& t, int x, int y, int screenW, const foxcore::Grad
   } else {
     if (!gpsFix) {
       snprintf(l1, sizeof l1, "direction: waiting for a gps fix");
-      if (satsHeard) snprintf(l2, sizeof l2, "hearing %u sats, best %u: %s", (unsigned)satsHeard, (unsigned)bestSignal,
-                              bestSignal >= 35 ? "should fix soon" : "too weak: open sky helps");
+      if (satsHeard) snprintf(l2, sizeof l2, "%u sats heard, best %u: %s", (unsigned)satsHeard, (unsigned)bestSignal,
+                              bestSignal >= 35 ? "should fix soon" : "needs open sky");
       else snprintf(l2, sizeof l2, "hearing no satellites: go outside");
     }
     else if (!haveReadings || why == Gradient::FEW) { snprintf(l1, sizeof l1, "direction: gathering readings"); snprintf(l2, sizeof l2, "keep moving while it hears the target"); }
@@ -66,6 +74,14 @@ inline int draw(G& g, const T& t, int x, int y, int screenW, const foxcore::Grad
     else { snprintf(l1, sizeof l1, "direction: signal too even here"); snprintf(l2, sizeof l2, "keep moving, or get closer"); }
     g.setTextColor(t.dim);
   }
+#if RM_TOOLS_UI
+  if (rabbitScene(t.scene)) {
+    if (l1[0] >= 'a' && l1[0] <= 'z') l1[0] -= 32;       // these pages start a line with a capital
+    if (l2[0] >= 'a' && l2[0] <= 'z') l2[0] -= 32;
+    rmtools::pointer(g, t, x, y, screenW - x, rmtools::Ink(t).card, false, 0, l1, l2, ok ? rmtools::mint : rmtools::fog);
+    return y + 38;
+  }
+#endif
   g.drawString(l1, x, y);
   g.setTextColor(t.dim);
   g.drawString(l2, x, y + 17);

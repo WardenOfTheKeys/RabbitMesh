@@ -15,6 +15,7 @@
 #include "backlight.h"    // the board's Backlight and the idle dimmer (dimmer.idleFor, wake)
 #include "ui.h"
 #include "deck_draw.h"
+#include "deck_scopes.h"
 
 extern RADIO_CLASS radio;      // variants/inw_tdeck/target.cpp
 extern LogStore logs;
@@ -127,6 +128,9 @@ public:
     deckdraw::SpecModel m;
     m.s = s_sw; m.span = s_span; m.spanMHz = SPANS[s_spanIdx]; m.meshMHz = meshMHz();
     m.cursor = _cursor; m.frozen = _hold; m.owns = s_owns; m.phase = millis() / 1000.0f;
+#if RM_TOOLS_UI
+    if (rabbitScene(nav.theme().scene)) { rmtools::spectrumPage(g, nav.theme(), m); return; }
+#endif
     deckdraw::spectrum(g, t, m);
   }
   // Left/right: the cursor. Up/down: the span. Press: hold the picture and give the mesh

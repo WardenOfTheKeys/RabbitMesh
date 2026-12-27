@@ -22,10 +22,10 @@ inline uint16_t mix565(uint16_t a, uint16_t b, float f) {
 }
 constexpr uint16_t C_WHITE = 0xFFFF, C_LAVENDER = 0xAC9A, C_PANEL = 0x1045, C_PURPLE = 0x6150;
 
-// The sparks: a handful of magenta squares thrown from each block that breaks. Kept by the
-// screen (it's only looks), fed from Game::burst.
+// Lightweight sparks inherit the broken server's colour. The classic renderer
+// retains its original palette. Motion uses game time and freezes on pause.
 struct Sparks {
-  struct P { float x, y, vx, vy, life; };
+  struct P { float x, y, vx, vy, life; uint8_t kind; };
   P p[48];
   uint32_t seed = 0x9E3779B9u;
   Sparks() { for (auto& q : p) q.life = 0; }
@@ -35,6 +35,7 @@ struct Sparks {
       int made = 0;
       for (auto& q : p) {
         if (q.life > 0) continue;
+        q.kind=g.burst[i].kind;
         q.x = g.burst[i].x + (rnd() - 0.5f) * BW * 0.8f; q.y = g.burst[i].y + (rnd() - 0.5f) * BH;
         q.vx = (rnd() - 0.5f) * 90; q.vy = (rnd() - 0.7f) * 70; q.life = 0.35f + rnd() * 0.35f;
         if (++made == 8) break;

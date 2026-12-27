@@ -388,4 +388,7 @@ void open() { if (!s_loaded) load(); nav.push(new WarrenView()); }
 #if RM_WARREN_COMPANION
 #include "rabbitmesh_splash.h"
 #include "rabbitmesh_face_draw.h"
+#if RM_SYSTEM_UI
+#include "bricks_scene.h"
+#endif
 #endif

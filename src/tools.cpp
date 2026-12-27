@@ -7,6 +7,7 @@
 #include "fieldtools.h"
 #include "wardrive.h"   // RabbitMesh
 #include "deck.h"
+#include "rabbitmesh_pages.h"
 #include "build_tag.h"
 #include "warren.h"       // RabbitMesh
 #include "fx.h"
@@ -91,11 +92,34 @@ public:
     const uint32_t age = millis() - _started;
     const bool live = age < LISTEN_MS;
     char right[32];
-    snprintf(right, sizeof(right), live ? "listening %lus" : BOARD_HAS_TOUCH ? "done  tap: again" : "done  r = rescan",
+    snprintf(right, sizeof(right), live ? (RM_SYSTEM_UI ? "Listening %lus" : "listening %lus")
+                                        : RM_SYSTEM_UI ? (BOARD_HAS_TOUCH ? "Tap: again" : "R: again")
+                                        : BOARD_HAS_TOUCH ? "done  tap: again" : "done  r = rescan",
              (unsigned long)((LISTEN_MS - min(age, LISTEN_MS)) / 1000 + 1));
     drawHeader(g, "Discover nearby", right);
     const int n = g_node ? g_node->discoveredCount : 0;
 
+#if RM_SYSTEM_UI
+    rmpage::discoverScope(g, t, RX, RY, RR, live ? age * 6.2832f / 1700.0f : -1);
+    const int top = firstRow(n);
+    auto answer = [&](int i, char* nm, size_t cap) {
+      const DiscoverHit& h = g_node->discovered[i];
+      ContactInfo* c = g_node->contact(h.pub);
+      if (c) strlcpy(nm, c->name, cap);
+      else snprintf(nm, cap, "%02x%02x%02x (new)", h.pub[0], h.pub[1], h.pub[2]);
+      rmpage::Answer a{nm, h.theirSnr4 / 4.0f, h.ourSnr4 / 4.0f, 0, 0, (uint32_t)(millis() - h.at), i == _focus};
+      blipPos(h, a.x, a.y);
+      return a;
+    };
+    char nm[36];
+    for (int pass = 0; pass < 2; pass++)                   // the picked answer last, on top
+      for (int i = 0; i < n; i++) if ((i == _focus) == (pass == 1)) rmpage::discoverBlip(g, answer(i, nm, sizeof(nm)));
+    if (!n) { rmpage::discoverNone(g, t, live); return; }
+    rmpage::discoverHead(g, t, n);
+    for (int i = top; i < n && i < top + 7; i++) rmpage::discoverRow(g, t, L::BODY_Y + 18 + (i - top) * 22, answer(i, nm, sizeof(nm)));
+    rmpage::discoverFoot(g, t);
+    return;
+#endif
     // The scope on the left: a sweep while listening, a blip for each answer.
     fx::radar(g, RX, RY, RR, live ? age * 6.2832f / 1700.0f - 1.5708f : -1);
     for (int i = 0; i < n; i++) {

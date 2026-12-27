@@ -81,9 +81,19 @@ Each tool says what it's waiting for, such as `needs: gps fix ok, sd card NO`. T
 
 ### Burrow Breaker
 
-![Burrow Breaker](docs/burrow-breaker.png)
+![Burrow Breaker on the two handhelds](docs/rm-ui-burrow.png)
+Play **Burrow Breaker** from the Deck. Your rabbit pilots a hoverboard through eight boards, then the cycle speeds up. The game uses the active RabbitMesh theme. A solid metal panel needs two hits. Break several blocks between paddle contacts to build a bonus up to 5×. Catch carrots for a wider board (W), up to three balls (M), slow motion (S) or another life (+).
 
-A brick-breaker for the downtime. The rabbit's bunny-eared hoverboard bats a data packet into a wall of servers, five levels of it, then round again faster. Steel plates take two hits. Broken blocks sometimes drop a carrot: **W** a wider board, **M** three packets, **S** a slower packet, **+** a life. Roll the trackball (or `a` / `d`, or a finger on the screen) to move, press to launch, `p` to pause, `s` for sound, backspace to quit. Your best score is kept. The mesh carries on while you play: messages arrive as usual, and the game pauses itself when the screen goes dark.
+| Action | T-Deck | ThinkNode M9 |
+| --- | --- | --- |
+| Move | Roll left or right, drag, or use A and D | Left or Right |
+| Aim before launch | Roll up or down | Up or Down |
+| Play, launch or resume | Tap or click | Center |
+| Pause | Click, tap the top-right pause icon or press P | Center or P |
+| Toggle sound | S | S |
+| Quit | Backspace | Back |
+
+The high score and sound setting survive restarts. The mesh stays active. The game pauses when the display sleeps or when you return from another screen.
 
 ## ThinkNode M9
 

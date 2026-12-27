@@ -17,7 +17,8 @@ ConvKey g_openConv;                 // the thread on screen, for notification mu
 
 // Chat text size (Settings > Display > chat text size, GitHub #14). Only the
 // messages themselves grow; names, times and the rest of the screen stay as they
-// are. Normal is the 16 px font every build has used, at the same 17 px lines.
+// are. Handhelds set normal text with the packed UI font on 18 px lines.
+// The classic renderer retains the native Font2 on 17 px lines.
 // Older saved settings read this byte from what was spare space: anything out of
 // range is normal.
 static uint8_t chatSize() { return ui_settings.chatText <= 2 ? ui_settings.chatText : 0; }
@@ -36,9 +37,17 @@ static int chatEmojiDrop(lgfx::LovyanGFX& g) { return chatSize() ? max(0, ((int)
 // then use the full width.
 static int chatBubbleMax() { return chatSize() ? max(320, L::W - 16) : 320; }
 // The box you type in grows with it, and what you type is in the same font. Normal
-// is the 24 px bar as before; the messages end 4 px above it.
-static int composeH() { return chatSize() == 2 ? 36 : chatSize() == 1 ? 30 : 24; }
+// is 32 px on the handheld interface and 24 px on the classic interface.
+static int composeH() {
+#if RM_SYSTEM_UI
+  return chatSize()==2?42:chatSize()==1?36:32;
+#else
+  return chatSize() == 2 ? 36 : chatSize() == 1 ? 30 : 24;
+#endif
+}
 static int composeTop() { return L::H - composeH() - 4; }
+
+#include "rabbitmesh_messages.h"
 
 // ---- helpers ------------------------------------------------------------------------
 static bool channelName(const ConvKey& k, char* out, size_t cap, int* idxOut = nullptr) {
@@ -162,6 +171,14 @@ public:
   void rotate(int d) override {
     if (!_n) return;
     _tAnchor = -1; _px = 0;                // the wheel goes message by message
+#if RM_SYSTEM_UI && !BOARD_HAS_TOUCH
+    // Tall messages page in either direction before focus leaves them.
+    const int pos=_sel<0?_n-1:_sel;
+    if(_lastPage && pos==_pageAnchor && ((d>0 && _page<_lastPage) || (d<0 && _page))){
+      _sel=pos;_page+=d>0?1:-1;dirty=true;return;
+    }
+    _page=0;_lastPage=0;_pageAnchor=-1;
+#endif
     // Up (negative) walks back through history, down returns to composing.
     int s = _sel < 0 ? _n : _sel;
     s += d;
@@ -216,7 +233,11 @@ public:
           // Only as far as the oldest message reaching the top of the page: how much
           // conversation there is above the bottom edge, counted up from the anchor
           // until it is plainly more than a pageful.
+#if RM_SYSTEM_UI
+          const int viewH=composeTop()-2-contentTop;
+#else
           const int viewH = composeTop() - 2 - (L::BODY_Y + 2);
+#endif
           int above = -_px;
           for (int k = _tAnchor; k >= 0 && above < viewH + e.dy; k--) above += heightOf(k);
           const int dy = max(0, min((int)e.dy, above - viewH));
@@ -321,7 +342,7 @@ public:
       // (regions.h). Only repeaters that carry it pass them on.
       const char* region = regions::effective(_key.id);
       if (*region) snprintf(sub, sizeof(sub), L::W < 400 ? "Region: %s" : "Region: %s  %u msgs", region, _n);
-      else snprintf(sub, sizeof(sub), "%u messages", _n);
+      else snprintf(sub, sizeof(sub), "%u message%s", _n, _n==1?"":"s");
     } else if (ContactInfo* c = contact()) {
       if (c->type == ADV_TYPE_ROOM) {
         const uint8_t ls = g_node->loginState(c->id.pub_key);
@@ -332,18 +353,45 @@ public:
     }
     drawHeader(g, title, sub);
 
+#if RM_SYSTEM_UI
+    const int top=contentTop,bottom=composeTop();
+#else
     const int top = L::BODY_Y + 2, bottom = composeTop();
+#endif
+#if RM_SYSTEM_UI
+    if(_n && !ui_settings.compactChat)
+      rmmsg::city(g,t,51,bottom-51,millis(),app::animationsOk() && app::screenChangesAnimate());
+#endif
     g.setClipRect(0, top, L::W, bottom - top);
     if (!_n) {
+#if RM_SYSTEM_UI
+      rmui::noResults(g,t,top+12,"Start a conversation",_key.type==CONV_CHANNEL?"Everyone on this channel can see your message":"Type a message and press Enter to send");
+#else
       g.setTextColor(t.dim, t.bg);
       g.drawString(_key.type == CONV_CHANNEL ? "no messages yet - say something" : "no messages yet", 14, top + 10);
+#endif
     }
     // Bottom-up: the anchor is where a finger left the page, or the selected message,
     // or the newest.
     const bool fingered = _tAnchor >= 0 && _tAnchor < _n;
     const int anchor = fingered ? _tAnchor : (_sel >= 0 ? _sel : _n - 1);
     int y = bottom - 2 + (fingered ? _px : 0);
-#if !defined(BOARD_HAS_TOUCH) || !BOARD_HAS_TOUCH
+#if RM_SYSTEM_UI && !BOARD_HAS_TOUCH
+    if(anchor!=_pageAnchor || _sel<0)_page=0;
+    _lastPage=0;_pageAnchor=anchor;
+    if(!fingered && anchor>=0 && anchor<_n){
+      if(HistMsg* am=history.find(_ids[anchor])){
+        const int h=message(g,*am,0,false,true,ui_settings.compactChat);
+        const int overflow=h-(bottom-top-4);
+        if(overflow>0){
+          const int step=bottom-top-38;
+          _lastPage=(overflow+step-1)/step;
+          _page=min(_lastPage,_page);
+          y+=overflow-min(overflow,_page*step);
+        }
+      }
+    }
+#elif !defined(BOARD_HAS_TOUCH) || !BOARD_HAS_TOUCH
     // With bigger chat text one message can be taller than the view: show it from its
     // first line rather than cut off at the top. (A touchscreen scrolls through it.)
     if (!fingered && anchor >= 0 && anchor < _n && chatSize()) {
@@ -370,11 +418,15 @@ public:
     }
     g.clearClipRect();
     const int behind = fingered ? _n - 1 - _tAnchor : (_sel >= 0 ? _n - 1 - _sel : 0);
+#if RM_SYSTEM_UI
+    rmmsg::heading(g,t,kind,title,sub,behind,_page+1,_lastPage+1);
+#else
     if (behind > 0) {
       char more[24];
       snprintf(more, sizeof(more), "%d newer", behind);
       drawPill(g, L::W - 90, bottom - 22, 80, 18, t.greenDim, t.white, more);
     }
+#endif
     drawCompose(g, bottom);
   }
 
@@ -382,7 +434,119 @@ private:
   static constexpr uint32_t NO_DIVIDER = 0xFFFFFFFF;
   uint32_t _newAfter = NO_DIVIDER;
 
+#if RM_SYSTEM_UI
+  int _page=0;
+  int _lastPage=0;
+  int _pageAnchor=-1;
+  static constexpr int contentTop=53;
+  int message(Canvas&g,const HistMsg&m,int bottomY,bool selected,bool measureOnly,bool compact){
+    using namespace rmtools;
+    const Ink p(nav.theme());
+    const bool out=m.flags&HF_OUT,mention=!out&&(m.flags&HF_MENTION);
+    const bool author=compact || (!out && (_key.type==CONV_CHANNEL || (m.flags&HF_ROOM)));
+    const char* who=out?"You":m.sender[0]?m.sender:"Unknown";
+    const C tint=out?p.accent:mention?gold:rmui::identity(p,who,1);
+    const C bg=rmmsg::messageFill(p,out,mention,compact,selected);
+    char text[200],meta[48];
+    sanitize(m.text,text,sizeof text);
+    metaText(m,meta,sizeof meta);
+    const char* detail=meta;
+    while(*detail==' ')detail++;
+    const int mw=length(Text,detail)+(out?19:0);
+    g.setFont(chatFont());
+    int lh=chatSize()?chatLineH(g):18;
+    rmmsg::Lines lines(g,text,compact?287:254);
+    const int authorWidth=author?(rmui::printable(who)?lo(240,length(Tag,who)):240)+(mention?14:0):0;
+    const bool together=author&&!compact&&mw&&authorWidth+mw+18<=254;
+    int w=compact?308:lo(276,hi(lines.widest,hi(mw,authorWidth+(together?mw+18:0)))+22);
+    w=hi(w,72);
+    const int topLabel=author?(compact?15:14):0;
+    const bool two=compact && mw>178;
+    const int metaRow=compact?(two?14:0):(mw && !together?14:0);
+    const int h=(compact?7:10)+lines.n*lh+topLabel+metaRow;
+    if(measureOnly){g.setFont(&fonts::Font2);return h;}
+    const int x=compact?5:out?310-w:10,y=bottomY-h;
+    rmmsg::bubble(g,p,x,y,w,h,bg,tint,out,mention,compact,selected);
+    const int tx=x+11,end=x+w-10;
+    if(author){
+      int room=end-tx-(together || (compact&&!two)?mw+7:0);
+      if(mention){type(g,tx,y+6,13,Tag,"@",gold,bg);room-=13;}
+      rmui::label(g,tx+(mention?13:0),y+6,room,Tag,who,tint,bg);
+    }
+    g.setFont(chatFont());
+    scrambleIfNew(m.id,text);
+    for(int i=0;i<lines.n;i++){
+      int yy=y+(compact?3:5)+topLabel+i*lh;
+      if(yy+lh<contentTop || yy>=composeTop())continue;
+      rmmsg::writeLine(g,tx,yy,end-tx,lh,text+lines.start[i],lines.bytes[i],white,bg);
+    }
+    g.setFont(&fonts::Font2);
+    int ty=together || (compact&&!two)?y+6:y+h-14;
+    const C color=out?rmmsg::statusColor(m.status,p):fog;
+    if(*detail){
+      int start=tx+((together || (compact&&!two))?hi(0,end-tx-mw):0);
+      type(g,start,ty,end-start-(out?19:0),Text,detail,color,bg,Right);
+    }
+    if(out)rmmsg::receipt(g,end-14,ty,m.status,color,bg);
+    notePos(m.id,end-6,ty+4);
+    return h;
+  }
+
+  void composePanel(Canvas& g,int y){
+    using namespace rmtools;
+    const Ink p(nav.theme());
+    int h=composeH(),cy=y+2+h/2;
+    const bool typing=_compose.length()>0,focus=_sel<0;
+    const C bg=focus?mix(p.card,p.accent,.07f):p.card;
+    g.fillRect(0,y,320,240-y,p.bg);
+    panel(g,5,y+2,310,h,focus?p.accent:p.line,bg);
+    if(!typing){
+      rmmsg::smile(g,22,cy,p.accent,bg);
+      type(g,40,cy-5,151,Head,focus?"Write a message":"Message selected",focus?white:fog,bg);
+      const char* hint=focus?(keypad?"Center  Emoji":"Tap for emoji"):(keypad?"Center  Actions":"Tap message");
+      type(g,191,cy-4,114,Tag,hint,p.accent,bg,Right);
+      if(focus && _caret)g.fillRect(35,cy-7,2,14,p.accent);
+      return;
+    }
+    char safe[200];sanitize(_compose.c_str(),safe,sizeof safe);
+    const int len=(int)strlen(safe),sp=lo(len,sanitizedLen(cursorAt()));
+    g.setFont(chatFont());
+    int start=0;
+    // Move only over complete emoji. If text left of the previous window was
+    // deleted, recover the nearest marker boundary before drawing.
+    int goal=lo(_winStart,sp);
+    while(start<goal && start+stepMarked(safe,start)<=goal)start+=stepMarked(safe,start);
+    constexpr int avail=224;
+    if(_cur<0)start=0;
+    if(_cur>=0)while(start && rmmsg::width(g,safe+start,sp-start)<avail/3){
+      int k=0;
+      while(k+stepMarked(safe,k)<start)k+=stepMarked(safe,k);
+      start=k;
+    }
+    int full=rmmsg::width(g,safe+start,sp-start);
+    while(start<sp && full>avail-5){
+      full-=rmmsg::measureOne(g,safe+start);
+      start+=stepMarked(safe,start);
+    }
+    _winStart=start;_textX=16;
+    const int line=chatSize()?chatLineH(g):18;
+    rmmsg::writeLine(g,_textX,cy-line/2,avail,line,safe+start,len-start,white,bg);
+    if(_caret&&focus)g.fillRect(_textX+full,cy-line/2+1,2,line-2,p.accent);
+    g.setFont(&fonts::Font2);
+    int left=maxLen()-(int)_compose.length();
+    const C c=left<0?coral:left<=15?gold:p.accent;
+    g.drawFastVLine(247,y+7,h-10,p.line);
+    char s[12];snprintf(s,sizeof s,"%d",left);
+    type(g,250,cy-5,33,Tag,s,c,bg,Centre);
+    rmmsg::smile(g,297,cy,c,bg);
+    rail(g,15,y+h-2,224,2,c,p.line,(unsigned)lo((int)_compose.length(),maxLen()),(unsigned)maxLen());
+  }
+#endif
+
   int drawNewDivider(Canvas& g, int bottomY) {
+#if RM_SYSTEM_UI
+    rmmsg::divider(g,rmtools::Ink(nav.theme()),bottomY);return 16;
+#endif
     const Theme& t = nav.theme();
     const int h = 16, y = bottomY - h / 2 - 2;
     g.setFont(&fonts::Font0);
@@ -415,6 +579,9 @@ private:
   // Returns the height used; draws with its bottom edge at `bottomY`. measureOnly:
   // the height alone.
   int drawBubble(Canvas& g, const HistMsg& m, int bottomY, bool selected, bool measureOnly = false) {
+#if RM_SYSTEM_UI
+    return message(g,m,bottomY,selected,measureOnly,false);
+#endif
     const Theme& t = nav.theme();
     const bool out = m.flags & HF_OUT;
     const bool showName = !out && (_key.type == CONV_CHANNEL || (m.flags & HF_ROOM));
@@ -471,6 +638,9 @@ private:
   }
 
   int drawCompact(Canvas& g, const HistMsg& m, int bottomY, bool selected, bool measureOnly = false) {
+#if RM_SYSTEM_UI
+    return message(g,m,bottomY,selected,measureOnly,true);
+#endif
     const Theme& t = nav.theme();
     const bool out = m.flags & HF_OUT;
     char text[220];
@@ -589,7 +759,7 @@ private:
       if (_key.type == CONV_CHANNEL && m.status == ST_SENT) st = m.repeats ? "  heard" : "  sent";
       w += snprintf(out + w, cap - w, "%s", st);
       if (m.repeats) w += snprintf(out + w, cap - w, " x%u", m.repeats);
-      if (m.attempts > 1 && w < cap) w += snprintf(out + w, cap - w, " try%u", m.attempts);
+      if (m.attempts > 1 && w < cap) w += snprintf(out + w, cap - w, " try %u", m.attempts);
     } else {
       if (ui_settings.showHops && w < cap) {
         if (m.hops == 0xFF || m.hops == 0) w += snprintf(out + w, cap - w, "  direct");
@@ -607,6 +777,9 @@ private:
   }
 
   void drawCompose(Canvas& g, int y) {
+#if RM_SYSTEM_UI
+    composePanel(g,y);return;
+#endif
     const Theme& t = nav.theme();
     const int x = 6, w = L::W - 12, h = composeH();
     y += 2;
@@ -691,7 +864,11 @@ private:
     for (int b = 0; ; b = nextChar(b)) {
       const int sp = sanitizedLen(b);
       if (sp >= _winStart) {
+#if RM_SYSTEM_UI
+        const int d = abs(_textX+rmmsg::width(g,safe+_winStart,sp-_winStart)-px);
+#else
         const int d = abs(_textX + richWidth(g, safe + _winStart, sp - _winStart) - px);
+#endif
         if (d < bestD) { bestD = d; best = b; }
       }
       if (b >= len) break;
@@ -767,7 +944,7 @@ public:
   }
   void key(char c) override {
     if (c == '\n') { press(); return; }
-    if (c == 'q') { nav.pop(); openQuickReplies(_tv); return; }
+    if (c == 'q') { auto* tv=_tv; nav.pop(); openQuickReplies(tv); return; }
     // w/s jump a row, a/d a column: faster than spinning through 272
     const int n = _order.size();
     if (c == 'w') _f = max(0, _f - COLS);
@@ -804,10 +981,13 @@ public:
     }
     if (e.type != TouchEvent::Tap) return false;
     if (e.y < L::BODY_Y) {
-      if (e.x > L::W / 2) { nav.pop(); openQuickReplies(_tv); return true; }
+      if (e.x > L::W / 2) { auto* tv=_tv; nav.pop(); openQuickReplies(tv); return true; }
       return false;
     }
     const int x0 = (L::W - COLS * CELL) / 2;
+#if RM_SYSTEM_UI
+    if(e.y<L::BODY_Y+4 || e.y>=L::BODY_Y+4+CELL*ROWS)return false;
+#endif
     const int c = (e.x - x0) / CELL, r = _top + (e.y - L::BODY_Y - 4) / CELL;
     if (e.x < x0 || c >= COLS || r < 0) return false;
     const int i = r * COLS + c;
@@ -964,7 +1144,12 @@ static void openEmojiPicker(ThreadView* t) { nav.push(new EmojiPickerView(t)); }
 
 void EmojiPickerView::draw(Canvas& g) {
   const Theme& t = nav.theme();
+#if RM_SYSTEM_UI
+  drawHeader(g,"Emoji","");
+  rmmsg::pickerHeader(g,t);
+#else
   drawHeader(g, "Emoji", BOARD_HAS_TOUCH ? "tap to insert   quick replies >" : "press insert  q quick replies  wasd move");
+#endif
   const int row = _f / COLS;
   if (row < _top) _top = row;
   if (row >= _top + ROWS) _top = row - ROWS + 1;
@@ -974,11 +1159,21 @@ void EmojiPickerView::draw(Canvas& g) {
       const int i = r * COLS + c;
       if (i >= (int)_order.size()) break;
       const int x = x0 + c * CELL, y = L::BODY_Y + 4 + (r - _top) * CELL;
+#if RM_SYSTEM_UI
+      rmmsg::pickerCell(g,t,x,y,i==_f,_order[i]);
+#else
       if (i == _f) { g.fillRoundRect(x + 1, y + 1, CELL - 2, CELL - 2, 6, t.focus); g.drawRoundRect(x + 1, y + 1, CELL - 2, CELL - 2, 6, t.green); }
       drawEmojiGlyph(g, _order[i], x + 5, y + 5, 2);
+#endif
     }
   }
+#if RM_SYSTEM_UI
+  char pos[30];snprintf(pos,sizeof pos,"%d / %d",_f+1,(int)_order.size());
+  rmui::foot(g,t,rmtools::keypad?"Arrows move   Center inserts":"Tap to insert   Drag to browse",pos);
+  drawScrollbar(g,((int)_order.size()+COLS-1)/COLS,_top,ROWS,L::BODY_Y,176);
+#else
   drawScrollbar(g, ((int)_order.size() + COLS - 1) / COLS, _top, ROWS, L::BODY_Y, L::H - L::BODY_Y);
+#endif
 }
 
 // ---- chat list ----------------------------------------------------------------------------------
@@ -1032,6 +1227,9 @@ public:
   // Touch: tap a conversation to open it, drag to scroll.
   bool touch(const TouchEvent& e) override {
     const int rowH = 44, visible = 4, n = _count + 1 + ob();
+#if RM_SYSTEM_UI
+    if(e.type==TouchEvent::Tap && e.y>=L::BODY_Y+rowH*visible)return false;
+#endif
     switch (e.type) {
       case TouchEvent::Down: return false;
       case TouchEvent::Drag: {
@@ -1062,7 +1260,7 @@ public:
     const int o = ob();
     if (o && _focus == 0) { app::openOutbox(); return; }
     if (_focus == _count + o) { newChatMenu(); return; }
-    if (_focus - o < _count) {
+    if (_focus >= o && _focus - o < _count) {
       const ChatEntry& e = _e[_focus - o];
       nav.push(new ThreadView(e.key));
     }
@@ -1074,6 +1272,11 @@ public:
     if (_filter.length()) snprintf(right, sizeof(right), "/%s", _filter.c_str());
     else snprintf(right, sizeof(right), "%d chats", _count);
     drawHeader(g, "Messages", right);
+#if RM_SYSTEM_UI
+    int unread=0;
+    for(int k=0;k<_count;k++)unread+=_e[k].unread;
+    rmui::inboxTop(g,t,_count,unread,_filter.c_str());
+#endif
     const int rowH = 44, visible = 4;
     const int o = ob();
     const int n = _count + 1 + o;
@@ -1081,8 +1284,15 @@ public:
     if (_focus < _scroll) { _scroll = _focus; _dragAcc = 0; }
     if (_focus >= _scroll + visible) { _scroll = _focus - visible + 1; _dragAcc = 0; }
     if (_scroll <= 0 && _dragAcc > 0) _dragAcc = 0;
-    const int off = _dragAcc;
+#if RM_SYSTEM_UI
+    _scroll=constrain(_scroll,0,max(0,n-visible));
+    if(_scroll>=max(0,n-visible) && _dragAcc<0)_dragAcc=0;
+    if(_count && n<visible)rmface::wallpaper(g,t,L::BODY_Y,176);
+    g.setClipRect(0,L::BODY_Y,L::W,rowH*visible);
+#else
     g.setClipRect(0, L::BODY_Y, L::W, L::H - L::BODY_Y);
+#endif
+    const int off = _dragAcc;
     for (int i = max(0, _scroll - (off > 0 ? 1 : 0)); i < n && i <= _scroll + visible; i++) {
       const int y = L::BODY_Y + (i - _scroll) * rowH + off;
       const bool on = i == _focus;
@@ -1090,10 +1300,10 @@ public:
 #if RM_SYSTEM_UI
       if(o && i==0){
         char line[50];snprintf(line,sizeof line,"%d waiting to send",outbox::count());
-        rmui::recent(g,t,y,rowH,on,"Outbox",1,line,"",0,false);continue;
+        rmui::recent(g,t,y,rowH,on,"Outbox",rmui::QueueRow,line,"",0,false);continue;
       }
       if(i==_count+o){
-        rmui::recent(g,t,y,rowH,on,"New message",10,"Write a message or join a channel","",0,false);
+        rmui::recent(g,t,y,rowH,on,"New message",rmui::ComposeRow,"Start a chat or join a channel","",0,false);
         continue;
       }
       {
@@ -1160,7 +1370,14 @@ public:
       g.drawFastHLine(52, y + rowH - 1, L::W - 60, t.line);
     }
     g.clearClipRect();
+#if RM_SYSTEM_UI
+    if(!_count && !o)rmui::noResults(g,t,98,_filter.length()?"No matches":"Your inbox is empty",
+                         _filter.length()?"Backspace to edit your search":"Select New message to get started");
+    drawScrollbar(g,n,_scroll,visible,L::BODY_Y,visible*rowH);
+    rmui::foot(g,t,_filter.length()?"Backspace to edit search":"Type to find a chat",rmtools::keypad?"Center  Open":"Tap or click to open");
+#else
     drawScrollbar(g, n, _scroll, visible, L::BODY_Y, L::H - L::BODY_Y);
+#endif
   }
 
 private:
@@ -1197,7 +1414,10 @@ private:
       while (j >= 0 && _e[j].lastId < tmp.lastId) { _e[j + 1] = _e[j]; j--; }
       _e[j + 1] = tmp;
     }
-    if (_focus > _count) _focus = _count;
+    if (_focus > _count+ob()) _focus = _count+ob();
+#if RM_SYSTEM_UI
+    if(_filter.length() || _scroll>_count){_scroll=min(_focus,_scroll);_dragAcc=0;}
+#endif
   }
 
   void newChatMenu();
@@ -1239,7 +1459,7 @@ static int b64decode(const char* in, uint8_t* out, int cap) {
 
 void joinChannelFlow();
 void ChatListView::newChatMenu() {
-  auto* m = new MenuView("New");
+  auto* m = new MenuView(RM_SYSTEM_UI?"New message":"New");
   m->action("message a contact", [] { nav.pop(); app::openContacts(); });
   m->action("join a #hashtag channel", [] { nav.pop(); joinChannelFlow(); });
   m->action("add private channel (key)", [] {

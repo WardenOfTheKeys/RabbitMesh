@@ -14,6 +14,7 @@
 #include "logstore.h"
 #include "regional.h"
 #include "wardrive.h"   // RabbitMesh: runs from field::tick(), keeps the GPS on via wantsGps()
+#include "rabbitmesh_pages.h"
 #include "deck.h"       // RabbitMesh: the deck's airtime history and trip, the same way
 #include "spectrum.h"   // RabbitMesh: no rounds while the analyzer has the radio
 
@@ -294,7 +295,12 @@ public:
   }
   void draw(Canvas& g) override {
     const Theme& t = nav.theme();
-    g.fillRect(0, L::HEAD_Y, L::W, L::H - L::HEAD_Y, t.red);
+#if RM_SYSTEM_UI
+    const uint16_t red = rmpage::SOS_RED;
+#else
+    const uint16_t red = t.red;
+#endif
+    g.fillRect(0, L::HEAD_Y, L::W, L::H - L::HEAD_Y, red);
     // A shockwave out from the middle on every beat of the countdown. Red in
     // every theme: an emergency screen should always look like one.
     const uint32_t beat = (millis() - s_armAt) % 1000;
@@ -305,6 +311,13 @@ public:
       g.drawCircle(L::W / 2, 118, r, c);
       g.drawCircle(L::W / 2, 118, r + 1, c);
     }
+#if RM_SYSTEM_UI
+    ChannelDetails to;
+    const int at = sosChannel();
+    const bool known = at >= 0 && g_node && g_node->getChannel(at, to);
+    rmpage::sos(g, (unsigned long)armRemaining(), known ? to.name : "");
+    return;
+#endif
     g.setTextColor(t.white, t.red);
     g.setTextDatum(textdatum_t::middle_center);
     g.setFont(&fonts::Font4);

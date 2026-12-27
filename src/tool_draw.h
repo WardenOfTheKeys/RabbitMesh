@@ -11,7 +11,7 @@
 #include "deck_draw.h"
 #include "wardrive_core.h"
 #if (defined(INW_TDECK) && INW_TDECK) || (defined(INW_M9) && INW_M9) || defined(RM_TOOLS_PREVIEW)
-#include "deck_pages.h"
+#include "deck_scopes.h"
 #endif
 
 namespace tooldraw {
@@ -374,6 +374,9 @@ struct SkimModel {
 
 template <class G>
 inline void skimmer(G& g, const Theme& t, const SkimModel& m) {
+#if defined(RM_TOOLS_UI) && RM_TOOLS_UI
+  if (rabbitScene(t.scene)) { rmtools::skimPage(g,t,m); return; }
+#endif
   char b[48], holdbuf[48];
   int y = BODY_Y + 3;
   const uint8_t closest = m.n ? m.rows[0].close : 0;
@@ -459,6 +462,9 @@ struct FlockModel {
 // Returns the y of the "which way" slot (36 px tall) for the caller to draw into, or -1.
 template <class G>
 inline int flock(G& g, const Theme& t, const FlockModel& m) {
+#if defined(RM_TOOLS_UI) && RM_TOOLS_UI
+  if (rabbitScene(t.scene)) return rmtools::camPage(g,t,m);
+#endif
   char b[64];
   int y = BODY_Y + 3;
   int x = 6;
@@ -813,6 +819,9 @@ struct MotionModel {
 
 template <class G>
 inline void motion(G& g, const Theme& t, const MotionModel& m) {
+#if defined(RM_TOOLS_UI) && RM_TOOLS_UI
+  if (rabbitScene(t.scene)) { rmtools::motionPage(g,t,m); return; }
+#endif
   char b[80];
   const bool on = m.state != MotionModel::OFF;
   const bool moving = m.state == MotionModel::MOTION;

@@ -21,6 +21,7 @@ struct Lock {
 inline bool hit(int x,int y) {return x>=106 && x<214 && y>=18 && y<214;}
 void lock(lgfx::LovyanGFX&,const Theme&,const Lock&);
 void portrait(lgfx::LovyanGFX&,const Theme&,int x,int y,int w,int h,uint32_t ms);
+void wallpaper(lgfx::LovyanGFX&,const Theme&,int y,int h);
 void skyline(lgfx::LovyanGFX&,const Theme&,int top,int h,int fadeLeft,int fadeRight,uint16_t night);
 } // namespace rmface
 #endif

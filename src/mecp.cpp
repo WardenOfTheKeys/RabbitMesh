@@ -13,6 +13,7 @@
 #include "logstore.h"
 #include "ui.h"
 #include "deck_draw.h"
+#include "deck_scopes.h"
 
 extern LogStore logs;
 
@@ -177,6 +178,9 @@ public:
     drawHeader(g, "MECP inbox", right);
     deckdraw::MecpModel m;
     m.items = _items.data(); m.n = (int)_items.size(); m.sel = _sel; m.first = _first;
+#if RM_TOOLS_UI
+    if (rabbitScene(nav.theme().scene)) { rmtools::mecpPage(g, nav.theme(), m); return; }
+#endif
     deckdraw::mecpInbox(g, nav.theme(), m);
   }
   void rotate(int d) override { select(_sel + d); }

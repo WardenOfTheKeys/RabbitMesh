@@ -736,7 +736,7 @@ bool Nav::touch(const TouchEvent& e) {
   // A touch that starts on the status bar is the bar's: pulled down (a flick or a slow
   // drag) it opens the quick settings, and nothing under it scrolls meanwhile. A tap goes
   // on to the checks below. Not on the lock face, which is swiped up to unlock.
-  if (e.type == TouchEvent::Down) { _barTouch = !v->isLock() && e.y < L::HEAD_Y + 6; _barEat = false; }
+  if (e.type == TouchEvent::Down) { _barTouch = !v->fullScreen() && !v->isLock() && e.y < L::HEAD_Y + 6; _barEat = false; }
   if (_barEat && e.type == TouchEvent::Swipe) { _barEat = false; return true; }
   if (_barTouch && e.type != TouchEvent::Tap) {
     if (e.type == TouchEvent::Up) {
@@ -750,7 +750,7 @@ bool Nav::touch(const TouchEvent& e) {
   // The "N new" badge in the status bar: a tap goes to the new messages. The bar is
   // thin, so the tap may land a little around it. On the lock face it waits for the
   // swipe up, as a tapped banner does.
-  if (e.type == TouchEvent::Tap && s_badgeX1 && e.y < L::HEAD_Y + 3 && e.x >= s_badgeX0 - 10 && e.x <= s_badgeX1 + 14) {
+  if (e.type == TouchEvent::Tap && !v->fullScreen() && s_badgeX1 && e.y < L::HEAD_Y + 3 && e.x >= s_badgeX0 - 10 && e.x <= s_badgeX1 + 14) {
     if (v->isLock()) {
       _afterUnlock = [] { app::openUnread(); };
       _afterUnlockAt = millis();
@@ -763,7 +763,7 @@ bool Nav::touch(const TouchEvent& e) {
   }
   // The right half of the status bar (Wi-Fi, BT, GPS, signal, battery): a tap opens the
   // quick settings. Not on the lock face, where a pocket taps too.
-  if (e.type == TouchEvent::Tap && e.y < L::HEAD_Y + 2 && e.x >= L::W / 2 && !v->isLock()) {
+  if (e.type == TouchEvent::Tap && !v->fullScreen() && e.y < L::HEAD_Y + 2 && e.x >= L::W / 2 && !v->isLock()) {
     app::openQuickSettings();
     return true;
   }
@@ -904,11 +904,19 @@ void Nav::drawOverlays(lgfx::LovyanGFX& g) {
     const int h = 42;
     const int y = 20 - (int)((1 - overlayShow(_bannerAt, _bannerUntil)) * (h + 26));
 #if RM_SYSTEM_UI
-    rmui::note(g,t,6,y,L::W-12,h,false);
+    const int room=_bannerTap?238:253;
+    rmui::notice(g,t,y,_bannerTitle,_bannerPrio>=BANNER_ALERT,(bool)_bannerTap);
+    const rmtools::Ink ink(t);
+    if(rmui::printable(_bannerText))rmtools::type(g,49,y+25,room,rmtools::Text,_bannerText,rmtools::white,ink.card);
+    else{
+      char line[sizeof(_bannerText)+4];
+      strlcpy(line,_bannerText,sizeof line);
+      g.setTextColor(rmtools::white,ink.card);
+      richFit(g,line,room);drawRich(g,line,49,y+21);
+    }
 #else
     g.fillRoundRect(6, y, L::W - 12, h, rad, t.panel);
     edge(6, y, L::W - 12, h, rad);
-#endif
     g.setTextColor(t.green, t.panel);
     drawUtf8(g, _bannerTitle, 16, y + 4, L::W - 36);
     g.setTextColor(t.txt, t.panel);
@@ -916,6 +924,7 @@ void Nav::drawOverlays(lgfx::LovyanGFX& g) {
     strlcpy(line, _bannerText, sizeof(line) - 4);
     richFit(g, line, L::W - 36);
     drawRich(g, line, 16, y + 22);
+#endif
   }
   if (_toastUntil) {
     // One line if it fits; a toast too wide for the screen (the T-Deck's is 320 px)
@@ -943,8 +952,13 @@ void Nav::drawOverlays(lgfx::LovyanGFX& g) {
     if (t.style != STYLE_INW) edge(x, y, w, h, r);
     g.setTextColor(t.white, t.greenDim);
 #endif
+#if RM_SYSTEM_UI
+    rmui::label(g,x+10,y+7,w-20,rmtools::Tag,a,rmtools::white,t.panel,rmtools::Centre);
+    if(lines==2)rmui::label(g,x+10,y+24,w-20,rmtools::Tag,b,rmtools::white,t.panel,rmtools::Centre);
+#else
     g.drawString(a, x + (w - g.textWidth(a)) / 2, y + 3);
     if (lines == 2) g.drawString(b, x + (w - g.textWidth(b)) / 2, y + 21);
+#endif
   }
 }
 
@@ -1156,6 +1170,9 @@ void MenuView::draw(Canvas& g) {
   const int visible = (L::H - L::BODY_Y) / L::ROW_H;
   if ((int)_rows.size() > visible && _wheel) snprintf(pos, sizeof(pos), "%d/%d", _focus + 1, (int)_rows.size());
   drawHeader(g, _title.c_str(), pos);
+#if RM_SYSTEM_UI
+  if(_rows.size()==3 && !strcmp(_title.c_str(),"New message"))rmui::postmark(g,t);
+#endif
   if (_rows.empty()) {
 #if RM_SYSTEM_UI
     rmui::emptyPage(g,t);
@@ -1194,7 +1211,7 @@ void MenuView::draw(Canvas& g) {
       const bool enabled=r.kind==RowKind::Toggle && r.toggled && r.toggled();
       rmui::menuRow(g,t,y,L::ROW_H,static_cast<rmui::Row>(r.kind),
                     r.label.c_str(),value.c_str(),selected,enabled,
-                    selected && _editing && r.kind==RowKind::Adjust);
+                    selected && _editing && r.kind==RowKind::Adjust,_title.c_str());
       continue;
     }
 #endif
@@ -1335,16 +1352,14 @@ bool MenuView::touch(const TouchEvent& e) {
 void PromptView::draw(Canvas& g) {
   const Theme& t = nav.theme();
   drawHeader(g, _title.c_str());
+#if !RM_SYSTEM_UI
   g.setTextColor(t.dim, t.bg);
   g.drawString(_hint, 12, L::BODY_Y + 8);
   const int fx = 10, fy = L::BODY_Y + 32, fw = L::W - 20, fh = 36;
-#if RM_SYSTEM_UI
-  rmtools::panel(g,fx,fy,fw,fh,t.green,t.panel,true);
-#else
   g.fillRoundRect(fx, fy, fw, fh, 6, t.panel);
   g.drawRoundRect(fx, fy, fw, fh, 6, t.green);
-#endif
   g.setFont(&fonts::Font4);
+#endif
   // A secret is starred unless it's being shown, but the character just typed stays
   // readable for a moment, as on a phone, so a caps-lock slip shows up as it happens.
   const bool hidden = _secret && !_show;
@@ -1354,6 +1369,9 @@ void PromptView::draw(Canvas& g) {
     for (size_t i = 0; i + (peek ? 1 : 0) < _buf.length(); i++) shown += '*';
     if (peek) shown += _buf[_buf.length() - 1];
   }
+#if RM_SYSTEM_UI
+  rmui::field(g,t,_hint.c_str(),shown.c_str(),_buf.length(),_maxLen,_secret,_show,_caret);
+#else
   char safe[200];
   sanitize(shown.c_str(), safe, sizeof(safe));
   // Keep the caret end in view (and clear of the eye).
@@ -1387,6 +1405,7 @@ void PromptView::draw(Canvas& g) {
   drawPill(g, 24 + bw, by, bw, BTN_H, t.green, t.bg, "save");
 #else
   g.drawString("enter saves  -  backspace on empty cancels  -  hold orange for 123", 12, L::H - 20);
+#endif
 #endif
 }
 
@@ -1441,6 +1460,12 @@ void PromptView::commit() {
 // ---- ConfirmView ---------------------------------------------------------------------------
 void ConfirmView::draw(Canvas& g) {
   const Theme& t = nav.theme();
+#if RM_SYSTEM_UI
+  if(rmui::printable(_detail.c_str()) || !_detail.length()){
+    _x=10;_w=300;_by=rmui::question(g,t,_q.c_str(),_detail.c_str(),_sel);
+    return;
+  }
+#endif
   // As tall as the text needs, and wider on a narrow screen. It used to hold three
   // lines and 160 characters whatever was asked: an update's notes ran off the end of
   // it, on the T-Deck after about a hundred characters.

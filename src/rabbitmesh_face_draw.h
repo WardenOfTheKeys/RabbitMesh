@@ -15,6 +15,35 @@ static uint16_t blend565(uint16_t a,uint16_t b,int k){
   return (uint16_t)((((a&0xf81f)*r+(b&0xf81f)*k)>>4&0xf81f)|
                     (((a&0x7e0)*r+(b&0x7e0)*k)>>4&0x7e0));
 }
+// Chat walls use low-luminance versions of the lock scenes. Decode one row
+// at a time, with no panel-sized image, sprite copy or additional timer.
+void wallpaper(lgfx::LovyanGFX& g,const Theme&t,int y,int h){
+  using namespace warrenart;
+  if(h<1)return;
+  const int id=wc::tile(t.scene);
+  const uint8_t* data=scenes[id];
+  const uint16_t night=blend565(t.bg,rgb(0x09091d),7);
+  uint16_t colors[7][32];
+  for(int k=0;k<=6;k++)for(int n=0;n<32;n++){
+    colors[k][n]=wc::swap16(blend565(night,scenery[id*32+n],k));
+  }
+  static uint16_t line[SW*2];
+  for(int row=0;row<SH;row++){
+    for(int x=0;x<SW;){
+      uint8_t ci;int len=run(data,ci);
+      while(len--){
+        int side=x<SW/2?x:SW-x-1;
+        int amt=side<45?6-side/10:2;
+        if((id==4 || id==7) && amt>=3)amt-=2;
+        if(row<13)amt=amt*row/13;
+        if(row>83)amt=amt*(SH-row)/17;
+        line[x*2]=line[x*2+1]=colors[amt][ci];++x;
+      }
+    }
+    for(int j=row*h/SH;j<(row+1)*h/SH;j++)
+      g.pushImage(0,y+j,SW*2,1,(const lgfx::swap565_t*)line,lgfx::swap565_t(0xffff));
+  }
+}
 // The city behind each compact header is from the matching lock scene.
 void skyline(lgfx::LovyanGFX& g,const Theme& t,int top,int h,int l,int r,uint16_t night){
   using namespace warrenart;

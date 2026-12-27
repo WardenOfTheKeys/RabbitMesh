@@ -639,10 +639,20 @@ public:
   void draw(Canvas& g) override {
     const Theme& t = nav.theme();
     const bool touch = BOARD_HAS_TOUCH;
+#if RM_SYSTEM_UI
+    drawHeader(g,"Wi-Fi networks",wifi::scanDone()?(touch?"Tap title to refresh":"R   Refresh"):"2.4 GHz");
+    const int n=wifi::scanCount();
+    if(!wifi::scanDone() || !n){
+      rmui::noResults(g,t,74,wifi::scanDone()?"No networks found":"Looking for networks",
+          wifi::scanDone()?(touch?"Tap the title to try again":"Press R to try again"):"Checking for nearby 2.4 GHz networks");
+      return;
+    }
+#else
     drawHeader(g, "Wi-Fi networks", wifi::scanDone() ? (touch ? "2.4 GHz  tap: rescan" : "2.4 GHz only   r = rescan") : "scanning...");
     const int n = wifi::scanCount();
     if (!wifi::scanDone()) { g.setTextColor(t.dim, t.bg); g.drawString("looking for networks...", 14, L::BODY_Y + 10); return; }
     if (!n) { g.setTextColor(t.dim, t.bg); g.drawString(touch ? "nothing found. tap the header to rescan" : "nothing found. r to rescan", 14, L::BODY_Y + 10); return; }
+#endif
     const int visible = this->visible();
     if (!_finger) {
       if (_f < _top) _top = _f;
@@ -653,16 +663,22 @@ public:
       const int y = L::BODY_Y + (i - _top) * L::ROW_H;
       const bool on = i == _f && !_finger;
       const uint16_t bg = on ? t.focus : t.bg;
+#if !RM_SYSTEM_UI
       if (on) { g.fillRect(0, y, L::W, L::ROW_H, bg); g.fillRect(0, y, 3, L::ROW_H, t.green); }
+#endif
       char nm[40];
       sanitize(wifi::scanSsid(i), nm, sizeof(nm));
       char r[24];
       const bool saved = wifi::savedIndex(wifi::scanSsid(i)) >= 0;
       snprintf(r, sizeof(r), "%s %d dBm", saved ? "saved" : wifi::scanOpen(i) ? "open" : wifi::scanEnterprise(i) ? "login" : "", wifi::scanRssi(i));
+#if RM_SYSTEM_UI
+      rmui::connection(g,t,y,L::ROW_H,on,nm[0]?wifi::scanSsid(i):"(hidden)",r);
+#else
       g.setTextColor(on ? t.green : t.white, bg);
       drawUtf8(g, nm[0] ? nm : "(hidden)", 12, y + ty, L::W - 34 - g.textWidth(r));
       g.setTextColor(t.dim, bg);
       g.drawString(r, L::W - 12 - g.textWidth(r), y + ty);
+#endif
     }
     drawScrollbar(g, n, _top, visible, L::BODY_Y, L::H - L::BODY_Y);
   }

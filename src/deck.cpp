@@ -34,6 +34,7 @@
 #include "deck_draw.h"
 #include "deck_front.h"
 #include "deck_pages.h"
+#include "deck_scopes.h"
 
 extern LogStore logs;
 
@@ -488,6 +489,9 @@ public:
       m.duty = dutyLimitPct(mhz);
       snprintf(m.radio, sizeof m.radio, "20 B = %.0f ms on air", timeOnAirMs(20, sf, bw, cr));
     }
+#if RM_TOOLS_UI
+    if (rabbitScene(nav.theme().scene)) { rmtools::airPage(g, nav.theme(), m); return; }
+#endif
     deckdraw::airtime(g, nav.theme(), m);
   }
 private:
@@ -507,6 +511,9 @@ public:
     RadarModel m;
     m.b = _blips.data(); m.n = (int)_blips.size(); m.sel = _sel; m.first = _first;
     m.rangeM = _range; m.miles = miles(); m.haveMe = _haveMe; m.sweep = _sweep;
+#if RM_TOOLS_UI
+    if (rabbitScene(nav.theme().scene)) { rmtools::radarPage(g, nav.theme(), m); return; }
+#endif
     deckdraw::radar(g, nav.theme(), m);
   }
   void rotate(int d) override { select(_sel + d); }

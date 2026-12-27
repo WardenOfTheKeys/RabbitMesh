@@ -12,7 +12,7 @@ esac
 mkdir -p "$out"
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
-cp src/{deck_ui,deck_pages,deck_front,deck_art,deck_type,deck_draw,deck_core,tool_draw,wardrive_core,theme,themes,mecp_core,spectrum_core,xp_core,holiday_core,warren_player,warren_companion,warren_celebrations,warren_props,warren_art,rabbitmesh_face,rabbitmesh_face_draw,rabbitmesh_ui,rabbitmesh_splash,rabbitmesh_startup,build_tag}.h "$stage/"
+cp src/{deck_ui,deck_pages,deck_scopes,deck_front,deck_art,deck_type,deck_draw,deck_core,tool_draw,wardrive_core,theme,themes,mecp_core,spectrum_core,xp_core,holiday_core,warren_player,warren_companion,warren_celebrations,warren_props,warren_art,rabbitmesh_face,rabbitmesh_face_draw,rabbitmesh_ui,rabbitmesh_pages,rabbitmesh_splash,rabbitmesh_startup,build_tag}.h "$stage/"
 cp preview/mock/{display_config,audio_jingle,Arduino}.h "$stage/"
 # Compile the lock view, speech timing, and wipe directly from this tree.
 # The hardware display, wall clock and event source are isolated by the host adapter.

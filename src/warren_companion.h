@@ -210,12 +210,12 @@ namespace warrencompanion {
 
 // The visor, white muzzle, ear and aerial move together. Breathing only
 // changes the length of the jacket at its hem. Neither boot moves at rest.
-template<class G> inline void character(G& g,int id,const State& s,int lift=0,bool blinkNow=false) {
+template<class G> inline void character(G& g,int id,const State& s,int lift=0,bool blinkNow=false,int centerX=160) {
   using namespace warrenart;
   static const int8_t jump[]={0,0,2,5,7,6,4,1,0,0,0,0,0,0,0};
   const uint32_t t=s.tick;
   const uint8_t m=s.mood&3, tap=s.show.kind?party::bounce(id,s.show):0;
-  const int x0=(320-RW)/2, y0=kBase+1-RH-jump[tap]-lift;
+  const int x0=centerX-RW/2, y0=kBase+1-RH-jump[tap]-lift;
   const int breath=(t/(m==0?18u:m==3?6u:11u))%2;
   const int shift=tap?(tap==1 || tap==8 ? 2 : 0):breath;
   const int sy=y0+shift;
@@ -223,8 +223,8 @@ template<class G> inline void character(G& g,int id,const State& s,int lift=0,bo
   const uint8_t* p=rabbit;
   // A footprint on the ground, independent of the jump.
   const int w=tap?39-jump[tap]:39;
-  g.fillRect(160-w,kBase-1,2*w,4,rgb(0x19112e));
-  g.fillRect(164-w,kBase+3,2*w-8,1,rgb(0x251637));
+  g.fillRect(centerX-w,kBase-1,2*w,4,rgb(0x19112e));
+  g.fillRect(centerX+4-w,kBase+3,2*w-8,1,rgb(0x251637));
   for(int y=0;y<RH;y++) {
     for(int x=0;x<RW;) {
       uint8_t i;

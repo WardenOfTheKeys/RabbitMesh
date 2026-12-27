@@ -19,6 +19,8 @@ if [[ -f "$BUILD/src/rabbitmesh_face_draw.h" ]]; then
     bash "$BUILD/preview/system.sh" "$dest" "$board"
     bash "$BUILD/preview/startup.sh" "$dest/startup" "$board"
     bash "$BUILD/preview/tools_ui.sh" "$dest/tools" "$board"
+    bash "$BUILD/preview/breaker.sh" "$dest/breaker" "$board"
+    bash "$BUILD/preview/messages.sh" "$dest/messages" "$board"
     if [[ "${PPM_ONLY:-0}" != 1 ]] && command -v magick >/dev/null; then
       magick -delay 10 -loop 0 "$dest"/play1??.ppm -sample 200% +dither -layers OptimizeFrame "$dest/lock.gif"
     fi

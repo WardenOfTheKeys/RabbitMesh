@@ -632,18 +632,20 @@ public:
       for (int b = 0; b < 3; b++) {
         const int bx = L::W - BTN - 6, by = BTN_Y + b * (BTN + 6);
 #if RM_SYSTEM_UI
-        rmtools::panel(g,bx,by,BTN,BTN,t.line,t.panel);
+        rmui::mapKeys(g,t,bx,by,BTN,b);
 #else
         g.fillRoundRect(bx, by, BTN, BTN, 8, t.panel);
         g.drawRoundRect(bx, by, BTN, BTN, 8, t.line);
-#endif
         const int mx = bx + BTN / 2, my = by + BTN / 2;
         if (b < 2) g.fillRect(mx - 8, my - 1, 17, 3, t.txt);             // minus, and the plus's bar
         if (b == 0) g.fillRect(mx - 1, my - 8, 3, 17, t.txt);
         if (b == 2) { g.drawCircle(mx, my, 7, t.txt); g.fillCircle(mx, my, 3, t.blue); }   // me
+#endif
       }
     }
+#if !RM_SYSTEM_UI
     drawPill(g, zx, MAP_Y + 4, g.textWidth(z) + 16, 18, t.panel, t.txt, z);
+#endif
     const double mpp = 156543.03392 * cos(_lat * M_PI / 180.0) / ((1 << p.z) * p.k);
     static const double STEPS_M[] = {20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000};
     static const double STEPS_MI[] = {0.02, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 20, 50, 100};
@@ -696,9 +698,15 @@ public:
 #else
       const char* hint = TOUCH ? "drag: move  pinch: zoom" : "turn zoom  wasd pan  n next node  c me";
 #endif
+#if RM_SYSTEM_UI
+      const char* mapHint=TOUCH?"Drag to move    Pinch to zoom":"Arrows   Pan    Z/X   Zoom    N   Node    C   Me";
+      const int ww=rmtools::lo(305,rmtools::length(rmtools::Tag,mapHint)+20);
+      drawPill(g,314-ww,L::H-24,ww,20,t.panel,t.txt,mapHint);
+#else
       g.setTextColor(t.txt, t.bg);
       g.fillRect(L::W - g.textWidth(hint) - 12, L::H - 22, g.textWidth(hint) + 12, 20, t.bg);
       g.drawString(hint, L::W - g.textWidth(hint) - 6, L::H - 20);
+#endif
     }
     char cnt[32];
     switch (nodeShow()) {
@@ -707,8 +715,17 @@ public:
       case SHOW_DOTS: snprintf(cnt, sizeof(cnt), "%d nodes, dots", (int)_nodes.size()); break;
       default:        snprintf(cnt, sizeof(cnt), "%d nodes", (int)_nodes.size()); break;
     }
+#if RM_SYSTEM_UI
+    const int cw=rmtools::lo(122,rmtools::length(rmtools::Tag,cnt)+16);
+    _cntX=L::W-cw-6;
+    if(TOUCH)zx=42;
+    const int zw=rmtools::lo(_cntX-zx-6,rmtools::length(rmtools::Tag,z)+16);
+    drawPill(g,zx,MAP_Y+4,zw,18,t.panel,t.txt,z);
+    drawPill(g,_cntX,MAP_Y+4,cw,18,t.panel,t.green,cnt);
+#else
     _cntX = L::W - g.textWidth(cnt) - 22;
     drawPill(g, _cntX, MAP_Y + 4, g.textWidth(cnt) + 16, 18, t.panel, t.txt, cnt);
+#endif
   }
 
 private:

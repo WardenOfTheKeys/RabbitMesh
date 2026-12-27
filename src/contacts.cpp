@@ -117,6 +117,10 @@ public:
     static const char* FN[] = {"All", "Chats", "Repeaters", "Rooms", "Favourites", "Nearby"};
     static const char* SN[] = {"Recent", "Name", "Distance"};
     const int cy = L::BODY_Y + 3;
+#if RM_SYSTEM_UI
+    rmui::filters(g,t,cy,FN[_type],SN[_sort],_finger?-1:_focus);
+    _pillSplit=160;_pillEnd=320;
+#else
     char a[24], b[24];
     snprintf(a, sizeof(a), "show: %s", FN[_type]);
     snprintf(b, sizeof(b), "sort: %s", SN[_sort]);
@@ -126,6 +130,7 @@ public:
     drawPill(g, 16 + aw, cy, bw, 20, f1 ? t.green : t.line, f1 ? t.bg : t.txt, b);
     _pillSplit = 12 + aw;
     _pillEnd = 16 + aw + bw + 8;
+#endif
 
     const int top = TOP, rowH = ROW_H;
     const int visible = (L::H - top) / rowH;
@@ -139,10 +144,15 @@ public:
     }
     _scroll = constrain(_scroll, 0, max(0, _n - visible));
     if (!_n) {
+#if RM_SYSTEM_UI
+      rmui::noResults(g,t,top+20,total?"No matching contacts":"No contacts yet",
+                     total?"Try another filter or a shorter name":"Contacts appear as adverts arrive");
+#else
       g.setTextColor(t.dim, t.bg);
       if (g_node && total) g.drawString("no matches", 14, top + 8);
       else if (NARROW) { g.drawString("no contacts yet", 14, top + 8); g.drawString("they appear as adverts arrive", 14, top + 26); }
       else g.drawString("no contacts yet - they appear as adverts arrive", 14, top + 8);
+#endif
     }
     if (_scroll >= max(0, _n - visible) && _dragAcc < 0) _dragAcc = 0;
     if (_scroll <= 0 && _dragAcc > 0) _dragAcc = 0;
@@ -340,19 +350,37 @@ public:
       char safe[80];
       sanitize(l, safe, sizeof(safe));
       g.setTextColor(l[0] == '>' ? t.green : t.txt, t.bg);
+#if RM_SYSTEM_UI
+      rmui::label(g,11,top+i*LINE_H+4,298,rmtools::Text,l,l[0]=='>'?t.green:rmtools::white,t.bg);
+#else
       g.drawString(safe, 10, top + i * LINE_H);
+#endif
     }
     if (!n) {
       g.setTextColor(t.dim, t.bg);
+#if RM_SYSTEM_UI
+      rmui::noResults(g,t,72,"Console",BOARD_HAS_TOUCH?"Type or tap below to see the list":"Type or press Center to see the list");
+#else
       g.drawString(BOARD_HAS_TOUCH ? "type a command, or tap below for a list" : "type a command, or press for a list", 10, top + 4);
+#endif
     }
     const int y = L::H - 26;
+#if RM_SYSTEM_UI
+    const rmtools::Ink p(t);
+    rmtools::panel(g,6,y,308,24,p.accent,p.card);
+    rmtools::type(g,14,y+8,10,rmtools::Tag,">",p.accent,p.card);
+    const char* shown=_cmd.c_str();
+    while(*shown && rmtools::length(rmtools::Tag,shown)>272)shown++;
+    rmtools::type(g,28,y+8,272,rmtools::Tag,shown,rmtools::white,p.card);
+    if(_caret)g.fillRect(30+rmtools::length(rmtools::Tag,shown),y+5,2,14,p.accent);
+#else
     g.fillRoundRect(6, y, L::W - 12, 24, 6, t.panel);
     g.setTextColor(t.green, t.panel);
     g.drawString(">", 14, y + 4);
     g.setTextColor(t.white, t.panel);
     g.drawString(_cmd, 28, y + 4);
     if (_caret) g.fillRect(29 + g.textWidth(_cmd), y + 5, 2, 14, t.green);
+#endif
   }
 private:
   // Log lines above the command line: 8 on the pager, 9 on the T-Deck's taller screen.

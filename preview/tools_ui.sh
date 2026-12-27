@@ -12,7 +12,7 @@ mkdir -p "$out"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 # Stage just the portable drawing headers, not the board's drivers.
-cp src/{deck_ui,deck_pages,deck_front,deck_art,deck_type,deck_draw,deck_core,tool_draw,wardrive_core,theme,themes,mecp_core,spectrum_core}.h "$work/"
+cp src/{deck_ui,deck_pages,deck_scopes,direction_draw,fox_core,deck_front,deck_art,deck_type,deck_draw,deck_core,tool_draw,wardrive_core,theme,themes,mecp_core,spectrum_core}.h "$work/"
 cp preview/mock/{audio_jingle,display_config,Arduino}.h "$work/"
 "${CXX:-c++}" -O2 -std=c++17 -DRABBITMESH=1 "-D$board=1" -include "src/$target/board_pins.h" -I"$work" ${EXTRA_CXXFLAGS:-} preview/render_tools_ui.cpp -o "$work/draw"
 "$work/draw" "$out"

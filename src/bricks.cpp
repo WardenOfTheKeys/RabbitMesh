@@ -1,4 +1,4 @@
-// RabbitMesh "Burrow Breaker" on the T-Deck (see bricks.h).
+// RabbitMesh "Burrow Breaker" on the T-Deck and ThinkNode M9 (see bricks.h).
 #include "bricks.h"
 #include <Preferences.h>
 #include <esp_heap_caps.h>
@@ -8,6 +8,7 @@
 #include "ui.h"
 #include "bricks_core.h"
 #include "bricks_draw.h"
+#include "bricks_arcade.h"
 
 namespace bricks {
 
@@ -37,7 +38,11 @@ public:
     _saved = _best; _savedSound = _sound;
     // the background, unpacked once (150 KB, in PSRAM): each frame is then one copy of it
     _bg = (uint16_t*)heap_caps_malloc(bricksart::W * bricksart::H * 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+#if RM_SYSTEM_UI
+    _runBest=_best;
+#else
     if (_bg) unpackBackground(_bg);
+#endif
     _g.seed(esp_random());
     _g.newGame();
     _last = millis();
@@ -49,6 +54,14 @@ public:
     uint32_t el = now - _last;
     _last = now;
     if (dimmer.asleep()) { if (_g.state == PLAY) _g.pause(); return; }   // the screen went dark: hold it
+#if RM_SYSTEM_UI
+    if (_show.cover) {
+      _show.clock+=el;
+      if(now-_drawn>=66){dirty=true;_drawn=now;}
+      return;
+    }
+    if (_g.state==PAUSED || _g.state==OVER) return;
+#endif
     if (el > 100) el = 100;                                              // a slow loop pass: don't jump
     _acc += el;
     uint16_t ev = 0;
@@ -58,9 +71,18 @@ public:
       ev |= _g.events;
       _sparks.add(_g);
       _sparks.step(STEP_MS / 1000.0f);
+#if RM_SYSTEM_UI
+      _show.advance(_g,STEP_MS);
+#endif
     }
     if (ev) sounds(ev);
-    if (ev & E_OVER) save();
+    if (ev & E_OVER) {
+#if RM_SYSTEM_UI
+      _show.record=(_g.score>_runBest);
+#endif
+      save();
+      dirty=true;
+    }
     if (now - _drawn >= 30) { _drawn = now; dirty = true; }
   }
   void resume() override { if (_g.state == PLAY) _g.pause(); _last = millis(); dirty = true; }
@@ -68,19 +90,50 @@ public:
   // The whole screen, as the art has it: its own title bar where the status bar and header
   // would be. Toasts and message banners still show over it.
   void draw(Canvas& g) override {
+#if RM_SYSTEM_UI
+    arcade::frame(g,nav.theme(),_show,_g,_sparks,_bg,_best,_sound);
+#else
     if (!_bg) g.fillScreen(bricksart::C_BG);
-    bricks::draw(g, _g, _sparks, _bg, _best, _sound);
+    bricks::draw(g,_g,_sparks,_bg,_best,_sound);
+#endif
   }
 
-  void rotate(int d) override { _g.nudge(d * ROLL_PX); }
-  bool roll(int dx, int dy) override { (void)dy; if (dx) _g.nudge(dx * ROLL_PX); return true; }
-  void press() override { _g.press(); dirty = true; }
+  bool headerBack() override {return false;}
+  bool swipeBack() override {return false;} // Edge-to-edge paddle swipes stay in the game.
+  void rotate(int d) override { roll(d,0); }
+  bool roll(int dx,int dy) override {
+    if(_g.state==SERVE || _g.state==PLAY){
+#if RM_SYSTEM_UI
+      if(dx||dy)_show.cover=false;
+#endif
+      if(dx)_g.nudge(dx*ROLL_PX);
+      else if(dy)_g.adjustAim(dy);
+      dirty=true;
+    }
+    return true;
+  }
+  void press() override {
+#if RM_SYSTEM_UI
+    if(_show.cover){_show.cover=false;_last=millis();dirty=true;return;}
+    if(_g.state==OVER){
+      _runBest=_best;
+      _show.record=false;
+      _show.impactMs=_show.catchMs=_show.flashMs=0;
+      for(auto& q:_sparks.p)q.life=0;
+      for(auto& h:_show.hit)h.life=0;
+    }
+    if(_g.state==PLAY)_g.pause(); else _g.press();
+#else
+    _g.press();
+#endif
+    _last=millis();_acc=0;dirty=true;
+  }
   void key(char c) override {
     switch (tolower((unsigned char)c)) {
-      case 'a': case 'j': case ',': _g.nudge(-ROLL_PX * 1.5f); break;
-      case 'd': case 'l': case '.': _g.nudge(ROLL_PX * 1.5f); break;
-      case ' ': case '\n': case '\r': _g.press(); break;
-      case 'p': _g.pause(); break;
+      case 'a': case 'j': case ',': roll(-1,0);break;
+      case 'd': case 'l': case '.': roll(1,0);break;
+      case ' ': case '\n': case '\r': press();break;
+      case 'p': if(_g.state==PLAY || _g.state==PAUSED){_g.pause();_acc=0;_last=millis();} break;
       case 's':
         _sound = !_sound;
         nav.toast(_sound ? "sound on" : "sound off", 1200);
@@ -89,17 +142,34 @@ public:
     }
     dirty = true;
   }
-  // A finger on the screen: the board follows it; a tap launches.
   bool touch(const TouchEvent& e) override {
-    if (e.type == TouchEvent::Down || e.type == TouchEvent::Drag) { _g.setTarget(e.x); return true; }
-    if (e.type == TouchEvent::Tap) { _g.setTarget(e.x); _g.press(); return true; }
-    return false;
+#if RM_SYSTEM_UI
+    if(_show.cover || _g.state==PAUSED || _g.state==OVER){
+      if(e.type==TouchEvent::Tap)press();
+      return true;
+    }
+#endif
+    if(_g.state==CLEARED)return true;
+    if(e.type==TouchEvent::Tap){
+      if(_g.state==SERVE || (e.x>=278 && e.y<35))press();
+      else _g.setTarget(e.x);
+      return true;
+    }
+    if(e.type==TouchEvent::Drag || (e.type==TouchEvent::Down && e.y>=35 && _g.state==PLAY)){
+      _g.setTarget(e.x);
+      return true;
+    }
+    return e.type==TouchEvent::Down;
   }
   bool wantsAllKeys() override { return true; }   // a, d, p, s are the game's
   bool coasts() override { return false; }
   bool fullScreen() override { return true; }     // its own title bar: score and lives where the battery would be
 
 private:
+#if RM_SYSTEM_UI
+  arcade::Motion _show;
+  uint32_t _runBest=0;
+#endif
   Game _g;
   Sparks _sparks;
   uint16_t* _bg = nullptr;

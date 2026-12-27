@@ -65,6 +65,7 @@ static Gestures   gestures;
 #include "dataio.h"
 #include "fieldtools.h"
 #include "mecp.h"         // RabbitMesh
+#include "rabbitmesh_pages.h"
 #include "netwifi.h"
 #include "fx.h"
 #include "regional.h"
@@ -554,6 +555,11 @@ void inwProgress(const char* what, uint32_t done, uint32_t total) {
   shown = true;
   Canvas& g = nav.canvas();
   const Theme& t = theme;
+#if RM_SYSTEM_UI
+  rmpage::progress(g, t, what, done, total);
+  g.pushSprite(nav.display(), 0, 0);
+  return;
+#endif
   g.fillScreen(t.bg);
   g.setTextDatum(textdatum_t::top_center);
   g.setFont(&fonts::Font4);
