@@ -15,6 +15,7 @@ static uint32_t s_dismissed = 0;        // the season (seasonKey) the owner pick
 static int s_shown = -1;
 static uint8_t s_today = H_NONE;
 static uint32_t s_key = 0, s_checkAt = 0;
+static bool s_clockOK = false;
 static uint8_t s_bm = 0, s_bd = 0;      // the owner's birthday, month and day (0: not set)
 
 static void load() {
@@ -49,12 +50,16 @@ static void decide(bool force) {
 
 void tick() {
   load();
-  if (s_checkAt && millis() - s_checkAt < 30000) return;
-  s_checkAt = millis() | 1;
+  // Recheck immediately when sync starts or is lost. Otherwise keep the 30 s cadence.
+  const bool valid = app::timeValid();
+  const uint32_t nowMs = millis();
+  if (s_checkAt && valid == s_clockOK && nowMs - s_checkAt < 30000) return;
+  s_checkAt = nowMs;
+  s_clockOK = valid;
   uint8_t today = H_NONE;
   uint32_t key = 0;
   bool bday = false;
-  if (app::timeValid()) {
+  if (valid) {
     const time_t t = (time_t)app::now() + regional::offsetMin(app::now()) * 60;   // the local date
     struct tm tm;
     gmtime_r(&t, &tm);

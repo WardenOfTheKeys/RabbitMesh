@@ -75,7 +75,14 @@ static void save() {
   p.end();
 }
 
-using updcore::newer;
+// Is this release one to move to from what's running? (build_tag.h: test builds)
+static bool isUpdate(const char* tag) {
+#ifdef RM_BUILD_TAG
+  return updcore::offered(tag, RABBITMESH_VERSION, true);
+#else
+  return updcore::offered(tag, RABBITMESH_VERSION, false);
+#endif
+}
 
 // The time in GitHub's answer (its Date header) and when it came: a clock for when the internet
 // time servers don't answer (tick() uses it).
@@ -168,7 +175,7 @@ void checkNow() {
 // ---- installing over WiFi ----------------------------------------------------------------------
 bool installable() {
   load();
-  if (!s_latest[0] || !newer(s_latest, RABBITMESH_VERSION)) return false;
+  if (!s_latest[0] || !isUpdate(s_latest)) return false;
   if (!updcore::fromRelease(s_updUrl, s_latest) || !updcore::fromRelease(s_sigUrl, s_latest)) return false;
   const esp_partition_t* next = esp_ota_get_next_update_partition(nullptr);
   return next && next != esp_ota_get_running_partition();
@@ -391,7 +398,7 @@ String status() {
   if (s_state == RUNNING) return String("checking...");
   if (s_failed && s_err[0]) return String("check failed: ") + s_err;
   if (!s_latest[0]) return String("not checked yet");
-  if (newer(s_latest, RABBITMESH_VERSION)) return String(s_latest) + " is out";
+  if (isUpdate(s_latest)) return String(s_latest) + " is out";
   return String("up to date (v" RABBITMESH_VERSION ")");
 }
 
@@ -427,7 +434,7 @@ void tick() {
     strlcpy(s_updUrl, s_foundUpd, sizeof s_updUrl);
     strlcpy(s_sigUrl, s_foundSig, sizeof s_sigUrl);
     s_lastOk = s_lastTry;
-    const bool isNew = newer(s_latest, RABBITMESH_VERSION);
+    const bool isNew = isUpdate(s_latest);
     logs.add(LOG_INFO, "update check: newest is %s, this is v%s", s_latest, RABBITMESH_VERSION);
     if (isNew && (s_manual || strcmp(s_told, s_latest))) {
       strlcpy(s_told, s_latest, sizeof s_told);

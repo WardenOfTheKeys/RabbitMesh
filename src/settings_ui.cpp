@@ -1,8 +1,10 @@
 // Settings grid and its menus. Mesh values are saved a few seconds after the
 // last change so spinning a value doesn't wear the flash.
 
+#include "build_tag.h"
 #include <Preferences.h>
 #include "app.h"
+#include "rabbitmesh_ui.h"
 #include "node.h"
 #include "history.h"
 #include "dataio.h"
@@ -873,7 +875,11 @@ static void displayMenu() {
   m->toggle("lock face after screen off", [] { return ui_settings.lockOnSleep; },
             [] { ui_settings.lockOnSleep = !ui_settings.lockOnSleep; markUiDirty(); });
 #if !BOARD_HAS_TOUCH   // a touchscreen unlocks with a swipe up
+#if defined(INW_M9) && INW_M9
+  m->toggle("unlock with center or round keys", [] { return ui_settings.wheelUnlock; },
+#else
   m->toggle("unlock with wheel press only", [] { return ui_settings.wheelUnlock; },
+#endif
             [] { ui_settings.wheelUnlock = !ui_settings.wheelUnlock; markUiDirty(); });
 #endif
   m->toggle("wake screen on message", [] { return ui_settings.wakeOnMessage; },
@@ -1294,7 +1300,7 @@ static void systemMenu() {
 #if RABBITMESH
   // RabbitMesh: a weekly look at its own GitHub releases (updcheck.h) says when there's a newer
   // one, and installs it over WiFi when asked (signed releases only), or it's flashed by USB.
-  m->info("version", []() -> String { return String("RabbitMesh v" RABBITMESH_VERSION); });
+  m->info("version", []() -> String { return String("RabbitMesh v" RM_VERSION_SHOWN); });
   m->info("newest", []() -> String { return updcheck::status(); });
   m->action("check for updates", [] { updcheck::checkNow(); });
   m->toggle("weekly update check (wi-fi)", [] { return updcheck::enabled(); }, [] {
@@ -1416,7 +1422,7 @@ static void systemMenu() {
 static void aboutPage() {
   nav.push(new TextPageView("About", [](std::vector<String>& out) {
 #if RABBITMESH
-    out.push_back("RabbitMesh firmware v" RABBITMESH_VERSION);
+    out.push_back("RabbitMesh firmware v" RM_VERSION_SHOWN);
     out.push_back("# built on Squatch Mesh " FW_VERSION " and WadaMesh's tools (GPL-3.0)");
 #else
     out.push_back("Squatch Mesh firmware " FW_VERSION);
@@ -1558,6 +1564,10 @@ public:
         if (i >= TILE_N) break;
         const int x = 8 + c * (TW + GAP), y = L::BODY_Y + 4 + (r - _top) * STEP + off;
         const bool on = i == _f && !_finger;
+#if RM_SYSTEM_UI
+        rmui::setting(g,t,i,x,y,TW,TH,TILES[i].label,TILES[i].sub().c_str(),on);
+        continue;
+#endif
         g.fillRoundRect(x, y, TW, TH, 8, on ? t.focus : t.panel);
         g.drawRoundRect(x, y, TW, TH, 8, on ? t.green : t.line);
         g.fillCircle(x + ix, y + TH / 2, ir, on ? t.green : t.greenDim);
@@ -1753,12 +1763,20 @@ private:
   void slider(Canvas& g, const Theme& t, int i, const char* label, const char* value, float frac, bool live) {
     const int y = SL_Y + i * SL_H;
     const bool focus = _wheel && _focus == i, held = _drag == i || (focus && _hold);
+#if RM_SYSTEM_UI
+    const rmtools::Ink p(t);
+    rmtools::panel(g,4,y-3,L::W-8,SL_H-1,focus?p.accent:p.line,p.card,focus);
+    glyph(g,i?G_SOUND:G_SUN,24,y+20,live?p.accent:rmtools::fog,live);
+    rmtools::type(g,SL_X,y+4,120,rmtools::Tag,label,rmtools::white,p.card);
+    rmtools::type(g,SL_X+SL_W-119,y+4,119,rmtools::Tag,value,live?p.accent:rmtools::fog,p.card,rmtools::Right);
+#else
     if (focus) g.drawRoundRect(4, y - 3, L::W - 8, SL_H - 1, 8, held ? t.green : t.greenDim);
     glyph(g, i ? G_SOUND : G_SUN, 24, y + 20, live ? t.green : t.dim, live);
     g.setTextColor(t.dim, t.bg);
     g.drawString(label, SL_X, y);
     g.setTextColor(live ? t.txt : t.dim, t.bg);
     g.drawString(value, SL_X + SL_W - g.textWidth(value), y);
+#endif
     const int ty = y + 23, kx = SL_X + (int)lroundf(constrain(frac, 0.0f, 1.0f) * SL_W);
     g.fillRoundRect(SL_X, ty, SL_W, 8, 4, t.line);
     if (kx > SL_X + 4) g.fillRoundRect(SL_X, ty, kx - SL_X, 8, 4, live ? t.green : t.greenDim);
@@ -1786,12 +1804,18 @@ private:
     state(i, on, linked);
     const bool focus = _wheel && _focus == i + 2, plain = i == 5;     // "Settings" is a door, not a switch
     const uint16_t fill = on ? t.focus : t.panel;
+#if RM_SYSTEM_UI
+    rmtools::panel(g,x,y,T_W,T_H,focus?t.green:on?t.greenDim:t.line,fill,focus);
+    glyph(g,GLYPH[i],x+T_W/2,y+16,plain?t.txt:on?t.green:t.dim,on);
+    rmtools::type(g,x+2,y+T_H-16,T_W-4,rmtools::Tag,LABEL[i],plain||on?t.txt:t.dim,fill,rmtools::Centre);
+#else
     g.fillRoundRect(x, y, T_W, T_H, 9, fill);
     g.drawRoundRect(x, y, T_W, T_H, 9, focus ? t.green : on ? t.greenDim : t.line);
     if (focus) g.drawRoundRect(x + 1, y + 1, T_W - 2, T_H - 2, 8, t.green);
     glyph(g, GLYPH[i], x + T_W / 2, y + 16, plain ? t.txt : on ? t.green : t.dim, on);
     g.setTextColor(plain || on ? t.txt : t.dim, fill);
     g.drawString(LABEL[i], x + (T_W - g.textWidth(LABEL[i])) / 2, y + T_H - 19);
+#endif
     // A radio that is on: a dot once it has what it wants (a network, the phone, a fix),
     // a ring while it is still looking.
     if (on && i < 3) {

@@ -1,4 +1,5 @@
 #include "ui.h"
+#include "rabbitmesh_ui.h"
 #include "fx.h"
 #include "app.h"
 #include "statusbar.h"
@@ -133,6 +134,31 @@ void drawStatusBar(lgfx::LovyanGFX& d, const Theme& t, bool withClock, bool with
   d.fillRect(0, 0, L::W, 17, t.panel);
   d.drawFastHLine(0, 17, L::W, t.line);
   d.setTextColor(t.green, t.panel);
+#if RM_SYSTEM_UI
+  {
+    int right=battX();
+    drawBatteryIcon(d,t,right,BATT_Y);
+    const char* battery=app::batteryText();
+    int bw=rmtools::lo(42,rmtools::length(rmtools::Tag,battery));
+    right-=bw+5;
+    rmtools::type(d,right,5,bw,rmtools::Tag,battery,t.txt,t.panel);
+    if (app::signalSize() && withBars) {
+      right-=smallW()+6;
+      s_sigX=right;
+      smallSignal(d,t,right,16);
+    }
+    const char* owner=g_node?g_node->prefs().node_name:"";
+    char keyName[10]="";
+    if(g_node)mesh::Utils::toHex(keyName,g_node->self_id.pub_key,4);
+    if(withClock || !*owner || !strcmp(owner,keyName) || !strcmp(owner,"NONAME"))owner="RabbitMesh";
+    rmui::Bar info={owner,withClock && app::timeValid()?clockText(app::now()):"",battery,
+       app::unread(),(bool)power::eco(),(bool)power::saver(),(bool)power::holding(),(bool)app::radioOk(),
+       (bool)bleEnabled(),(bool)bleConnected(),(bool)wifi::enabled(),(bool)wifi::connected(),
+       (bool)ui_settings.gpsOn,(bool)gps.fresh()};
+    rmui::status(d,t,info,right-6,s_badgeX0,s_badgeX1);
+    return;
+  }
+#endif
   // The name the owner gave this pager; "SQUATCH" until they set one (a new
   // node is named after its key, e.g. "a1b2c3d4"). Capped so the unread badge
   // still clears the clock.
@@ -233,6 +259,11 @@ void drawHeader(Canvas& g, const char* title, const char* right) {
   strlcpy(g_screenTitle, title ? title : "", sizeof(g_screenTitle));
   const Theme& t = nav.theme();
   g.setFont(&fonts::Font2);
+#if RM_SYSTEM_UI
+  rmui::header(g,t,title,right);
+  g.setTextColor(t.txt,t.bg);
+  return;
+#endif
   g.setTextColor(t.green, t.bg);
   g.drawString("<", 6, L::HEAD_Y + 4);
   int rw = 0;
@@ -256,6 +287,13 @@ void drawScrollbar(Canvas& g, int total, int first, int visible, int y0, int h) 
 }
 
 void drawPill(Canvas& g, int x, int y, int w, int h, uint16_t bg, uint16_t fg, const char* text) {
+#if RM_SYSTEM_UI
+  if(w>=12 && h>=10) {
+    rmtools::box(g,x,y,w,h,bg);
+    rmui::label(g,x+3,y+(h-8)/2,w-6,rmtools::Tag,text,fg,bg,rmtools::Centre);
+    return;
+  }
+#endif
   g.fillRoundRect(x, y, w, h, h / 2, bg);
   g.setTextColor(fg, bg);
   const int tw = min(w - 8, widthUtf8(g, text));
@@ -264,6 +302,9 @@ void drawPill(Canvas& g, int x, int y, int w, int h, uint16_t bg, uint16_t fg, c
 
 void drawToggle(Canvas& g, int x, int y, bool on) {
   const Theme& t = nav.theme();
+#if RM_SYSTEM_UI
+  rmui::toggle(g,rmtools::Ink(t),x,y,on); return;
+#endif
   g.fillRoundRect(x, y, 30, 14, 7, on ? t.greenDim : t.line);
   g.fillCircle(on ? x + 23 : x + 7, y + 7, 5, on ? t.green : t.dim);
 }
@@ -522,6 +563,9 @@ uint16_t nameInk(const char* name, uint16_t ink) {
 
 void drawAvatar(Canvas& g, int cx, int cy, int r, const char* name, uint8_t kind) {
   const Theme& t = nav.theme();
+#if RM_SYSTEM_UI
+  rmui::avatar(g,t,cx,cy,r,name,kind); return;
+#endif
   char ini[3] = {0, 0, 0};
   const char* p = name;
   while (*p && !isalnum((unsigned char)*p)) p++;
@@ -859,8 +903,12 @@ void Nav::drawOverlays(lgfx::LovyanGFX& g) {
   if (_bannerUntil) {
     const int h = 42;
     const int y = 20 - (int)((1 - overlayShow(_bannerAt, _bannerUntil)) * (h + 26));
+#if RM_SYSTEM_UI
+    rmui::note(g,t,6,y,L::W-12,h,false);
+#else
     g.fillRoundRect(6, y, L::W - 12, h, rad, t.panel);
     edge(6, y, L::W - 12, h, rad);
+#endif
     g.setTextColor(t.green, t.panel);
     drawUtf8(g, _bannerTitle, 16, y + 4, L::W - 36);
     g.setTextColor(t.txt, t.panel);
@@ -887,9 +935,14 @@ void Nav::drawOverlays(lgfx::LovyanGFX& g) {
     const int x = (L::W - w) / 2;
     const int y = L::H - 6 - h + (int)((1 - overlayShow(_toastAt, _toastUntil)) * (h + 12));
     const int r = t.style == STYLE_BLOCKS ? 0 : 11;
+#if RM_SYSTEM_UI
+    rmui::note(g,t,x,y,w,h,false);
+    g.setTextColor(t.white,t.panel);
+#else
     g.fillRoundRect(x, y, w, h, r, t.greenDim);
     if (t.style != STYLE_INW) edge(x, y, w, h, r);
     g.setTextColor(t.white, t.greenDim);
+#endif
     g.drawString(a, x + (w - g.textWidth(a)) / 2, y + 3);
     if (lines == 2) g.drawString(b, x + (w - g.textWidth(b)) / 2, y + 21);
   }
@@ -1104,8 +1157,12 @@ void MenuView::draw(Canvas& g) {
   if ((int)_rows.size() > visible && _wheel) snprintf(pos, sizeof(pos), "%d/%d", _focus + 1, (int)_rows.size());
   drawHeader(g, _title.c_str(), pos);
   if (_rows.empty()) {
+#if RM_SYSTEM_UI
+    rmui::emptyPage(g,t);
+#else
     g.setTextColor(t.dim, t.bg);
     g.drawString("nothing here", 18, L::BODY_Y + 10);
+#endif
     return;
   }
   // Follow the focus only when it has moved. Past the last selectable row the wheel
@@ -1130,6 +1187,17 @@ void MenuView::draw(Canvas& g) {
   for (int i = max(0, _scroll - (off > 0 ? 1 : 0)); i < (int)_rows.size() && i < _scroll + visible + (off < 0 ? 1 : 0); i++) {
     const MenuRow& r = _rows[i];
     const int y = L::BODY_Y + (i - _scroll) * L::ROW_H + off;
+#if RM_SYSTEM_UI
+    {
+      const bool selected=i==_focus && _wheel;
+      const String value=r.value && r.kind!=RowKind::Toggle ? r.value():String();
+      const bool enabled=r.kind==RowKind::Toggle && r.toggled && r.toggled();
+      rmui::menuRow(g,t,y,L::ROW_H,static_cast<rmui::Row>(r.kind),
+                    r.label.c_str(),value.c_str(),selected,enabled,
+                    selected && _editing && r.kind==RowKind::Adjust);
+      continue;
+    }
+#endif
     const bool on = i == _focus && _wheel;
     const uint16_t bg = on ? t.focus : t.bg;
     if (r.kind == RowKind::Header) {
@@ -1270,8 +1338,12 @@ void PromptView::draw(Canvas& g) {
   g.setTextColor(t.dim, t.bg);
   g.drawString(_hint, 12, L::BODY_Y + 8);
   const int fx = 10, fy = L::BODY_Y + 32, fw = L::W - 20, fh = 36;
+#if RM_SYSTEM_UI
+  rmtools::panel(g,fx,fy,fw,fh,t.green,t.panel,true);
+#else
   g.fillRoundRect(fx, fy, fw, fh, 6, t.panel);
   g.drawRoundRect(fx, fy, fw, fh, 6, t.green);
+#endif
   g.setFont(&fonts::Font4);
   // A secret is starred unless it's being shown, but the character just typed stays
   // readable for a moment, as on a phone, so a caps-lock slip shows up as it happens.
@@ -1380,8 +1452,12 @@ void ConfirmView::draw(Canvas& g) {
   const int h = max(150, 44 + n * 18 + 50);
   const int y = max(2, min(36, (L::H - h) / 2));
   _x = x; _w = w; _by = y + h - 40;
+#if RM_SYSTEM_UI
+  rmui::note(g,t,x,y,w,h,true);
+#else
   g.fillRoundRect(x, y, w, h, 10, t.panel);
   g.drawRoundRect(x, y, w, h, 10, t.amber);
+#endif
   g.setTextColor(t.amber, t.panel);
   g.drawString(_q, x + (w - g.textWidth(_q)) / 2, y + 16);
   g.setTextColor(t.txt, t.panel);
@@ -1489,7 +1565,12 @@ void TextPageView::draw(Canvas& g) {
   drawHeader(g, _title.c_str());
   const int visible = (L::H - L::BODY_Y - 4) / 18;
   g.setTextColor(t.txt, t.bg);
+#if RM_SYSTEM_UI
+  if (_lines.empty()) { rmui::emptyPage(g,t); return; }
+  const bool details = _title == "Review" || _title == "WiFi network" || _title == "Bluetooth device";
+#else
   if (_lines.empty()) { g.setTextColor(t.dim, t.bg); g.drawString("nothing yet", 12, L::BODY_Y + 8); }
+#endif
   // By the pixel under a finger, like the menus: _dragAcc is the part of a line.
   const int off = _dragAcc;
   g.setClipRect(0, L::BODY_Y, L::W, L::H - L::BODY_Y);
@@ -1498,7 +1579,12 @@ void TextPageView::draw(Canvas& g) {
     char safe[160];
     sanitize(_lines[_scroll + i].c_str(), safe, sizeof(safe));
     const bool dimLine = safe[0] == '#';
+#if RM_SYSTEM_UI
+    if(rmui::pageLine(g,t,L::BODY_Y+4+i*18+off,_scroll+i,safe,details))continue;
+    g.setFont(&fonts::Font2);
+#else
     g.setTextColor(dimLine ? t.greenDim : t.txt, t.bg);
+#endif
     drawRich(g, dimLine ? safe + 1 : safe, 12, L::BODY_Y + 4 + i * 18 + off);
   }
   g.clearClipRect();

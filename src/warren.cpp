@@ -1,4 +1,4 @@
-// RabbitMesh: the Warren (see warren.h). The rabbit earns XP and badges for what the Deck tools
+// RabbitMesh: the companion (see warren.h). The rabbit earns XP and badges for what the Deck tools
 // HEAR — never for transmitting anything. See xp_core.h for the scoring.
 #include "warren.h"
 #include "xp_core.h"
@@ -13,7 +13,16 @@
 #include "audio_jingle.h"
 #include "logstore.h"
 #include "ui.h"
+#include "rabbitmesh_ui.h"
 #include <Preferences.h>
+
+#if RABBITMESH && ((defined(INW_TDECK) && INW_TDECK) || (defined(INW_M9) && INW_M9)) && SCREEN_W == 320 && SCREEN_H == 240
+#include "warren_companion.h"
+#define RM_WARREN_COMPANION 1
+#include "holiday_core.h"
+#else
+#define RM_WARREN_COMPANION 0
+#endif
 
 extern LogStore logs;
 
@@ -146,7 +155,7 @@ void tick() {
     s_lastLevel = lv;
     jingle.play(&LEVEL_J);
     nav.toast((String("the rabbit reached level ") + lv + "!").c_str(), 3500);
-    logs.add(LOG_INFO, "warren: level %lu", (unsigned long)lv);
+    logs.add(LOG_INFO, "RabbitMesh level %lu", (unsigned long)lv);
     s_dirty = true;
   }
 
@@ -157,7 +166,7 @@ void tick() {
     size_t bn; const Badge* B = badges(bn);
     jingle.play(&BADGE_J);
     nav.toast((String("badge: ") + B[got[0]].name + (n > 1 ? " (+more)" : "")).c_str(), 3500);
-    for (int i = 0; i < n; i++) logs.add(LOG_INFO, "warren: badge '%s'", B[got[i]].name);
+    for (int i = 0; i < n; i++) logs.add(LOG_INFO, "RabbitMesh badge '%s'", B[got[i]].name);
     s_dirty = true;
   }
 
@@ -182,6 +191,11 @@ void countMessageSent() {
 }
 
 uint32_t level() { if (!s_loaded) load(); return s_t.level(); }
+void levelProgress(uint32_t& into, uint32_t& cost) {
+  if (!s_loaded) load();
+  into = s_t.xpIntoLevel();
+  cost = s_t.xpForNextLevel();
+}
 uint8_t mood() {
   uint32_t m = 0;
   for (int i = 0; i < 6; i++) m += s_bucket[i];
@@ -191,9 +205,56 @@ uint8_t mood() {
 // ---- the screen -------------------------------------------------------------------------------
 class WarrenView : public View {
 public:
-  void tick() override { if (millis() - _at > 500) { _at = millis(); dirty = true; } }
+  void tick() override {
+    const uint32_t now = millis();
+    uint32_t interval = 500;
+#if RM_WARREN_COMPANION
+    if (showingRabbit()) interval = 100;
+#endif
+    if (now - _at >= interval) { _at = now; dirty = true; }
+  }
+#if RM_WARREN_COMPANION
+  bool hasClock() override { return showingRabbit(); }
+  bool headerBack() override { return !showingRabbit(); }
+  void press() override {
+    if (_tab == 0 && rabbitScene(nav.theme().scene)) {
+      _stats = !_stats;
+      _player.clear();
+      dirty = true;
+    }
+  }
+  bool backspace() override {
+    if (_tab != 0 || !_stats) return false;
+    _stats = false;
+    dirty = true;
+    return true;
+  }
+#endif
   void draw(Canvas& g) override {
-    drawHeader(g, "The Warren", "</>: tab");
+#if RM_WARREN_COMPANION
+    if (showingRabbit()) {
+      const uint32_t now = millis();
+      const bool valid = app::timeValid();
+      const uint32_t epoch = valid ? app::now() : 0;
+      const int id = warrencompanion::tile(nav.theme().scene);
+      const auto performance = _player.update(id, valid && holidaycore::birthdayToday(), now);
+      const warrencompanion::State scene = {
+        s_t.level(), s_t.xpIntoLevel(), s_t.xpForNextLevel(), now / 100u,
+        warren::mood(), valid ? clockText(epoch) : "--:--",
+        valid ? dateText(epoch) : "", performance
+      };
+#if RM_SYSTEM_UI
+      warrencompanion::draw(g,nav.theme(),scene,false);
+      rmui::companionNav(g,nav.theme());
+#else
+      warrencompanion::draw(g,nav.theme(),scene);
+#endif
+      return;
+    }
+    drawHeader(g, "RabbitMesh", _tab == 0 && _stats ? "Show companion" : "Left / right");
+#else
+    drawHeader(g, "RabbitMesh", "</>: tab");
+#endif
     tooldraw::WarrenModel m;
     m.tab = _tab;
     m.level = s_t.level(); m.xpInto = s_t.xpIntoLevel(); m.xpNext = s_t.xpForNextLevel(); m.xpTotal = s_t.xp;
@@ -228,7 +289,7 @@ public:
           tooldraw::WarrenRow& r = m.rows[m.nRows++];
           r.quest = true;
           static const char* D[] = {"EASY", "MED", "HARD"};
-          snprintf(r.name, sizeof r.name, "%s â %lu %s", D[s_q[i].diff], (unsigned long)s_q[i].target, shortStat(s_q[i].stat));
+          snprintf(r.name, sizeof r.name, "%s - %lu %s", D[s_q[i].diff], (unsigned long)s_q[i].target, shortStat(s_q[i].stat));
           const uint32_t pr = progress(s_q[i], s_t);
           r.pct = s_q[i].target ? (uint8_t)(pr * 100 / s_q[i].target) : 100;
           r.got = done(s_q[i], s_t);
@@ -240,6 +301,10 @@ public:
         strlcpy(m.foot, "quests start once the clock is set", sizeof m.foot);
       }
     }
+#if RM_SYSTEM_UI
+    rmui::stats(g,nav.theme(),m,millis());
+    return;
+#endif
     tooldraw::warren(g, nav.theme(), m, millis() / 1000.0f);
   }
   void rotate(int d) override {
@@ -250,22 +315,66 @@ public:
     dirty = true;
   }
   bool roll(int dx, int dy) override {
-    if (dx) { _tab = (uint8_t)((_tab + (dx > 0 ? 1 : 2)) % 3); _first = 0; dirty = true; }
+#if RM_WARREN_COMPANION && defined(INW_M9) && INW_M9
+    // The M9's Up key is the equivalent of tapping the rabbit. During a
+    // scene show, restart it. Calendar greetings run on their own clock.
+    if (dy < 0 && !dx && showingRabbit()) {
+      _at = millis();
+      if (_player.performing()) _player.replay(_at);
+      else _player.tap(_at);
+      dirty = true;
+      return true;
+    }
+#endif
+    if (dx) selectTab((uint8_t)((_tab + (dx > 0 ? 1 : 2)) % 3));
     if (dy) rotate(dy);
     return true;
   }
   void key(char c) override {
-    if (c == 'a' || c == 'A') { _tab = (_tab + 2) % 3; _first = 0; dirty = true; }
-    else if (c == 'd' || c == 'D') { _tab = (_tab + 1) % 3; _first = 0; dirty = true; }
+    if (c == 'a' || c == 'A') selectTab((_tab + 2) % 3);
+    else if (c == 'd' || c == 'D') selectTab((_tab + 1) % 3);
   }
   bool touch(const TouchEvent& e) override {
+#if RM_WARREN_COMPANION
+    if (showingRabbit()) {
+      if (e.type != TouchEvent::Tap) return false;
+      if (_player.performing() && e.x >= 216 && e.y >= 101 && e.y < warrencompanion::kFooter) {
+        _player.replay(millis()); dirty = true; return true;
+      }
+      switch (warrencompanion::hit(e.x, e.y)) {
+        case warrencompanion::kBack: nav.pop(); return true;
+        case warrencompanion::kStats: press(); return true;
+        case warrencompanion::kBadges: selectTab(1); return true;
+        case warrencompanion::kQuests: selectTab(2); return true;
+        case warrencompanion::kPet:
+          _at = millis(); _player.tap(_at); dirty = true; return true;
+        default: return false;
+      }
+    }
+#endif
     if (e.type == TouchEvent::Tap && e.y >= L::BODY_Y && e.y < L::BODY_Y + 20) {
-      _tab = (uint8_t)constrain(e.x / (L::W / 3), 0, 2); _first = 0; dirty = true; return true;
+      selectTab((uint8_t)constrain(e.x / (L::W / 3), 0, 2)); return true;
     }
     return false;
   }
   bool coasts() override { return false; }
 private:
+  void selectTab(uint8_t tab) {
+    _tab = tab;
+    _first = 0;
+#if RM_WARREN_COMPANION
+    _stats = false;
+    _player.clear();
+#endif
+    dirty = true;
+  }
+#if RM_WARREN_COMPANION
+  bool showingRabbit() const {
+    return _tab == 0 && !_stats && rabbitScene(nav.theme().scene);
+  }
+  bool _stats = false;
+  warrencompanion::Player _player;
+#endif
   uint8_t _tab = 0;
   int _first = 0;
   uint32_t _at = 0;
@@ -274,3 +383,9 @@ private:
 void open() { if (!s_loaded) load(); nav.push(new WarrenView()); }
 
 }  // namespace warren
+
+// Share the existing packed portrait and all nine scenes with startup.
+#if RM_WARREN_COMPANION
+#include "rabbitmesh_splash.h"
+#include "rabbitmesh_face_draw.h"
+#endif

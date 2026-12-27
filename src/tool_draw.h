@@ -10,6 +10,9 @@
 #include <string.h>
 #include "deck_draw.h"
 #include "wardrive_core.h"
+#if (defined(INW_TDECK) && INW_TDECK) || (defined(INW_M9) && INW_M9) || defined(RM_TOOLS_PREVIEW)
+#include "deck_pages.h"
+#endif
 
 namespace tooldraw {
 using deckdraw::W;
@@ -149,6 +152,13 @@ struct DriveModel {
 
 template <class G>
 inline void drive(G& g, const Theme& t, const DriveModel& m) {
+#if defined(RM_TOOLS_UI) && RM_TOOLS_UI
+  if (rabbitScene(t.scene)) {
+    if (m.page == DriveModel::SUMMARY) rmtools::driveSummary(g,t,m);
+    else rmtools::driving(g,t,m);
+    return;
+  }
+#endif
   char a[40], b[96];
   int y = BODY_Y + 3;
   if (m.page == DriveModel::IDLE) {
@@ -293,6 +303,9 @@ struct WatchModel {
 
 template <class G>
 inline void watchLive(G& g, const Theme& t, const WatchModel& m) {
+#if defined(RM_TOOLS_UI) && RM_TOOLS_UI
+  if (rabbitScene(t.scene)) { rmtools::watchPage(g,t,m); return; }
+#endif
   char b[48];
   int y = BODY_Y + 3;
   static const char* LBL[] = {"", "SURVEIL", "TRACKERS", "ROOM", "HACKING", "DRONES"};
@@ -523,6 +536,9 @@ struct FoxModel {
 // Returns the y of the "which way" slot (36 px tall).
 template <class G>
 inline int fox(G& g, const Theme& t, const FoxModel& m) {
+#if defined(RM_TOOLS_UI) && RM_TOOLS_UI
+  if (rabbitScene(t.scene)) return rmtools::meterPage(g,t,m);
+#endif
   char b[64];
   int y = BODY_Y + 3;
   static const char* MODES[] = {"ANY SIGNAL", "REPEATER", "WIFI", "BLUETOOTH"};
@@ -620,6 +636,9 @@ struct WifiBtModel {
 
 template <class G>
 inline void wifiBt(G& g, const Theme& t, const WifiBtModel& m) {
+#if defined(RM_TOOLS_UI) && RM_TOOLS_UI
+  if (rabbitScene(t.scene)) { rmtools::wireless(g,t,m); return; }
+#endif
   char a[24], b[48];
   int y = runStrip(g, t, BODY_Y + 3, m.on, "SCANNING", m.time, m.fix, m.gps, m.phase);
   const int c3 = (W - 16) / 3, ch = 40;
@@ -702,6 +721,9 @@ inline uint16_t linkColor(float db) {
 
 template <class G>
 inline void meshWd(G& g, const Theme& t, const MeshWdModel& m) {
+#if defined(RM_TOOLS_UI) && RM_TOOLS_UI
+  if (rabbitScene(t.scene)) { rmtools::meshPage(g,t,m,linkColor); return; }
+#endif
   char a[24], b[64];
   int y = runStrip(g, t, BODY_Y + 3, m.on, "SURVEYING", m.time, m.fix, m.gps, m.phase);
   const int c4 = (W - 20) / 4, ch = 40;
@@ -915,6 +937,12 @@ inline constexpr int FINDS_ROW_Y = BODY_Y + 36, FINDS_ROW_H = 30, FINDS_ROWS = 5
 
 template <class G>
 inline void finds(G& g, const Theme& t, const FindsModel& m) {
+#if defined(RM_TOOLS_UI) && RM_TOOLS_UI
+  if (rabbitScene(t.scene)) {
+    rmtools::results(g,t,m);
+    return;
+  }
+#endif
   char b[40];
   int y = BODY_Y + 3;
   static const char* TAB[] = {"WIFI", "OPEN", "BLUETOOTH"};

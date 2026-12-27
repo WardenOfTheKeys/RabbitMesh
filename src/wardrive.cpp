@@ -515,7 +515,7 @@ void openMenu() {
   loadPrefs();
   auto* m = new MenuView("Wardrive");
   m->rebuild = [](MenuView& v) {
-    v.info("needs", []() -> String { return needs::line(needs::GPS | needs::SD_CARD); });
+    v.info("needs", []() -> String { return needs::row(needs::GPS | needs::SD_CARD); });
     v.info("status", []() -> String {
       if (!s_on) return String("stopped");
       return String("running  ") + s_liveN + (s_liveN == 1 ? " stop" : " stops") + (s_reviewing ? "  (paused)" : "");

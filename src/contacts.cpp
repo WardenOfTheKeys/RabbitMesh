@@ -1,4 +1,5 @@
 #include "app.h"
+#include "rabbitmesh_ui.h"
 #include "node.h"
 #include "history.h"
 #include "notify.h"
@@ -152,6 +153,14 @@ public:
       const int y = top + (i - _scroll) * rowH + off;
       const bool on = i == sel;
       const uint16_t bg = on ? t.focus : t.bg;
+#if RM_SYSTEM_UI
+      {
+        String path=pathText(r.pathLen);
+        if(r.distKm>=0)path+=String("   ")+app::fmtDistance(r.distKm);
+        rmui::contact(g,t,y,rowH,on,r.name,r.type,path.c_str(),timeAgo(r.lastmod),r.flags&1);
+        continue;
+      }
+#endif
       if (on) { g.fillRect(0, y, L::W, rowH, bg); g.fillRect(0, y, 3, rowH, t.green); }
       char nm[40];
       sanitize(r.name, nm, sizeof(nm) - 4);

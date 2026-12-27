@@ -43,6 +43,12 @@ inline bool newer(const char* tag, const char* mine) {
   return false;
 }
 
+// Whether a release should be offered. A test build carries the number of the release it leads up
+// to, so for one of those the release with the same number counts as new too.
+inline bool offered(const char* tag, const char* mine, bool testBuild) {
+  return newer(tag, mine) || (testBuild && tag[0] && !newer(mine, tag));
+}
+
 // A string field of GitHub's release answer: the first "<key>": "<value>" at or after from.
 // Returns where the value ends (to search on from), or -1; the value goes to out.
 inline int field(const char* body, const char* key, char* out, size_t outLen, int from = 0) {

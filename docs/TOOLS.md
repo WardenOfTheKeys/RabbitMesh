@@ -6,9 +6,12 @@ Everything on the T-Deck's **Deck**, what each tool shows, its keys, and what to
 
 ## The Deck
 
+**The front page (T-Deck and M9).** In the nine rabbit themes the Deck opens on a page of six live cards: Drive, Watch, WiFi + BT, Mesh, Radio and Fox Hunt, under a banner with your rabbit, his level and XP. Tap a card, or roll (arrows on the M9) to it and press. A small mint square means that tool is running; a warning triangle on Watch means a tracker may be following you. Tap the rabbit, or move up to the banner and press, for his RabbitMesh page (level, badges and quests). **ALL** (or `+`) opens the full Deck with every tool; it turns into a red warning when an urgent MECP message is waiting or your SOS is on. The letter and number shortcuts below work from the front page too. On the M9 the round List key opens it from anywhere, `h` (or up from the top row, then center) opens the RabbitMesh page, and `l` (or down from the bottom row, then center) opens the full Deck.
+
 The deck is a hub of 15 tiles, three across. Each tile shows a live figure and its shortcut letter, and tools running in the background pulse. Open it with `t` on the home screen, the **Deck** card or dock button, or Tools > deck. Move with the trackball, tap a tile, or press its letter: `d` drive, `w` wardrive, `b` wifi/bt, `f` flock, `x` fox, `r` rf monitor, `s` spectrum, `a` airtime, `n` radar, `e` mecp, `i` field, `c` sd card, `m` motion, `g` game, `o` more (`1`–`9`/`0` open the first ten).
 
-![Deck](deck-hub.png)
+![Deck](rm-ui-tools.png)
+![All tools](rm-ui-grid.png)
 
 | Tool | What it shows | Controls |
 |---|---|---|
@@ -30,6 +33,8 @@ The deck is a hub of 15 tiles, three across. Each tile shows a live figure and i
 | **More** | the full Tools list (Discover, GPS, settings and the rest) | |
 
 
+![Drive, live data, summary and list with example values](rm-ui-drive.png)
+
 **What was found, on the device.** The Drive summary (press), the WiFi + BT menu (*what was found*) and the SD card viewer (a file in the wigle folder: *see what was found*) open a list of everything in a WiFi + BT log, so you don't have to take the card out (the ThinkNode M9's doesn't come out easily). Three tabs: **WiFi** (every network), **Open** (only the ones with no password) and **Bluetooth**, each strongest first, one entry per address however often it was logged. Each row shows the lock (OPEN, WEP, WPA2, WPA2/3, enterprise...), channel, how many times it was logged and when it was first seen. Press one for its address, channel and frequency, best signal, where the strongest reading was, the maker (Bluetooth) and what Watch made of it. `m` or left/right: next tab (`w`, `o`, `b` pick one), up/down: pick, press: details. A big log is read a little at a time, so the mesh carries on meanwhile; up to 6000 addresses are listed.
 
 | WiFi | Open only |
@@ -44,9 +49,10 @@ The deck is a hub of 15 tiles, three across. Each tile shows a live figure and i
 
 ![Motion](tool-motion.png)
 
-**The Warren — your rabbit's level, badges and quests.** Tools > *warren*. The rabbit earns XP for what the Deck tools **hear** — never for transmitting anything. New WiFi networks and Bluetooth devices, cameras and trackers Watch spots, new mesh repeaters and contacts, miles wardriven, messages you send: each gives a little XP, the rabbit levels up (with a chime), and badges pop as you hit milestones. Three tabs:
+**RabbitMesh — your rabbit's level, badges and quests.** Tools > *RabbitMesh - level & badges*. The rabbit earns XP for what the Deck tools **hear** — never for transmitting anything. New WiFi networks and Bluetooth devices, cameras and trackers Watch spots, new mesh repeaters and contacts, miles wardriven, messages you send: each gives a little XP, the rabbit levels up (with a chime), and badges pop as you hit milestones. Three tabs:
 
-- **Rabbit** — your level, the XP bar to the next one, the rabbit's mood (it perks up when it's hearing a lot), and your running tallies.
+- **Rabbit** — the rabbit himself, in a scene for the theme you're using, with the time, your level, XP and his mood. The mood follows how much XP you've earned in the last minute: sleepy, calm, curious or excited, and his face shows it. Tap him for a reaction (up or down on the M9); the six holiday themes put on a short show when you open the page (a ghost in a pumpkin, a turkey, a snowman in a gift, a countdown and fireworks, a hatching chick, a rocket). On your own birthday (Settings > Display > My birthday) he does it by himself. Press the trackball (the center key on the M9), or tap Stats, for the numbers.
+- **Stats** — your level, the XP bar to the next one, the rabbit's mood (it perks up when it's hearing a lot), and your running tallies.
 - **Badges** — 22 to earn (e.g. "Nosy Rabbit: hear 100 networks", "Not Today: catch a tracker following you"), ticked as you get them.
 - **Quests** — three each day, easy/medium/hard, that refresh at midnight; finishing one gives bonus XP.
 
@@ -54,7 +60,7 @@ It all runs off the passive tools you're already using, so just driving and list
 
 | The rabbit | Quests |
 |---|---|
-| ![warren](tool-warren.png) | ![quests](tool-warren-quests.png) |
+| ![RabbitMesh](rm-ui-stats.png) | ![quests](rm-ui-quests.png) |
 
 **Packet log.** `l` on the RF Monitor writes every packet heard or sent to `/rabbit/packets/pk-<date>-<time>.csv`: `time_utc,uptime_ms,dir,type,route,hops,len,rssi_dbm,snr_db,lat,lon`. The RF Monitor's header shows LOG and the count while it runs.
 
@@ -147,7 +153,7 @@ It is tested on 111 real towns either side of the lines. Within a few km of a zo
 | Easter | the week before Easter Sunday (worked out each year) to Easter Monday |
 | 4th of July | Jul 3-5 |
 
-**Your birthday.** "My birthday", in the theme menu (next to "holiday themes by date") or Settings > Display: type the month and day (`07-14`, `7/14`; no year). On the day, about half of what the rabbit says when it greets you or you poke it is a birthday line, in the theme's own voice, so a Red Team birthday sounds different from a Halloween one. A Feb 29 birthday is kept on Feb 28 in other years. Leave it empty to clear it. It's kept on the T-Deck only, never sent anywhere, and like the holidays it needs the clock set.
+**Your birthday.** Save the month and day under **Settings → Display → My birthday**. The Theme menu edits the same value. Enter a date like `07-14`. Leave it empty to clear. When the local clock is valid and the date matches, the greeting appears automatically. Open the companion to see the cake and candles. On a holiday the greeting plays first, followed by the seasonal scene. The holiday theme switch is independent of your birthday. No name or birth year is stored. February 29 is celebrated on February 28 in other years.
 
 ## Messages: the outbox
 

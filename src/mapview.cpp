@@ -5,6 +5,7 @@
 // m toggles labels, t toggles topo.
 
 #include "app.h"
+#include "rabbitmesh_ui.h"
 #include "fieldtools.h"
 #include "wardrive.h"   // RabbitMesh: the coverage overlay
 #include "watch.h"      // RabbitMesh: where Watch found things
@@ -630,8 +631,12 @@ public:
       zx = 68;
       for (int b = 0; b < 3; b++) {
         const int bx = L::W - BTN - 6, by = BTN_Y + b * (BTN + 6);
+#if RM_SYSTEM_UI
+        rmtools::panel(g,bx,by,BTN,BTN,t.line,t.panel);
+#else
         g.fillRoundRect(bx, by, BTN, BTN, 8, t.panel);
         g.drawRoundRect(bx, by, BTN, BTN, 8, t.line);
+#endif
         const int mx = bx + BTN / 2, my = by + BTN / 2;
         if (b < 2) g.fillRect(mx - 8, my - 1, 17, 3, t.txt);             // minus, and the plus's bar
         if (b == 0) g.fillRect(mx - 1, my - 8, 3, 17, t.txt);

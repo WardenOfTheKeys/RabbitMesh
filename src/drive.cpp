@@ -215,6 +215,13 @@ String tileText() {
   return dist(onThisDrive().distM) + " " + hms((millis() - s_startedAt) / 1000);
 }
 
+bool tripLabel(char* distance, size_t n, char* elapsed, size_t len) {
+  if (!s_on && !s_last.secs) return false;
+  deckcore::distText(distance, n, s_on ? onThisDrive().distM : s_last.distM, ui_settings.miles);
+  strlcpy(elapsed, hms(s_on ? (millis() - s_startedAt) / 1000 : s_last.secs).c_str(), len);
+  return true;
+}
+
 class DriveView : public View {
 public:
   void tick() override { if (millis() - _at > (s_on ? 150u : 1000u)) { _at = millis(); dirty = true; } }   // the dot pulses

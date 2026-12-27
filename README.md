@@ -1,14 +1,14 @@
 # RabbitMesh
 
-Mesh firmware for the **LilyGo T-Deck / T-Deck Plus**, with the **Elecrow ThinkNode M9** on the way, and a cyberpunk rabbit. A hooded rabbit walks and talks on the lock screen, and a hub of radio and field tools called the **Deck** puts wardriving, surveillance spotting and signal hunting in your pocket. It runs on [MeshCore](https://github.com/meshcore-dev/MeshCore), so it talks to every other MeshCore device and the MeshCore phone app.
+Mesh firmware for the **LilyGo T-Deck / T-Deck Plus**, with the **Elecrow ThinkNode M9** on the way, and a cyberpunk rabbit. A hooded rabbit with a radio faces you on the lock screen, blinks behind his visor and answers a poke, and a hub of radio and field tools called the **Deck** puts wardriving, surveillance spotting and signal hunting in your pocket. It runs on [MeshCore](https://github.com/meshcore-dev/MeshCore), so it talks to every other MeshCore device and the MeshCore phone app.
 
-![Neon Rabbit lock screen](docs/lock-screen.png)
+![Neon Rabbit lock screen](docs/rm-ui-lock.png)
 
 - **Wardriving:** LoRa mesh coverage, and WiFi + Bluetooth to a WiGLE file, with one press (**Drive mode**).
 - **Watch:** what's around you on WiFi and Bluetooth: Flock and other plate readers, police body cams and gunshot sensors; AirTags and other trackers, with a warning when one seems to be **following you**; hidden cameras, camera glasses and smart speakers (a room check); Flipper Zeros, Pwnagotchis and WiFi attacks; drones, with where their pilot is; and a **skimmer check** for the gas pump or ATM in front of you. Plus the map of ALPR cameras around you, with warnings as you approach.
 - **Signal tools:** fox hunt (LoRa, WiFi or Bluetooth, with a "which way is stronger" arrow), spectrum analyzer, RF monitor and packet log.
 - **Field tools:** MECP emergency messages, SOS, range test, nearby-contacts radar.
-- **Themes:** Neon Rabbit, Red Team and Blue Team, and holiday costumes that come round by themselves.
+- **Themes:** Neon Rabbit, Red Team and Blue Team, and six seasonal scenes that follow the calendar.
 
 Built on [Squatch Mesh](https://github.com/BamBam1121/inw-mesh), with tools that started from [WadaMesh](https://github.com/ALLFATHER-BV/wadamesh). See [Credits](#credits--license).
 
@@ -46,9 +46,10 @@ esptool.py --chip esp32s3 write_flash 0x10000 rabbitmesh-0.1.0-tdeck-update.bin 
 1. **Pair the phone app (optional).** Each T-Deck picks its own Bluetooth PIN. Find it under **Settings > Bluetooth**.
 2. **Save your WiFi network** under **Settings > WiFi**. It sets the clock, and lets the T-Deck download the camera map by itself.
 3. **Get a GPS fix once**, outside. That sets the time zone; after that it works indoors too.
-4. **Open the Deck** with `t` on the home screen. Every tile shows its shortcut letter:
+4. **Open the Deck** with `t` on the home screen. Select **All** on the T-Deck or press `L` on the M9 for the full grid of shortcuts.
 
-![The Deck](docs/deck-hub.png)
+![The Deck](docs/rm-ui-tools.png)
+![All tools](docs/rm-ui-grid.png)
 
 | Key | Tool | What it's for |
 |---|---|---|
@@ -100,9 +101,9 @@ Known so far: screen, keys, sending, receiving, the phone app and a GPS fix work
 
 ## Themes
 
-Neon Rabbit (a rainy neon city, the default), **Red Team** (a data centre after hours) and **Blue Team** (a security operations centre). On holidays the rabbit dresses up by himself: Halloween, Thanksgiving, Christmas, New Year's, Easter and the 4th of July. Your own theme comes back after. Turn it off under the theme menu's "holiday themes by date".
+Neon Rabbit (a rainy neon city, the default), **Red Team** (a data centre after hours) and **Blue Team** (a security operations centre). The lock screen, companion and dashboard follow Halloween, Thanksgiving, Christmas, New Year's, Easter and the 4th of July. Your own theme comes back after. Turn it off under the theme menu's "holiday themes by date".
 
-![holidays](docs/holidays.png)
+![holidays](docs/rm-ui-seasonal.png)
 
 More about the character and how he's drawn: [docs/CHARACTER.md](docs/CHARACTER.md).
 
@@ -185,6 +186,7 @@ GPL-3.0, like both projects it's built from.
 - [SquachWatch-CYD](https://github.com/skizzophrenic/SquachWatch-CYD) by skizzophrenic, GPL-3.0: Watch's signatures and their confidence grades, the Remote ID decoder, and the deauth-flood and evil-twin rules (`src/watch_core.h`), with the registry corrections to the Flock list. It credits flock-you, nite-oui-collection, DeFlockJoplin, all-cameras-are-beacons, OUI-SPY, [nyanBOX](https://github.com/jbohack/nyanBOX) (the AirTag patterns) and the furiousMAC continuity research
 - [flock-you](https://github.com/colonelpanichacks/flock-you) by colonelpanichacks, MIT (`licenses/flock-you-MIT.txt`): the Flock camera signatures and detection method in `src/flock_core.h`, built on research by @NitekryDPaul ([nite-oui-collection](https://github.com/nitekry/nite-oui-collection)) and DeFlockJoplin
 - [DeFlock](https://deflock.org) and [deflock-data](https://github.com/flockhopper3/deflock-data) (MIT): the camera map's source; the cameras themselves are © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL
-- [M5PORKCHOP](https://github.com/0ct0sec/M5PORKCHOP) by 0ct0sec and its [CYD port](https://github.com/Xombi3/Porkchop-cyd-Port) by xom, MIT: the inspiration for the Warren's game layer (XP, levels, badges, daily quests). RabbitMesh keeps only the passive, listen-only half; its attack modes are deliberately not ported
+- [M5PORKCHOP](https://github.com/0ct0sec/M5PORKCHOP) by 0ct0sec and its [CYD port](https://github.com/Xombi3/Porkchop-cyd-Port) by xom, MIT: the inspiration for the RabbitMesh game layer (XP, levels, badges, daily quests). RabbitMesh keeps only the passive, listen-only half; its attack modes are deliberately not ported
 - [RuView](https://github.com/ruvnet/ruview) by ruvnet, MIT: the idea and method behind Motion (WiFi channel-state motion sensing: per-carrier amplitude spread against a learned still-room baseline), written afresh for the ESP32 in `src/motion_core.h`
+- [Inter](https://github.com/rsms/inter) by The Inter Project Authors, SIL Open Font License 1.1 (`Tools-OFL.txt`): the lettering on the tool pages (`src/deck_type.h`)
 - [miniz](https://github.com/richgel999/miniz), MIT (`licenses/miniz-MIT.txt`): the gzip inflate the host tests use (the T-Deck uses the copy in the ESP32-S3 ROM)

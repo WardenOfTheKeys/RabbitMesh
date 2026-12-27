@@ -33,7 +33,7 @@ cp $B/firmware.bin rabbitmesh-tdeck-update.bin
 
 `pio run -e thinknode-m9-rabbit` builds RabbitMesh for the Elecrow ThinkNode M9: the same app
 on the M9's own hardware layer (`src/m9`) and its LR1110 radio (`variants/inw_m9`). Pins come
-from MeshCore's and Meshtastic's M9 builds. It runs on a v1 M9. The Release job is ready for it: add `m9` to
+from MeshCore's and Meshtastic's M9 builds. It runs on a v1 M9. The Release job builds it too: `m9` is in
 `BOARDS` in `.github/workflows/release.yml` and the release carries `-m9-full.bin` and `-m9-update.bin`. Flash the full bin at 0x0 (it erases whatever was there). The USB port is a CH340
 to UART0, so the log is on that serial port at 115200, not the S3's own USB.
 
@@ -54,7 +54,8 @@ test/run.sh                  # host tests: every tool's logic (wardrive, deck, s
                              # camera map, the game, update checks and signatures)
 preview/render.sh            # the lock scenes, the rabbit, the Deck screens and the game, through the real drawing code,
                              # to preview/out/*.png
-preview/check.sh             # the animation checks: the walk, the talk frames, a stress test under ASan/UBSan
+preview/system.sh            # the lock screen, home, chats, people, settings and Drive in every theme, with checks
+preview/check.sh             # the earlier walking rabbit's animation checks: the walk, the talk frames, a stress test under ASan/UBSan
 ```
 
 On Windows, run these under WSL (`wsl bash test/run.sh`); its g++ matches CI, while the native MinGW
@@ -95,7 +96,9 @@ src/*_core.h                     each tool's logic with no hardware in it, host-
                                  deck, wardrive, wigle, flock, watch, alpr (camera map), fox, spectrum, mecp,
                                  holiday, tz (time zones), meshclock
 
-src/rabbit.h                     draws and animates the rabbit
+src/rabbitmesh_face{,_draw}.h    the lock screen: the rabbit, his scene and the clock
+src/rabbitmesh_ui.h              the shared look: home, lists, menus, settings tiles, pop-ups
+src/rabbit.h                     the earlier walking rabbit (not in the firmware now; nor are the scenes and sprites below)
 src/rabbit_talk.h                what he says
 src/scene_rabbit.h               the rainy neon city
 src/scene_cyber.h                the Red Team and Blue Team scenes

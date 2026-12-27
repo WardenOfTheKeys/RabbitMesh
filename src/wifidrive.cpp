@@ -428,7 +428,7 @@ public:
     if (m.fileOk) strlcpy(m.file, file ? file + 1 : s_path, sizeof m.file);
     else snprintf(m.file, sizeof m.file, "no log: %s", needs::sdShort());
     auto note = [&](const String& n) { if (m.nNotes < 3) strlcpy(m.notes[m.nNotes++], n.c_str(), sizeof m.notes[0]); };
-    if (!m.fix) note(String("no gps: still listing what's around; the wigle upload file needs a fix"));
+    if (!m.fix) note(String("no gps: still listing; the wigle file needs a fix"));
     if (s_wifiOn && s_wifiNote[0]) note(String("wifi: ") + s_wifiNote);
     if (s_bleOn && s_bleNote[0]) note(String("bluetooth: ") + s_bleNote);
     if (s_full) note(String("table full: ") + s_full + " not logged");
@@ -478,7 +478,7 @@ void openMenu() {
   loadPrefs();
   auto* m = new MenuView("WiFi + BT wardrive");
   m->rebuild = [](MenuView& v) {
-    v.info("needs", []() -> String { return needs::line(needs::GPS | needs::SD_CARD) + "  (to log)"; });
+    v.info("needs", []() -> String { return String("to log: ") + needs::row(needs::GPS | needs::SD_CARD); });
     v.info("status", []() -> String {
       if (!s_on) return String("stopped");
       return String("running  ") + s_wifiN + " wifi  " + s_bleN + " bt";

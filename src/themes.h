@@ -266,7 +266,7 @@ static const ThemeSpec THEMES[] = {
   // Neon Rabbit (RabbitMesh): the Squatch look (cards, terminal type) in cyan and
   // magenta on violet-black, with the rainy-city lock scene and the cyberpunk rabbit.
   // Last in the list so the built-in ids before it keep their numbers.
-  { "Neon Rabbit", "a cyberpunk rabbit hopping through a rainy neon city",
+  { "Neon Rabbit", "the rabbit on radio watch over the neon skyline",
     { 0x07040d, 0x120a1f, 0x2a1745, 0x00f0ff, 0xff2bd6, 0xd8d0ff, 0x7a6a9e, 0xffe14d,
       0xff3860, 0xf6f0ff, 0x1a1030, 0x3a0d4a, 0x7b5cff, 0x24123d, 0x3d2a08 },
     STYLE_INW, &tunes::NEO_BOOT_J, &tunes::NEO_MSG_J, &tunes::NEO_DM_J, &tunes::NEO_MEN_J,
@@ -278,7 +278,7 @@ static const ThemeSpec THEMES[] = {
 #if RABBITMESH
   // Red Team: crimson on black, the data centre after hours. Ids 7 and 8: after the Neon
   // Rabbit, so every id before them (and every saved setting) keeps its theme.
-  { "Red Team", "the rabbit slips through a data centre after hours",
+  { "Red Team", "the rabbit in a red server room after hours",
     { 0x0a0506, 0x160a0c, 0x3a1418, 0xff3355, 0x8a1a2a, 0xf2dadc, 0x8c6c70, 0xffb02e,
       0xff7a2e, 0xfff4f4, 0x1e0d10, 0x4a0d16, 0x5ab0ff, 0x2a0f14, 0x3a2a08 },
     STYLE_INW, &tunes::RED_BOOT_J, &tunes::RED_MSG_J, &tunes::RED_DM_J, &tunes::RED_MEN_J,
@@ -299,15 +299,15 @@ static const ThemeSpec THEMES[] = {
     7, 0x40, &tunes::BLU_CHG_J, SCENE_BLUETEAM },
   // RabbitMesh's holidays (ids 9-14), shown by themselves on their dates (holiday.h) or picked.
   #define RM_VIBES {{47, 0x80 | 7, 47}, 3}, {{47, 0x80 | 7, 47, 0x80 | 7, 14}, 5}, {{47, 0x80 | 4, 47, 0x80 | 4, 47, 0x80 | 10, 14}, 7}
-  { "Halloween", "the rabbit's neon Halloween: a huge moon, bats, jack-o'-lanterns and a ghost",
+  { "Halloween", "moonlight, bats and pumpkins in the graveyard",
     { 0x0a0612, 0x150b22, 0x2e1a3d, 0xff8a1f, 0x9b4dff, 0xeadfcd, 0x8d7a9c, 0xb8f24a,
       0xff4d5a, 0xfff6ea, 0x1c1229, 0x4a2608, 0x6fd3ff, 0x2a1838, 0x2c3a10 },
     STYLE_INW, &tunes::RH_BOOT_J, &tunes::RH_MSG_J, &tunes::RH_DM_J, &tunes::RH_MEN_J, RM_VIBES, 7, 0x40, &tunes::RH_CHG_J, SCENE_RHALLOWEEN },
-  { "Thanksgiving", "an amber dusk, a harvest moon and leaves blowing down the street",
+  { "Thanksgiving", "a field at sunset with a barn and falling leaves",
     { 0x120a06, 0x1f120a, 0x3d2412, 0xff9a3c, 0x9b3d1a, 0xf3e2c8, 0x9c8068, 0xffd166,
       0xd9432e, 0xfff7ea, 0x24150c, 0x4a260e, 0x7fb3d5, 0x2e1a0e, 0x3a2c08 },
     STYLE_INW, &tunes::RT_BOOT_J, &tunes::RT_MSG_J, &tunes::RT_DM_J, &tunes::RT_MEN_J, RM_VIBES, 7, 0x40, &tunes::RT_CHG_J, SCENE_RTHANKS },
-  { "Christmas", "snow, lights over the street, neon trees, and a Santa hat",
+  { "Christmas", "a snowy cabin and a tree under the northern lights",
     { 0x050d0a, 0x0c1a13, 0x1e3a2a, 0x3ddc84, 0x1f7a4a, 0xeef6ee, 0x86a595, 0xffcf5a,
       0xff4d5a, 0xffffff, 0x0f2219, 0x4a1416, 0x9ad7ff, 0x123024, 0x3a1418 },
     STYLE_INW, &tunes::RX_BOOT_J, &tunes::RX_MSG_J, &tunes::RX_DM_J, &tunes::RX_MEN_J, RM_VIBES, 7, 0x40, &tunes::RX_CHG_J, SCENE_RXMAS },
@@ -315,7 +315,7 @@ static const ThemeSpec THEMES[] = {
     { 0x06050d, 0x100d1f, 0x272045, 0xffd23f, 0xff2bd6, 0xece6ff, 0x857aa8, 0xffe9a8,
       0xff4d6d, 0xffffff, 0x15112a, 0x3d1440, 0x7b9cff, 0x1c1636, 0x3d2a08 },
     STYLE_INW, &tunes::RN_BOOT_J, &tunes::RN_MSG_J, &tunes::RN_DM_J, &tunes::RN_MEN_J, RM_VIBES, 7, 0x40, &tunes::RN_CHG_J, SCENE_RNEWYEAR },
-  { "Easter", "a pastel dawn and glowing eggs along the street",
+  { "Easter", "a spring meadow with blossoms and hidden eggs",
     { 0x0d0a14, 0x1a1426, 0x352a4a, 0x7ef0c0, 0xc79bff, 0xf3ecff, 0x9a8fb0, 0xffd98a,
       0xff7aa8, 0xffffff, 0x1e1830, 0x3a2450, 0x8fd3ff, 0x261d38, 0x3a3010 },
     STYLE_INW, &tunes::RE_BOOT_J, &tunes::RE_MSG_J, &tunes::RE_DM_J, &tunes::RE_MEN_J, RM_VIBES, 7, 0x40, &tunes::RE_CHG_J, SCENE_REASTER },

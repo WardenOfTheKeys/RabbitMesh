@@ -8,6 +8,7 @@ namespace warren {
   void tick();            // from deck::tick: turns what the tools heard into XP
   void open();            // the Warren screen (Tools > warren)
   uint32_t level();       // for the lock screen's "Lv N"
+  void levelProgress(uint32_t& into, uint32_t& cost);  // read-only, for the Tools banner
   uint8_t  mood();        // xpcore::Mood, for the rabbit's face and tips
   void countMessageSent();  // a mesh message you sent (chats.cpp), +XP
 }

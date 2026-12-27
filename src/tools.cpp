@@ -7,6 +7,7 @@
 #include "fieldtools.h"
 #include "wardrive.h"   // RabbitMesh
 #include "deck.h"
+#include "build_tag.h"
 #include "warren.h"       // RabbitMesh
 #include "fx.h"
 #include "extport.h"
@@ -272,7 +273,7 @@ void deviceInfoPage() {
   nav.push(new TextPageView("Device", [](std::vector<String>& out) {
     char b[72];
 #if RABBITMESH
-    snprintf(b, sizeof(b), "firmware     RabbitMesh v%s  (MeshCore %s)", RABBITMESH_VERSION, FIRMWARE_VERSION); out.push_back(b);
+    snprintf(b, sizeof(b), "firmware     RabbitMesh v%s  (MeshCore %s)", RM_VERSION_SHOWN, FIRMWARE_VERSION); out.push_back(b);
 #else
     snprintf(b, sizeof(b), "firmware     Squatch Mesh %s  (MeshCore %s)", FW_VERSION, FIRMWARE_VERSION); out.push_back(b);
 #endif
@@ -318,7 +319,7 @@ void gps() { gpsPage(); }
 void app::openTools() {
   auto* m = new MenuView("Tools");
   m->action("deck: rf monitor, airtime, radar", [] { deck::open(); });   // RabbitMesh
-  m->action("warren: the rabbit's level & badges", [] { warren::open(); });   // RabbitMesh
+  m->action("RabbitMesh - level & badges", [] { warren::open(); });   // RabbitMesh
   m->header("mesh");
   m->action("advert: nearby (zero hop)", [] { nav.toast(g_node && g_node->advertZeroHop() ? "advert sent nearby" : "failed"); });
   m->action("advert: whole mesh (flood)", [] { nav.toast(g_node && g_node->advertFlood() ? "flood advert sent" : "failed"); });

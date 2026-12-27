@@ -1,5 +1,6 @@
 // Boot, the main loop, and turning mesh events into alerts.
 
+#include "build_tag.h"
 #include <Arduino.h>
 #include <Wire.h>
 #include <SPIFFS.h>
@@ -54,6 +55,9 @@ static Gestures   gestures;
 #include "themestore.h"
 #include "mascot.h"
 #include "app.h"
+#if INW_M9 && RABBITMESH && !defined(RM_CLASSIC_TOOLS) && SCREEN_W == 320 && SCREEN_H == 240
+#include "deck.h"
+#endif
 #include "regions.h"
 #include "archive.h"
 #include "node.h"
@@ -2229,7 +2233,34 @@ struct BootBusLock {
 static volatile bool s_animRun = false;
 static SemaphoreHandle_t s_animDone = nullptr;
 
-#if RABBIT_BOOT_ART
+#if RM_THEMED_BOOT
+// The static scene and lettering are composed once on the setup task.
+// This task owns a 41 x 9 patch entirely inside the visor, separate from
+// the startup meter and the area reserved for power prompts and errors.
+static void bootAnimTask(void*) {
+  Canvas spr;
+  spr.setColorDepth(16);
+  if (spr.createSprite(rmstart::lensW, rmstart::lensH)) {
+    const uint32_t t0 = millis();
+    while (s_animRun) {
+      {
+        BootBusLock lock;
+        rmstart::visor(spr,0,0,millis()-t0,true);
+        spr.pushSprite(&display,rmstart::lensX,rmstart::lensY);
+      }
+      vTaskDelay(pdMS_TO_TICKS(40));
+    }
+    {
+      BootBusLock lock;
+      rmstart::visor(spr,0,0,0,false);
+      spr.pushSprite(&display,rmstart::lensX,rmstart::lensY);
+    }
+    spr.deleteSprite();
+  }
+  xSemaphoreGive(s_animDone);
+  vTaskDelete(nullptr);
+}
+#elif RABBIT_BOOT_ART
 // RabbitMesh: drawLogo() drew the rabbit on this (the main) task; the animation task only
 // pulses the rings out of his antenna, in a small box over a copy of what was under it, so
 // it never draws the rabbit (his image data and frame buffer stay on one task).
@@ -2278,7 +2309,7 @@ static void bootAnimTask(void*) {
 #endif
 
 static void bootAnimStart() {
-#if RABBIT_BOOT_ART
+#if RABBIT_BOOT_ART && !RM_THEMED_BOOT
   // What's under the rings' box, drawn here on the main task before the animation starts.
   {
     const rabbit::Point p = s_ringAt = rabbit::ledPoint();   // drawing the copy below moves it
@@ -2294,7 +2325,7 @@ static void bootAnimStart() {
   if (!s_animDone) return;                               // no animation, boot goes on as before
   s_animRun = true;
   // core 0, away from setup(); if it can't start, the still logo is already up
-#if RABBIT_BOOT_ART
+#if RABBIT_BOOT_ART && !RM_THEMED_BOOT
   // The rabbit takes ~2 KB of stack to draw (Squatch's mesh mark took next to none), and
   // LovyanGFX's push on top: 4 KB overflowed. 12 KB leaves plenty.
   constexpr uint32_t BOOT_ANIM_STACK = 12288;
@@ -2315,6 +2346,20 @@ static void bootAnimStop() {                             // before anything else
 }
 
 static void drawBootLogo() { boot::drawLogo(display); }
+
+#if RM_THEMED_BOOT
+// An RTC or a restored preference can change the theme after first paint.
+// Refresh only the artwork and meter. Never erase a startup warning.
+static void refreshBootScene(uint8_t before) {
+  if (before == theme.scene) return;
+  BootBusLock lock;
+  rmstart::paint(display,theme);
+  display.fillRect(0,rmstart::artH,L::W,boot::ERR_Y0-2-rmstart::artH,theme.bg);
+  display.drawRect(boot::BAR_X,boot::BAR_Y,boot::BAR_W,5,theme.line);
+  if (s_bootStep) display.fillRect(boot::BAR_X+1,boot::BAR_Y+1,(boot::BAR_W-2)*s_bootStep/BOOT_STEPS,3,theme.green);
+  if (s_bootErrY == boot::ERR_Y0) rmstart::statusLine(display,theme,RM_VERSION_SHOWN,false);
+}
+#endif
 
 static void powerOffShow() {
   Canvas& g = nav.canvas();
@@ -2363,6 +2408,12 @@ static void bootStep(const char* what, bool ok, const char* detail = nullptr) {
   if (s_bootStep <= BOOT_STEPS) { s_stepName[s_bootStep - 1] = what; s_stepMs[s_bootStep - 1] = took; }
   BootBusLock lock;
   display.fillRect(boot::BAR_X + 1, boot::BAR_Y + 1, (boot::BAR_W - 2) * s_bootStep / BOOT_STEPS, 3, theme.green);
+#if RM_THEMED_BOOT
+  if (s_bootErrY == boot::ERR_Y0) {
+    if (!ok) display.fillRect(0, boot::ERR_Y0 - 2, L::W, 34, theme.bg);
+    else if (!strcmp(what,"ready")) rmstart::statusLine(display,theme,RM_VERSION_SHOWN,true);
+  }
+#endif
   if (ok || s_bootErrY > boot::ERR_Y0 + 14) return;
   display.setFont(&fonts::Font2);
   display.setTextColor(theme.amber, theme.bg);
@@ -2473,7 +2524,7 @@ void setup() {
   Serial.begin(115200);
   delay(150);
 #if RABBITMESH
-  Serial.println("\n[RabbitMesh] boot v" RABBITMESH_VERSION " (built on Squatch Mesh " FW_VERSION ")");
+  Serial.println("\n[RabbitMesh] boot v" RM_VERSION_SHOWN " (built on Squatch Mesh " FW_VERSION ")");
 #else
   Serial.println("\n[INW] boot " FW_VERSION);
 #endif
@@ -2526,6 +2577,9 @@ void setup() {
     while (digitalRead(PIN_BUTTON) == LOW) delay(10);
     delay(3000);
   }
+#if RM_THEMED_BOOT
+  if (app::timeValid()) holiday::tick();
+#endif
   drawBootLogo();
   bootAnimStart();
   backlight.begin(PIN_TFT_BL);
@@ -2590,6 +2644,13 @@ void setup() {
   RtcTime rt;
   if (rtcOk && rtc.read(rt) && rt.year >= 2025) rtc_clock.setQuiet(epochFrom(rt.year, rt.month, rt.day, rt.hour, rt.minute, rt.second));
   rtc_clock.onSet = writeHardwareRtc;
+#if RM_THEMED_BOOT && BOARD_HAS_RTC
+  if (app::timeValid()) {
+    const uint8_t priorScene = theme.scene;
+    holiday::tick();
+    refreshBootScene(priorScene);
+  }
+#endif
 #if BOARD_HAS_RTC
   bootStep("clock", rtcOk, app::timeValid() ? clockText(app::now(), true) : "not set");
 #else
@@ -2658,7 +2719,13 @@ void setup() {
     }
 #endif
     if (from) {
+#if RM_THEMED_BOOT
+      const uint8_t priorScene = theme.scene;
+#endif
       app::applyTheme();
+#if RM_THEMED_BOOT
+      refreshBootScene(priorScene);
+#endif
       app::applyDisplay();
       app::applySound();
       dimmer.setFull(ui_settings.brightness);
@@ -2729,6 +2796,9 @@ void setup() {
 
   nav.begin(&display, &theme);
   nav.push(makeHomeView());
+#ifdef RM_BUILD_TAG
+  nav.banner("RabbitMesh " RM_BUILD_TAG, "a test build", 8000, nullptr);
+#endif
   ota::announce();                                // "Updated, now on X" after an update restarted it
   if (history.rescued()) {
     char msg[48];
@@ -3024,7 +3094,11 @@ void loop() {
         case 0x83: nav.popToHome(); app::openChats(); break;
         case 0x85: nav.popToHome(); app::openMap(); break;
         case 0x84: nav.popToHome(); app::openGps(); break;     // location: the fix, sats, position
-        default:   nav.popToHome(); app::openTools(); break;   // the list key
+#if RABBITMESH && !defined(RM_CLASSIC_TOOLS) && SCREEN_W == 320 && SCREEN_H == 240
+        // List can be either code on the M9. O in the Deck still opens the original Tools menu.
+        case 0x81: case 0x87: nav.popToHome(); deck::open(); break;
+#endif
+        default:   nav.popToHome(); app::openTools(); break;
       }
     }
   }

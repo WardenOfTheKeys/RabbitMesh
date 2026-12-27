@@ -10,6 +10,21 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 BUILD=${1:-$HERE/..}
 OUT=${2:-$HERE/out}
+# The two handhelds' own screens first; every tool page, the game and the other looks follow.
+if [[ -f "$BUILD/src/rabbitmesh_face_draw.h" ]]; then
+  mkdir -p "$OUT"
+  OUT=$(cd "$OUT" && pwd)
+  for board in tdeck m9; do
+    dest="$OUT/$board"
+    bash "$BUILD/preview/system.sh" "$dest" "$board"
+    bash "$BUILD/preview/startup.sh" "$dest/startup" "$board"
+    bash "$BUILD/preview/tools_ui.sh" "$dest/tools" "$board"
+    if [[ "${PPM_ONLY:-0}" != 1 ]] && command -v magick >/dev/null; then
+      magick -delay 10 -loop 0 "$dest"/play1??.ppm -sample 200% +dither -layers OptimizeFrame "$dest/lock.gif"
+    fi
+  done
+  echo "Rendered both RabbitMesh handhelds to $OUT"
+fi
 STAGE=$(mktemp -d)
 mkdir -p "$OUT"
 cp "$BUILD"/src/{theme.h,themes.h,mascot.h,scenes.h,scene_halloween.h,scene_squatchmas.h,scene_rabbit.h,scene_cyber.h,scene_holiday.h,costume_sprite.h,holiday_sprite.h,holiday_sprite.cpp,rabbit.h,rabbit_sprite.h,rabbit_sprite.cpp,squatch_talk.h,rabbit_talk.h,deck_core.h,deck_draw.h,tool_draw.h,mapsym.h,holiday_core.h,wardrive_core.h,spectrum_core.h,mecp_core.h,bricks_core.h,bricks_draw.h,bricks_art.h,bricks_art.cpp} "$STAGE"/

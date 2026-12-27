@@ -9,13 +9,40 @@
 // Wake and sleep stay the CRT warm-up and collapse (fx.cpp).
 
 #include "fx_internal.h"
+#include "rabbitmesh_face.h"
+#if !RM_HANDHELD
 #include "mascot.h"
 #include "rabbit.h"         // RabbitMesh: drawThemeMascot, so the rabbit hops through the screen changes
 
+#endif
 namespace fx {
 using namespace k;
 namespace {
 
+#if RM_HANDHELD
+// Reveal the already composed destination in strips. A single bright edge
+// travels once. No independent moving mascot, screen shake or extra buffer.
+void reveal(Canvas& from,Canvas& to,bool up,uint16_t duration) {
+  const Theme& theme=T();
+  const uint16_t* oldPixels=bufOf(from);
+  const uint16_t* newPixels=bufOf(to);
+  for(uint32_t start=tnow();;){
+    const float p=clamp01((tnow()-start)/(float)duration);
+    const int edge=(int)(easeInOut(p)*(H+6))-3;
+    frameStrips(0,H,[&](Strip& s){
+      for(int y=s.y0;y<s.y1;++y){
+        const int k=up ? H-1-y : y;
+        const int dist=k-edge;
+        copySeg(s.out,y,0,dist<=0?newPixels:oldPixels,y,0,W);
+        if(dist==0)fillSeg(s.out,y,0,W,sw(theme.green));
+        if(dist==1)fillSeg(s.out,y,0,W,sw(theme.greenDim));
+      }
+    });
+    if(p>=1 || testStop(start))break;
+  }
+  if(!stopped())pushFull(to);
+}
+#else
 void tvStatic(uint16_t* out, int y, uint32_t seed, const Theme& c) {
   noiseRow(out, y, seed, c.bg, c.greenDim, c.dim, c.green);
 }
@@ -215,14 +242,22 @@ void groundPound(Canvas& from, Canvas& to, uint16_t ms) {
   if (!stopped()) pushFull(to);
 }
 
+#endif
 }  // namespace
 
 bool squatchTransition(Trans kind, Canvas& from, Canvas& to) {
   switch (kind) {
+#if RM_HANDHELD
+  case Trans::Forward: reveal(from,to,true,165); return true;
+  case Trans::Back:    reveal(from,to,false,165); return true;
+  case Trans::Unlock:  reveal(from,to,true,240); return true;
+  case Trans::Lock:    reveal(from,to,false,240); return true;
+#else
   case Trans::Forward: channel(from, to, false, 380); return true;
   case Trans::Back:    channel(from, to, true, 400); return true;
   case Trans::Unlock:  sasquatchRun(from, to, 720); return true;
   case Trans::Lock:    groundPound(from, to, 760); return true;
+#endif
   default:             return false;
   }
 }

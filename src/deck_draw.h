@@ -41,6 +41,17 @@ template <class G>
 inline void panel(G& g, const Theme& t, int x, int y, int w, int h, const char* label = nullptr, bool hot = false) {
   g.fillRoundRect(x, y, w, h, 3, t.panel);
   g.drawRoundRect(x, y, w, h, 3, hot ? t.green : t.line);
+#if defined(RABBITMESH) && RABBITMESH && SCREEN_W == 320 && SCREEN_H == 240 && !defined(RM_CLASSIC_TOOLS)
+  if(rabbitScene(t.scene)){
+    if(hot && h>9)g.fillRect(x+2,y+4,2,h-8,t.green);
+    if(label){
+      g.setFont(&fonts::Font0);
+      g.setTextColor(hot?t.green:t.txt,t.panel);
+      g.drawString(label,x+6,y+4);
+    }
+    return;
+  }
+#endif
   const uint16_t c = hot ? t.green : mix(t.line, t.green, 0.5f);
   const int k = 5;
   g.drawFastHLine(x, y, k, c); g.drawFastVLine(x, y, k, c);

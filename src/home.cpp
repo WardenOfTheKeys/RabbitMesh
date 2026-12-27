@@ -7,6 +7,10 @@
 #include "gps.h"
 #include "backlight.h"
 #include "quips.h"
+#include "rabbitmesh_face.h"
+#if RM_HANDHELD
+#include "holiday_core.h"
+#endif
 #include "power.h"
 #include "squatch_talk.h"
 #include "regional.h"
@@ -137,6 +141,27 @@ public:
   void draw(Canvas& d) override {
     const Theme& t = nav.theme();
     drawStatusBar(d, t, false, false);   // the big clock below is the time here, and the face has its own signal bars
+#if RM_HANDHELD
+    const uint32_t now = millis();
+    const bool valid = app::timeValid();
+    const uint32_t epoch = valid ? app::now() : 0;
+    const SquatchPose face = pose();
+    const bool talking = face.talking && _saying && !ui_settings.squatchQuiet;
+    if (!_quip[0] || now - _quipAt > 1800000UL) {
+      strlcpy(_quip, quipNext(), sizeof(_quip));
+      _quipAt = now;
+    }
+    rmface::Lock model = {
+      valid ? clockText(epoch) : "--:--", valid ? dateText(epoch) : "",
+      talking ? _say : "", ((now - _faceAt) % 16000u >= 11000u) ? _quip : "",
+      now, app::unread(), talking && (int32_t)(now-_sayAt)>=0 ? talk::typed(_say,now-_sayAt) : 0, _hop,
+      g_node && app::radioOk(), app::lockSignalSize()!=0 && app::lockSignalLeft(),
+      tired(), face.blink, face.happy, face.dizzy>=0, face.mouth!=0,
+      valid && holidaycore::birthdayToday(), (bool)ui_settings.wheelUnlock, nav.toastUp()
+    };
+    rmface::lock(d,t,model);
+    drawLockSignal(d,t);
+#else
     const bool hasUnread = app::unread() > 0;
     scenes::mascotLift() = _hop;          // mid-hop after a poke
     scenes::mascotPose() = pose();        // blinking, talking, waving...
@@ -231,6 +256,7 @@ public:
       d.drawString(_quip, 8, 206);
     }
 
+#endif
     // Touchscreen: the face rides up with the finger (the status bar stays), and says
     // so once letting go will unlock.
     if (_lift > 0) {
@@ -266,7 +292,8 @@ public:
     // He blinks every few seconds, now and then twice.
     if ((int32_t)(_step - _blinkAt) >= (int32_t)BLINK_MS)
       _blinkAt = _step + (random(5) == 0 ? 250 : 2000 + random(4000));
-    // A low battery shows: he trudges along at a tired pace.
+#if !RM_HANDHELD
+    // Old scenes only.
     const float pace = tired() ? 0.6f : 1.0f;
 #if BOARD_SCENE_STEP_MS
     // The pager moves the scene one step per lock frame, about every 42 ms, and that is
@@ -281,6 +308,10 @@ public:
     _phase += 0.32f * pace * steps;
     _scroll += 2.0f * pace * steps;
     if (_scroll > 10000.0f) _scroll = 0;
+#else
+    (void)was;
+    if(gap>3000) _faceAt=_step;
+#endif
     dirty = true;
   }
   // By default only a wheel press unlocks: keys and wheel turns happen in a pocket,
@@ -368,7 +399,11 @@ private:
   // Where he is on the lock face (scenes.h): a finger-sized box round him, and round
   // the other themes' characters, who stand in the same spot.
   bool onMascot(int x, int y) const {
+#if RM_HANDHELD
+    return rmface::hit(x,y);
+#else
     return x >= scenes::MASCOT_X - 45 && x <= scenes::MASCOT_X + 55 && y >= scenes::GROUND - 110 - _hop && y <= scenes::GROUND + 6;
+#endif
   }
 
   // A poke: he hops and says so. Three in a few seconds and he's seeing stars.
@@ -426,9 +461,10 @@ private:
     if (!_hops) return;
     const uint32_t e = millis() - _hopAt;
     if (e >= HOP_MS * _hops) { _hops = 0; _hop = 0; }
-    else _hop = (int)(14.0f * sinf(3.14159f * (float)(e % HOP_MS) / HOP_MS));
+    else _hop = (int)((RM_HANDHELD ? 7.0f : 14.0f) * sinf(3.14159f * (float)(e % HOP_MS) / HOP_MS));
   }
 
+#if !RM_HANDHELD
   void drawTalk(Canvas& d, const Theme& t) {
     if (!_saying || ui_settings.squatchQuiet) return;
     const uint32_t now = millis();
@@ -442,8 +478,13 @@ private:
     talk::bubble(d, t, ax, ay, _say, grow, talk::typed(_say, e));
   }
 
+#endif
   uint32_t _hintAt = 0;
+#if RM_HANDHELD
+  uint32_t _faceAt = millis();
+#else
   float _phase = 0, _scroll = 0;
+#endif
   uint32_t _step = 0, _quipAt = 0;
   char _quip[96] = "";
   int _lift = 0;                     // px the finger has pulled the face up

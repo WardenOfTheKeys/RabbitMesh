@@ -1,6 +1,7 @@
 // Chat list and conversation thread.
 
 #include "app.h"
+#include "rabbitmesh_ui.h"
 #include "node.h"
 #include "history.h"
 #include "outbox.h"
@@ -440,9 +441,13 @@ private:
     const int y = bottomY - h;
     const bool mention = m.flags & HF_MENTION;
     const uint16_t bg = out ? t.bubbleOut : (mention ? t.mentionBg : t.bubbleIn);
+#if RM_SYSTEM_UI
+    rmui::bubble(g,t,x,y,w,h,bg,selected,mention,out);
+#else
     g.fillRoundRect(x, y, w, h, 8, bg);
     if (selected) g.drawRoundRect(x - 1, y - 1, w + 2, h + 2, 9, t.green);
     else if (mention) g.drawRoundRect(x, y, w, h, 8, t.amber);
+#endif
     int ty = y + 4;
     if (showName) {
       g.setTextColor(nameInk(m.sender, t.white), bg);
@@ -1082,6 +1087,25 @@ public:
       const int y = L::BODY_Y + (i - _scroll) * rowH + off;
       const bool on = i == _focus;
       const uint16_t bg = on ? t.focus : t.bg;
+#if RM_SYSTEM_UI
+      if(o && i==0){
+        char line[50];snprintf(line,sizeof line,"%d waiting to send",outbox::count());
+        rmui::recent(g,t,y,rowH,on,"Outbox",1,line,"",0,false);continue;
+      }
+      if(i==_count+o){
+        rmui::recent(g,t,y,rowH,on,"New message",10,"Write a message or join a channel","",0,false);
+        continue;
+      }
+      {
+        const ChatEntry& item=_e[i-o];
+        const uint8_t mode=notifyMode(item.key);
+        const char* state=mode==NM_MUTED?"Muted":mode==NM_SILENT?"Silent":item.mention?"@":"";
+        rmui::recent(g,t,y,rowH,on,item.name,item.kind,item.preview,
+                     item.lastTs&&app::timeValid()?timeAgo(item.lastTs):"",
+                     item.unread,item.mention,state);
+      }
+      continue;
+#endif
       if (on) { g.fillRect(0, y, L::W, rowH, bg); g.fillRect(0, y, 3, rowH, t.green); }
       if (o && i == 0) {                     // the outbox: what's waiting for the mesh
         const int w = outbox::count();

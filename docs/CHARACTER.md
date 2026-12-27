@@ -1,6 +1,21 @@
 # The character and themes
 
-The rabbit on the lock screen walks with **hand-drawn frames**: the owner's walk-cycle sheet (`art/sheets/rabbit_walk_sheet_v5.png`, 8 frames in a grid, drawn walking in place). It's cut into `art/walk/walk_0..7.png` by `tools/slice_sheet.py`, which checks that the visor and feet line up in every frame. `tools/make_sprite.py` then turns those into 8 palette frames of 81 × 124 (64 colours shared by all frames, about 68 KB of flash in `src/rabbit_sprite.cpp`, one copy). The generated sprite files are committed, so building doesn't need Python.
+The rabbit on the lock screen, at startup, at power-off, in the Deck's banner and on his own page is one drawing: Thumper in his radio jacket, facing you, packed once in `src/warren_art.h` with a color set and a scene for each of the nine themes.
+
+![lock screen](rm-ui-lock.png)
+
+- **Lock screen** (`src/rabbitmesh_face_draw.h`; `LockView` in `src/home.cpp` decides what he says and when): he stands in the middle of the theme's moving scene, with the clock, the date and the unread count to his left. His speech bubble opens to his right, and a line runs along the bottom.
+- **Visor:** a glint sweeps across it. He blinks, smiles after a poke, droops when the battery is low, and gets dizzy when he's been poked too often.
+- **Poke him** (tap him on the T-Deck; on the M9 a letter or an arrow, with "unlock with center or round keys" on) and he hops and answers.
+- **Locking and unlocking:** one bright line sweeps across, revealing the next screen.
+
+`bash preview/system.sh OUT m9` (or `tdeck`) draws all of it on a computer, in every theme, and checks it.
+
+## The earlier walking rabbit
+
+Until v0.3.2 a side-on rabbit walked across the lock screen. He's no longer in the firmware; his art, code and previews are kept in the repository, and this is how he was made.
+
+He walked with **hand-drawn frames**: the owner's walk-cycle sheet (`art/sheets/rabbit_walk_sheet_v5.png`, 8 frames in a grid, drawn walking in place). It's cut into `art/walk/walk_0..7.png` by `tools/slice_sheet.py`, which checks that the visor and feet line up in every frame. `tools/make_sprite.py` then turns those into 8 palette frames of 81 × 124 (64 colours shared by all frames, about 68 KB of flash in `src/rabbit_sprite.cpp`, one copy). The generated sprite files are committed, so building doesn't need Python.
 
 ![walk frames](walk-frames.png)
 
@@ -14,11 +29,7 @@ He's animated the way Squatch Mesh animates its sasquatch: **he walks the wet st
 - **Outline:** a rim light in the theme's second colour keeps him visible against the dark city. The sheet's soft glow is trimmed to the figure.
 - **Like the sasquatch:** the speech bubble points at his face, clear of the mechanical ear, he hops when poked, and he walks through the screen changes too.
 
-| Unread messages | Poses: idle, blink, happy, tired, dizzy, on air |
-|---|---|
-| ![unread](lock-screen-unread.png) | ![poses](rabbit-poses.png) |
-
-**The art in use is the owner's redraw** (`art/sheets/rabbit_walk_sheet_v5.png` and `art/talk_pose.png`): eight distinct walk poses with high-knee passing steps, and a talking pose in the same style, so he doesn't change look when he stops to talk.
+**The last art was the owner's redraw** (`art/sheets/rabbit_walk_sheet_v5.png` and `art/talk_pose.png`): eight distinct walk poses with high-knee passing steps, and a talking pose in the same style, so he doesn't change look when he stops to talk.
 - **Planted foot:** 1.4–1.5 px of slide a frame on average; the first painted walk managed 1.3.
 - **Talk frames:** none has a transparent hole, and all fit 44 px wide.
 

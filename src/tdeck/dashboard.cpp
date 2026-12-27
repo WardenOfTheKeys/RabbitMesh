@@ -7,6 +7,7 @@
 // The pager keeps its wheel carousel (home.cpp); this replaces it on boards that
 // set BOARD_HOME_DASHBOARD.
 #include "app.h"
+#include "rabbitmesh_ui.h"
 #include "node.h"
 #include "history.h"
 #include "chats.h"
@@ -130,6 +131,22 @@ public:
   bool headerBack() override { return false; }
 
   void draw(Canvas& g) override {
+#if RM_SYSTEM_UI
+    const Theme& look=nav.theme();
+    refresh();
+    const bool valid=app::timeValid();
+    rmui::homeTop(g,look,valid?clockText(app::now()):"--:--",valid?dateText():"",
+                  g_node?g_node->getNumContacts():0,bleEnabled(),bleConnected(),millis());
+    if (!_n) rmui::emptyHome(g,look);
+    for (int i=0;i<_n;i++) {
+      const ChatEntry& row=_chats[i];
+      rmui::recent(g,look,CARD_Y+3+i*ROW_H,ROW_H,_showFocus&&_focus==i,
+                   row.name,row.kind,row.preview,valid&&row.lastTs?timeAgo(row.lastTs):"",
+                   row.unread,row.mention);
+    }
+    rmui::dock(g,look,_showFocus?_focus-_n:-1,app::unread());
+    return;
+#endif
     const Theme& t = nav.theme();
 #if INW_DEV
     const uint32_t t0 = micros();
@@ -150,7 +167,8 @@ public:
   }
 
   void tick() override {
-    if (history.gen != _gen || millis() - _drawnAt > 5000) dirty = true;
+    // Repaint the small animated banner while visible. refresh() retains its 5 s list cache.
+    if (history.gen != _gen || millis() - _drawnAt >= (RM_SYSTEM_UI && app::animationsOk() ? 250u : 5000u)) dirty = true;
     // The trackball's highlight goes away when it's left alone, as a phone's would.
     if (_showFocus && millis() - _focusAt > 15000) { _showFocus = false; dirty = true; }
   }

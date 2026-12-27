@@ -7,6 +7,7 @@
 #include <SD.h>
 #include <Preferences.h>
 #include "app.h"
+#include "rabbitmesh_ui.h"
 #include "node.h"
 #include "dataio.h"
 #include "gps.h"
@@ -31,6 +32,8 @@
 #include "updcheck.h"
 #include "ui.h"
 #include "deck_draw.h"
+#include "deck_front.h"
+#include "deck_pages.h"
 
 extern LogStore logs;
 
@@ -430,6 +433,13 @@ public:
       }
     }
     m.sel = _sel < m.nRows ? _sel : -1;
+#if RM_TOOLS_UI
+    if (rabbitScene(t.scene)) {
+      rmtools::radioPage(g, t, m, s_pkOn ? hint : _sel >= 0 ?
+        (rmtools::keypad ? "Center details    S all" : "Press details    S all") : "Pick row    L log");
+      return;
+    }
+#endif
     deckdraw::monitor(g, t, m);
   }
   // Up/down pick one of the latest packets, press explains it; with none picked, press opens
@@ -606,9 +616,17 @@ public:
   void tick() override { if (millis() - _at > 80) { _at = millis(); dirty = true; } }
   void resume() override { refresh(); dirty = true; }
   void draw(Canvas& g) override {
+#if RM_SYSTEM_UI
+    drawHeader(g, "All tools", "Letter to open");
+#else
     drawHeader(g, "Deck", "letters: open a tool");
+#endif
     Tile tl[N];
     build(tl);
+#if RM_SYSTEM_UI
+    rmui::toolsGrid(g,nav.theme(),tl,N,_focus,millis()/1000.0f);
+    return;
+#endif
     deckdraw::hub(g, nav.theme(), tl, N, _focus, millis() / 1000.0f);
   }
   void rotate(int d) override { _focus = (_focus + d + N) % N; dirty = true; }
@@ -707,6 +725,81 @@ private:
   }
 };
 
-void open() { nav.push(new HubView()); }
+#if RM_TOOLS_UI
+// Same actions and shortcut keys as the full Deck. "All" always opens the original Hub.
+class ToolsView : public HubView {
+  int _selected = 0;
+  int _column = 0;
+  uint32_t _paintAt = 0;
+public:
+  bool headerBack() override { return false; }
+  void tick() override {
+    if (millis() - _paintAt >= 150) { _paintAt = millis(); dirty = true; }
+  }
+  void draw(Canvas& g) override {
+    rmtools::Front m;
+    m.tick = millis() / 150;
+    m.level = warren::level();
+    warren::levelProgress(m.into, m.cost);
+    m.driving = drive::on();
+    m.lastTrip = drive::tripLabel(m.distance, sizeof m.distance, m.elapsed, sizeof m.elapsed);
+    m.wifiOn = wifidrive::running() && !wifidrive::paused();
+    m.wifi = wifidrive::wifiCount();
+    m.bt = wifidrive::bleCount();
+    m.watch = watch::total();
+    m.flags = watch::following();
+    m.listening = flockhunt::listening() || m.wifiOn;
+    m.urgent = mecp::urgentWaiting() > 0 || field::sosOn();
+    m.surveying = wardrive::running();
+    m.stops = wardrive::stops();
+    m.answered = wardrive::answeredStops();
+    m.radioOn = g_node != nullptr;
+    if (g_node) {
+      m.frequency = g_node->prefs().freq;
+      m.load = s_air.loadPct(nowS(), 6);
+    }
+    rmtools::front(g, nav.theme(), m, _selected);
+  }
+  void rotate(int d) override {
+    if (rmtools::keypad) { roll(0, d); return; }
+    _selected = ((_selected+d)%9+9)%9;
+    dirty = true;
+  }
+  bool roll(int dx, int dy) override {
+    _selected = rmtools::keypad ? rmtools::movePad(_selected, dx, dy, _column)
+                                : rmtools::moved(_selected, dx, dy);
+    dirty = true;
+    return true;
+  }
+  void press() override {
+    static const TileId tiles[] = {T_DRIVE, T_FLOCK, T_WIFI, T_WARDRV, T_RF, T_FOX};
+    if (_selected == rmtools::Return) nav.pop();
+    else if (_selected == rmtools::Library) nav.push(new HubView());
+    else if (_selected == rmtools::Warren) warren::open();
+    else if (_selected >= 0 && _selected < 6) HubView::key(TILE_KEY[tiles[_selected]]);
+  }
+  void key(char c) override {
+    if (rmtools::keypad && (c == 'h' || c == 'H')) warren::open();
+    else if (c == '+' || c == '=' || (rmtools::keypad && (c == 'l' || c == 'L'))) nav.push(new HubView());
+    else if (c == '\n' || c == '\r') press();
+    else HubView::key(c);
+  }
+  bool touch(const TouchEvent& e) override {
+    if (e.type != TouchEvent::Tap) return false;
+    const int next = rmtools::hit(e.x, e.y);
+    if (next == rmtools::Miss) return false;
+    _selected = next;
+    press();
+    return true;
+  }
+};
+#endif
+
+void open() {
+#if RM_TOOLS_UI
+  if (rabbitScene(nav.theme().scene)) { nav.push(new ToolsView()); return; }
+#endif
+  nav.push(new HubView());
+}
 
 }  // namespace deck

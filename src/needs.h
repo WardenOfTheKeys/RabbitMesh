@@ -64,6 +64,11 @@ inline String missing(uint8_t what) {
   if ((what & WIFI_ON) && !wifi::connected()) add("no wifi");
   return s;
 }
+// For a menu row already labelled "needs": what's missing, shortest first, or that it's all there.
+inline String row(uint8_t what) {
+  const String m = missing(what);
+  return m.length() ? m : line(what).substring(7);   // without its own "needs: "
+}
 // True when everything listed is there.
 inline bool met(uint8_t what) {
   return (!(what & GPS) || gpsOk()) && (!(what & SD_CARD) || sdOk()) && (!(what & WIFI_OFF) || !wifi::enabled()) &&

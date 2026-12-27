@@ -3,6 +3,7 @@
 // T-Deck's 320 x 240). main.cpp runs them; here so the simulator can draw them too.
 #pragma once
 #include "ui.h"
+#include "rabbitmesh_startup.h"
 
 namespace boot {
 

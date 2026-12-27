@@ -43,6 +43,7 @@ void drawMark(lgfx::LovyanGFX& g, int ox, int oy, uint32_t ms, bool animate) {
   }
 }
 
+#if !RM_THEMED_BOOT
 // "SQUATCH / M E S H". tint < 0: the theme's colours, with an offset copy
 // underneath that reads as glow; otherwise one flat colour (the power-off tear).
 #if RABBITMESH
@@ -82,15 +83,22 @@ static void caption(lgfx::LovyanGFX& g, const char* s) {
   g.setTextColor(theme.dim);
   g.drawString(s, STACKED ? (L::W - g.textWidth(s)) / 2 : 198, CAPTION_Y);
 }
+#endif
 
 void drawLogo(lgfx::LovyanGFX& g) {
   g.fillScreen(theme.bg);
+#if RM_THEMED_BOOT
+  static_assert(BAR_Y >= rmstart::artH && ERR_Y0 >= BAR_Y + 5, "startup layout");
+  rmstart::paint(g,theme);
+  rmstart::statusLine(g,theme,RM_VERSION_SHOWN,false);
+#else
   drawMark(g, 0, 0, 0, false);
   wordmark(g, 0, -1);
 #if RABBITMESH
   caption(g, "hop on the mesh  //  v" RABBITMESH_VERSION);
 #else
   caption(g, "inland northwest  //  " FW_VERSION);
+#endif
 #endif
   g.drawRect(BAR_X, BAR_Y, BAR_W, 5, theme.line);
 }
@@ -102,10 +110,15 @@ void drawLogo(lgfx::LovyanGFX& g) {
 // going hollow as they lose their last link, the centre flickering out last), the
 // wordmark tears, the boot bar drains, and the theme's power-down
 // (fx.cpp) takes it to dark.
+#if !RM_THEMED_BOOT
 static const uint8_t KILL_ORDER[7] = {4, 0, 3, 6, 1, 5, 2};   // outer ring first, centre's links last
 constexpr int32_t KILL_STEP = 95, SPARK_MS = 130, TEAR_END = 820;
+#endif
 
 void drawGoodbye(Canvas& g, uint32_t ms, int32_t brk) {
+#if RM_THEMED_BOOT
+  rmstart::goodbye(g,theme,ms,brk);
+#else
   g.fillScreen(theme.bg);
   g.setTextDatum(textdatum_t::top_left);
   if (brk < 0) {
@@ -168,6 +181,7 @@ void drawGoodbye(Canvas& g, uint32_t ms, int32_t brk) {
   const float left = brk < 0 ? 1.0f : max(0.0f, 1.0f - brk / 800.0f);   // the boot bar, draining
   g.drawRect(BAR_X, BAR_Y, BAR_W, 5, theme.line);
   if (left > 0) g.fillRect(BAR_X + 1, BAR_Y + 1, (int)((BAR_W - 2) * left), 3, theme.green);
+#endif
 }
 
 }  // namespace boot

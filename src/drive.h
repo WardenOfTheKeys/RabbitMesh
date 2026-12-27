@@ -12,4 +12,5 @@ namespace drive {
   bool on();
   void open();                 // the Drive page: start, live figures, stop
   String tileText();           // for the Deck's tile
+  bool tripLabel(char* distance, size_t n, char* elapsed, size_t len); // false until a trip exists
 }

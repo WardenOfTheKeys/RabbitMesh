@@ -7,6 +7,11 @@ for t in wardrive_core_test deck_core_test spectrum_core_test mecp_core_test fox
   g++ -std=c++17 -Wall -Wextra -Wno-unused-function -I"$HERE/../src" "$HERE/$t.cpp" -o "$OUT/$t"
   "$OUT/$t"
 done
+# The Warren companion's shows: holidays, birthdays, replay and the clock rolling over.
+g++ -std=c++17 -Wall -Wextra -I"$HERE/../src" "$HERE/../preview/test_warren_shows.cpp" -o "$OUT/warren_shows_test"
+"$OUT/warren_shows_test"
+# The tools' front page and live pages: touch areas, long names, nothing over the status bar.
+for b in tdeck m9; do bash "$HERE/../preview/tools_ui.sh" "$OUT/tools_$b" $b 2>&1 | tail -1; done
 # The GPS reader, through a stand-in serial port (test/gps_mock replaces Arduino.h and the pins).
 g++ -std=c++17 -Wall -Wextra -Wno-unused-function -Wno-unused-parameter -I"$HERE/gps_mock" -I"$HERE/../src" "$HERE/gps_parse_test.cpp" -o "$OUT/gps_parse_test"
 "$OUT/gps_parse_test"

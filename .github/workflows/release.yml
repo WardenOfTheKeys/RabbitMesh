@@ -1,4 +1,4 @@
-# Builds RabbitMesh and publishes a GitHub Release with two flash files per board in BOARDS (T-Deck; the M9 to come): when a version tag
+# Builds RabbitMesh and publishes a GitHub Release with two flash files per board in BOARDS (T-Deck and ThinkNode M9): when a version tag
 # (v0.1.0, v0.1.1, ...) is pushed, or from the Actions tab (Run workflow, with the version), which
 # tags the commit it builds. The version has to match RABBITMESH_VERSION in platformio.ini.
 # Release notes come from docs/releases/<tag>.md when there is one.
@@ -25,8 +25,8 @@ jobs:
     env:
       TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
       # The boards this release carries ("tdeck", "m9"): each gets its own full and update file.
-      # The ThinkNode M9 (m9) joins once it has been checked on hardware.
-      BOARDS: tdeck
+      # WiFi updates need the board's own signed file in the release, so a board left out gets none.
+      BOARDS: tdeck m9
     steps:
       - uses: actions/checkout@v4
 

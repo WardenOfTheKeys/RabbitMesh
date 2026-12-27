@@ -18,7 +18,7 @@ BUILD=${1:-$HERE/..}
 OUT=${2:-$HERE/out/compare}
 STAGE=$(mktemp -d)
 mkdir -p "$OUT"
-cp "$BUILD"/src/{theme.h,themes.h,mascot.h,scenes.h,scene_halloween.h,scene_squatchmas.h,scene_rabbit.h,scene_cyber.h,scene_holiday.h,costume_sprite.h,holiday_sprite.h,holiday_sprite.cpp,rabbit.h,rabbit_sprite.h,rabbit_sprite.cpp,squatch_talk.h,rabbit_talk.h} "$STAGE"/
+cp "$BUILD"/src/{theme.h,themes.h,mascot.h,scenes.h,scene_halloween.h,scene_squatchmas.h,scene_rabbit.h,scene_cyber.h,scene_holiday.h,costume_sprite.h,holiday_sprite.h,holiday_sprite.cpp,rabbit.h,rabbit_sprite.h,rabbit_sprite.cpp,squatch_talk.h,rabbit_talk.h,holiday_core.h} "$STAGE"/
 cp "$HERE"/mock/* "$STAGE"/
 F="-std=gnu++11 -Wno-misleading-indentation -Wno-missing-field-initializers -Wno-unused-function -I$STAGE"
 g++ $F -O1 "$HERE/compare.cpp" "$STAGE/rabbit_sprite.cpp" "$STAGE/holiday_sprite.cpp" -o "$STAGE/compare"
