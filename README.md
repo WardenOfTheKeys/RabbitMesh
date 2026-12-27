@@ -1,6 +1,6 @@
 # RabbitMesh
 
-Mesh firmware for the **LilyGo T-Deck / T-Deck Plus**, with the **Elecrow ThinkNode M9** on the way, and a cyberpunk rabbit. A hooded rabbit with a radio faces you on the lock screen, blinks behind his visor and answers a poke, and a hub of radio and field tools called the **Deck** puts wardriving, surveillance spotting and signal hunting in your pocket. It runs on [MeshCore](https://github.com/meshcore-dev/MeshCore), so it talks to every other MeshCore device and the MeshCore phone app.
+Mesh firmware for the **LilyGo T-Deck / T-Deck Plus** and the **Elecrow ThinkNode M9**, with a cyberpunk rabbit. A hooded rabbit with a radio faces you on the lock screen, blinks behind his visor and answers a poke, and a hub of radio and field tools called the **Deck** puts wardriving, surveillance spotting and signal hunting in your pocket. It runs on [MeshCore](https://github.com/meshcore-dev/MeshCore), so it talks to every other MeshCore device and the MeshCore phone app.
 
 ![Neon Rabbit lock screen](docs/rm-ui-lock.png)
 
@@ -21,7 +21,7 @@ Built on [Squatch Mesh](https://github.com/BamBam1121/inw-mesh), with tools that
 
 ## Install
 
-You need two files from the [latest release](../../releases/latest), or build them yourself ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)). `tdeck` in the name means the file is for a T-Deck; the ThinkNode M9 will get its own `m9` files. Never flash one device's file on the other.
+You need two files from the [latest release](../../releases/latest), or build them yourself ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)). `tdeck` in the name means the file is for a T-Deck, `m9` for a ThinkNode M9. Never flash one device's file on the other. The table and steps below show the T-Deck; for the M9, use the `m9` files at the same addresses and see [ThinkNode M9](#thinknode-m9).
 
 | File | Flash at | When |
 |---|---|---|
@@ -85,9 +85,9 @@ Each tool says what it's waiting for, such as `needs: gps fix ok, sd card NO`. T
 
 A brick-breaker for the downtime. The rabbit's bunny-eared hoverboard bats a data packet into a wall of servers, five levels of it, then round again faster. Steel plates take two hits. Broken blocks sometimes drop a carrot: **W** a wider board, **M** three packets, **S** a slower packet, **+** a life. Roll the trackball (or `a` / `d`, or a finger on the screen) to move, press to launch, `p` to pause, `s` for sound, backspace to quit. Your best score is kept. The mesh carries on while you play: messages arrive as usual, and the game pauses itself when the screen goes dark.
 
-## ThinkNode M9 (coming soon)
+## ThinkNode M9
 
-RabbitMesh runs on the Elecrow ThinkNode M9, and is being checked on one before it goes into the releases with its own pair of files (`-m9-` in the name). Until then it builds from source (`pio run -e thinknode-m9-rabbit`). It has the same app, mesh and Deck as the T-Deck, driven from the keypad:
+From v0.3.3 every release has the M9's own pair of files: `rabbitmesh-<version>-m9-full.bin` at `0x0` for the first install, `rabbitmesh-<version>-m9-update.bin` at `0x10000` to update. Plug it in by USB and pick its serial port (a CH340) in the web flasher. After that it can update over WiFi, like the T-Deck. It has the same app, mesh and Deck as the T-Deck, driven from the keypad:
 
 - **Arrows** move (on the map they pan); **z / x** zoom the map.
 - **Center** chooses, and unlocks the lock screen; so does any round key.
@@ -95,7 +95,7 @@ RabbitMesh runs on the Elecrow ThinkNode M9, and is being checked on one before 
 - **Round keys** jump straight there from anywhere: chat to the chats, map to the map, location to the GPS page, the list key to the Deck.
 - No touchscreen: a letter or an arrow on the lock screen gets the rabbit talking.
 
-Known so far: screen, keys, sending, receiving, the phone app and a GPS fix work on a v1 board. Still being checked: battery %, the buzzer and power saving. The spectrum tool needs the T-Deck's radio and says so on the M9.
+This is the M9's first release. Screen, keys, sending, receiving, the phone app and a GPS fix work on a v1 board. Still being checked: battery %, the buzzer and power saving. The spectrum tool needs the T-Deck's radio and says so on the M9.
 
 **Coming from the stock firmware:** the full file replaces it, contacts included. Your phone still remembers the old pairing, so the app connects but shows nothing: **forget the M9 in the phone's Bluetooth settings** (and remove it in the MeshCore app), then pair again with the PIN under Settings > Bluetooth.
 

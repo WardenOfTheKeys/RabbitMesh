@@ -29,11 +29,11 @@ cp $B/firmware.bin rabbitmesh-tdeck-update.bin
 
 **Sharing it.** RabbitMesh is GPL-3.0, like Squatch Mesh and WadaMesh. Anyone you give a binary to has the right to its source, so post the binary together with a link to this repository at the commit (or release) you built it from.
 
-## ThinkNode M9 (not released yet)
+## ThinkNode M9
 
 `pio run -e thinknode-m9-rabbit` builds RabbitMesh for the Elecrow ThinkNode M9: the same app
 on the M9's own hardware layer (`src/m9`) and its LR1110 radio (`variants/inw_m9`). Pins come
-from MeshCore's and Meshtastic's M9 builds. It runs on a v1 M9. The Release job builds it too: `m9` is in
+from MeshCore's and Meshtastic's M9 builds. It runs on a v1 M9, and is released from v0.3.3 on. The Release job builds it too: `m9` is in
 `BOARDS` in `.github/workflows/release.yml` and the release carries `-m9-full.bin` and `-m9-update.bin`. Flash the full bin at 0x0 (it erases whatever was there). The USB port is a CH340
 to UART0, so the log is on that serial port at 115200, not the S3's own USB.
 
