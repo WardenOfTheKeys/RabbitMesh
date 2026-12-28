@@ -18,6 +18,10 @@ namespace wifi {
   const char* statusText();     // "home-net <IP> -61 dBm" / "joining home-net..." / "home-net: wrong password?"
   const char* shortStatus();    // for a tile: "off" / the network / "wrong password?" / "searching"
   const char* ssid();
+  int rssi();                   // of the network it's on, dBm
+  // RabbitMesh: the radio awake all the time while something big downloads. Only with Bluetooth
+  // off: with both on, the chip needs WiFi's naps to share the antenna, and stops if they're off.
+  void fullPower(bool on);
 
   // Saved networks
   uint8_t savedCount();

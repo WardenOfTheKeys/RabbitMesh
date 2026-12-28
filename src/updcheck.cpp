@@ -13,6 +13,7 @@
 #include "app.h"
 #include "backlight.h"     // the dimmer: the screen stays on while it installs
 #include "updcore.h"
+#include "updfetch.h"
 #include "meshclock.h"
 #include "meshclock_core.h"
 #include "wifidrive.h"
@@ -42,7 +43,7 @@ static char s_latest[24] = "";                     // the newest release's tag, 
 static char s_told[24] = "";                       // the one already announced
 enum State : uint8_t { IDLE, RUNNING, DONE, FAILED };
 static volatile uint8_t s_state = IDLE;
-static char s_found[24] = "", s_err[48] = "";
+static char s_found[24] = "", s_err[64] = "";
 // The newest release's update file and signature (from the check; kept, so "install" works
 // after a restart without checking again).
 static char s_updUrl[200] = "", s_sigUrl[200] = "";
@@ -95,7 +96,24 @@ static char s_detail[112] = "";
 // A secure connection needs about 40 KB of internal RAM in one piece; with Bluetooth connected
 // there's sometimes less for a moment, and the connection fails as -1 ("refused"). So it tries
 // three times, a second and a half apart, and if it still can't, says how much memory there was.
-static char s_tlsErr[64] = "";                   // the secure connection's own reason, when it failed
+static char s_tlsErr[80] = "";                   // the secure connection's own reason, when it failed
+// GitHub's answer, whole, or false. HTTPClient::getString() waits for the rest with no limit when
+// a connection goes quiet, and the check then said "checking..." until a restart.
+static bool readBody(TlsClient& tls, int len, String& body) {
+  if (len <= 0 || len > 200000 || !body.reserve(len)) return false;
+  char buf[513];
+  uint32_t heard = millis();
+  while ((int)body.length() < len) {
+    const int avail = tls.available();
+    if (avail > 0) {
+      const int n = tls.read((uint8_t*)buf, min(min(avail, 512), len - (int)body.length()));
+      if (n > 0) { buf[n] = 0; if (!body.concat(buf, n)) return false; heard = millis(); continue; }
+    }
+    if (avail < 0 || !tls.connected() || millis() - heard > updfetch::STALL_MS) return false;
+    delay(2);
+  }
+  return true;
+}
 static void task(void*) {
   int code = -1;
   s_tlsErr[0] = 0;
@@ -103,6 +121,7 @@ static void task(void*) {
     if (attempt) vTaskDelay(pdMS_TO_TICKS(1500));
     TlsClient tls;
     tls.setInsecure();                           // a public version number, checked for shape below
+    tls.setHandshakeTimeout(20);                 // its own limit is two minutes
     HTTPClient http;
     http.setTimeout(15000);
     http.setConnectTimeout(15000);               // a phone hotspot can take more than the default 5 s
@@ -110,6 +129,7 @@ static void task(void*) {
     static const char* HDRS[] = {"Date"};
     http.collectHeaders(HDRS, 1);
     if (!http.begin(tls, URL)) continue;
+    http.useHTTP10(true);                        // the answer in one piece, with its length
     http.addHeader("Accept", "application/vnd.github+json");
     code = http.GET();
     if (code < 0) {                              // no connection: note why, try again
@@ -125,7 +145,14 @@ static void task(void*) {
     if (code == 404) { strlcpy(s_err, "no release published yet", sizeof s_err); s_state = FAILED; }
     else if (code != 200) { snprintf(s_err, sizeof s_err, "github answered %d", code); s_state = FAILED; }
     else {
-      const String body = http.getString();
+      String body;
+      if (!readBody(tls, http.getSize(), body)) {   // it went quiet halfway: try again
+        code = HTTPC_ERROR_READ_TIMEOUT;
+        strlcpy(s_tlsErr, "the answer stopped halfway", sizeof s_tlsErr);
+        tls.stop();                                // before end(), which would wait for the rest
+        http.end();
+        continue;
+      }
       if (updcore::field(body.c_str(), "tag_name", s_found, sizeof s_found) < 0) { strlcpy(s_err, "an answer it didn't understand", sizeof s_err); s_state = FAILED; }
       else {
         // its update file and signature, if it has them (a release before WiFi updates has no signature)
@@ -182,29 +209,97 @@ bool installable() {
 }
 String latest() { load(); return String(s_latest); }
 
-// A small file (the signature) into buf: exactly n bytes, or false.
-static bool fetchSmall(const char* url, uint8_t* buf, int n) {
-  TlsClient tls;
-  tls.setInsecure();                 // the signature is what's trusted, not the connection
-  HTTPClient http;
-  http.setTimeout(15000);
-  http.setUserAgent(USER_AGENT);
-  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);   // github sends release files on to its file store
-  if (!http.begin(tls, url)) return false;
-  bool ok = false;
-  if (http.GET() == 200 && http.getSize() == n) {
-    WiFiClient* st = http.getStreamPtr();
-    int got = 0;
-    const uint32_t t0 = millis();
-    while (got < n && millis() - t0 < 15000) {
-      const int r = st->readBytes(buf + got, n - got);
-      if (r > 0) got += r; else delay(5);
+// One release file over one connection at a time, from any offset (updfetch.h does the retrying).
+struct Link {
+  const char* url;
+  TlsClient* tls = nullptr;
+  HTTPClient* http = nullptr;
+  explicit Link(const char* u) : url(u) {}
+  ~Link() { close(); }
+  // GitHub sends release files on to its file store. HTTPClient can follow that itself, but drops
+  // the added headers when it does, Range with them, so each resume would start from the top.
+  int open(uint32_t from, uint32_t& start, uint32_t& total) {
+    String at = url;
+    int code = -1;
+    for (int hop = 0; hop < 4; hop++) {
+      close();
+      tls = new TlsClient;
+      http = new HTTPClient;
+      tls->setInsecure();              // the signature is what's trusted, not the connection
+      tls->setHandshakeTimeout(20);    // its own limit is two minutes
+      http->setTimeout(15000);
+      http->setConnectTimeout(15000);
+      http->setUserAgent(USER_AGENT);
+      static const char* HDRS[] = {"Content-Range"};
+      http->collectHeaders(HDRS, 1);
+      if (!http->begin(*tls, at)) return -1;
+      if (from) http->addHeader("Range", String("bytes=") + from + "-");
+      code = http->GET();
+      if (code != 301 && code != 302 && code != 303 && code != 307 && code != 308) break;
+      at = http->getLocation();
+      if (!at.startsWith("https://")) return -1;
     }
-    ok = got == n;
+    start = 0;
+    total = http->getSize() > 0 ? (uint32_t)http->getSize() : 0;
+    if (code == 206 && !updfetch::contentRange(http->header("Content-Range").c_str(), start, total)) return -1;
+    return code;
   }
-  http.end();
-  return ok;
-}
+  int read(uint8_t* to, size_t cap) {
+    const int avail = tls->available();
+    if (avail > 0) {
+      const int n = tls->read(to, min((size_t)avail, cap));
+      return n > 0 ? n : tls->connected() ? 0 : -1;
+    }
+    return avail < 0 || !tls->connected() ? -1 : 0;
+  }
+  void close() {
+    if (tls) tls->stop();              // first: HTTPClient::end() would read out what's left
+    if (http) { http->end(); delete http; http = nullptr; }
+    delete tls; tls = nullptr;
+  }
+};
+struct LinkEnv {
+  uint32_t now() { return millis(); }
+  // The install holds up the main loop, which is what rejoins a network that dropped: do it here.
+  void wait(uint32_t ms) {
+    const uint32_t t0 = millis();
+    do { wifi::tick(); delay(min<uint32_t>(ms, 20)); } while (millis() - t0 < ms);
+  }
+  bool online() { return wifi::connected(); }
+  void dropped(uint32_t got, int code) {
+    dimmer.wake();
+    if (wifi::connected()) logs.add(LOG_INFO, "upd broke at %lu kB (%d), %d dBm", (unsigned long)(got / 1024), code, wifi::rssi());
+    else logs.add(LOG_INFO, "upd broke at %lu kB (%d), wifi lost", (unsigned long)(got / 1024), code);
+  }
+};
+// The signature, into memory.
+struct SigSink {
+  uint8_t* sig;
+  bool begin(uint32_t total) { return total == updcore::SIG_LEN; }
+  bool write(const uint8_t* b, size_t n, uint32_t got, uint32_t) { memcpy(sig + got - n, b, n); return true; }
+};
+// The firmware, to the spare slot as it comes, hashed as it goes.
+struct FlashSink {
+  const char* title;
+  const char* err = nullptr;
+  bool open = false;
+  mbedtls_sha256_context sha;
+  explicit FlashSink(const char* t) : title(t) { mbedtls_sha256_init(&sha); mbedtls_sha256_starts(&sha, 0); }
+  ~FlashSink() { mbedtls_sha256_free(&sha); }
+  bool begin(uint32_t total) {
+    const esp_partition_t* next = esp_ota_get_next_update_partition(nullptr);
+    if (total < 100000 || !next || total > next->size) { err = "the download's size is wrong"; return false; }
+    if (!Update.begin(total, U_FLASH)) { err = "couldn't start writing the update"; return false; }
+    return open = true;
+  }
+  bool write(const uint8_t* b, size_t n, uint32_t got, uint32_t total) {
+    mbedtls_sha256_update(&sha, b, n);
+    if (Update.write(const_cast<uint8_t*>(b), n) != n) { err = "couldn't write the update"; return false; }
+    dimmer.wake();
+    inwProgress(title, got, total);
+    return true;
+  }
+};
 
 // Keys the "trial" state in NVS: after a WiFi update, which version it came from and what was in
 // the first app slot then (its SHA-256), so the next start can tell how it went.
@@ -227,60 +322,49 @@ const char* install() {
   if (app::batteryPct() < 30 && !app::pluggedIn()) return "charge it to 30% first, or plug it in";
   if (wifidrive::running()) return "stop the wifi + bt wardrive first";
 
+  uint8_t* buf = (uint8_t*)malloc(4096);
+  if (!buf) return "not enough memory to download";
+  struct Tidy { uint8_t* b; ~Tidy() { free(b); wifi::fullPower(false); inwProgress(nullptr, 0, 0); } } tidy{buf};
+  wifi::fullPower(true);
+  LinkEnv env;
+  int code = 0;
+  auto why = [&](updfetch::Result r, const char* what) -> const char* {
+    switch (r) {
+      case updfetch::NO_ANSWER:   snprintf(msg, sizeof msg, "%s: github didn't answer (%d)", what, code); break;
+      case updfetch::REFUSED:     snprintf(msg, sizeof msg, "%s: github said %d", what, code); break;
+      case updfetch::INTERRUPTED: snprintf(msg, sizeof msg, "%s: wifi kept dropping, nothing changed", what); break;
+      default:                    snprintf(msg, sizeof msg, "%s: not what was expected", what); break;
+    }
+    logs.add(LOG_WARN, "%s", msg);
+    return msg;
+  };
+
   // 1. the signature: 64 bytes, from the same release
   uint8_t sig[updcore::SIG_LEN];
   nav.busy("getting the signature...");
-  if (!fetchSmall(s_sigUrl, sig, updcore::SIG_LEN)) return "couldn't download the signature";
+  {
+    Link link(s_sigUrl);
+    SigSink sink{sig};
+    const updfetch::Result r = updfetch::pull(link, env, sink, buf, 4096, &code);
+    if (r != updfetch::OK) return why(r, "signature");
+  }
 
-  // 2. the firmware, written to the spare slot as it comes, hashed as it goes
-  TlsClient tls;
-  tls.setInsecure();                 // as above: the signature decides, not the connection
-  HTTPClient http;
-  http.setTimeout(15000);
-  http.setUserAgent(USER_AGENT);
-  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
-  if (!http.begin(tls, s_updUrl)) return "couldn't reach github";
-  const int code = http.GET();
-  if (code != 200) { http.end(); snprintf(msg, sizeof msg, "download failed (%d)", code); return msg; }
-  const int len = http.getSize();
-  const esp_partition_t* next = esp_ota_get_next_update_partition(nullptr);
-  if (len < 100000 || !next || len > (int)next->size) { http.end(); return "the download's size is wrong"; }
-  if (!Update.begin(len, U_FLASH)) { http.end(); return "couldn't start writing the update"; }
-
+  // 2. the firmware, written to the spare slot as it comes, hashed as it goes. A connection that
+  // breaks is picked up from the same byte; the hash covers the whole file either way.
   char title[40];
   snprintf(title, sizeof title, "updating to %s", s_latest);
-  mbedtls_sha256_context sha;
-  mbedtls_sha256_init(&sha);
-  mbedtls_sha256_starts(&sha, 0);
-  WiFiClient* st = http.getStreamPtr();
-  uint8_t* buf = (uint8_t*)malloc(4096);
-  if (!buf) { http.end(); Update.abort(); return "not enough memory to download"; }
-  int got = 0;
-  uint32_t lastData = millis();
-  bool ok = true;
-  while (got < len) {
-    const int avail = st->available();
-    if (!avail) {
-      if (!http.connected() || millis() - lastData > 15000) { ok = false; break; }
-      delay(2);
-      continue;
+  FlashSink sink(title);
+  {
+    Link link(s_updUrl);
+    const updfetch::Result r = updfetch::pull(link, env, sink, buf, 4096, &code);
+    if (r != updfetch::OK) {
+      if (sink.open) Update.abort();
+      if (r == updfetch::SINK_FAILED && sink.err) { logs.add(LOG_WARN, "%s", sink.err); return sink.err; }
+      return why(r, "download");
     }
-    const int n = st->readBytes(buf, min(avail, 4096));
-    if (n <= 0) continue;
-    lastData = millis();
-    mbedtls_sha256_update(&sha, buf, n);
-    if (Update.write(buf, n) != (size_t)n) { ok = false; break; }
-    got += n;
-    dimmer.wake();
-    inwProgress(title, got, len);
   }
-  http.end();
-  free(buf);
   uint8_t digest[32];
-  mbedtls_sha256_finish(&sha, digest);
-  mbedtls_sha256_free(&sha);
-  inwProgress(nullptr, 0, 0);
-  if (!ok || got != len) { Update.abort(); return "download interrupted: nothing changed"; }
+  mbedtls_sha256_finish(&sink.sha, digest);
 
   // 3. only RabbitMesh's own signed firmware is switched to
   if (ed25519_verify(sig, digest, 32, updcore::RELEASE_KEY) != 1) {

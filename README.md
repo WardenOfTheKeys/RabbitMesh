@@ -136,7 +136,7 @@ RabbitMesh tracks [MeshCore](https://github.com/meshcore-dev/MeshCore): each Mes
 
 - **Each device fetches only its own update file** (a T-Deck the `tdeck` one, an M9 the `m9` one), so a WiFi update can't put the wrong firmware on.
 - **Your T-Deck tells you** when a new version is out (once a week, on WiFi), and Settings > System > check for updates asks now.
-- **Install it over WiFi** (from 0.1.4 on): Settings > System > **install vX.Y.Z over wifi**. It downloads about 3 MB from this project's GitHub, checks the file is signed with RabbitMesh's release key (anything else is thrown away), and restarts into it. Settings, contacts and identity stay. Keep it on WiFi and above 30% battery (or plugged in) while it runs; a minute or so.
+- **Install it over WiFi** (from 0.1.4 on): Settings > System > **install vX.Y.Z over wifi**. It downloads about 3 MB from this project's GitHub, checks the file is signed with RabbitMesh's release key (anything else is thrown away), and restarts into it. Settings, contacts and identity stay. Keep it on WiFi and above 30% battery (or plugged in) while it runs; a minute or so. From 0.3.5 on, a download that breaks carries on from where it stopped.
 - **If a new version won't start,** the T-Deck goes back to the one before by itself: the new one is on trial for its first 15 seconds.
 - **Or by USB, as before:** flash the new **update** file at `0x10000` (see Install). That always works, whichever way it was last updated.
 - **Or watch this repository:** Watch > Custom > Releases on GitHub emails you when there's a new one.

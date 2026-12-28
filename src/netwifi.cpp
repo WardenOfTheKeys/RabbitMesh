@@ -5,6 +5,7 @@
 #include "tls_client.h"   // WiFiClientSecure without its stray close(0)
 #include <Preferences.h>
 #include <esp_sntp.h>
+#include <esp_bt.h>
 #include <esp_heap_caps.h>
 #include "settings.h"
 #include "logstore.h"
@@ -223,6 +224,13 @@ void setEnabled(bool on, bool background) {
 bool enabled() { return s_on; }
 bool connected() { return s_on && !s_starting && WiFi.status() == WL_CONNECTED; }
 const char* ssid() { static char b[33]; strlcpy(b, connected() ? WiFi.SSID().c_str() : "", sizeof(b)); return b; }
+
+int rssi() { return WiFi.RSSI(); }
+void fullPower(bool on) {
+  if (!s_on || s_starting) return;
+  if (on && esp_bt_controller_get_status() == ESP_BT_CONTROLLER_STATUS_ENABLED) return;
+  WiFi.setSleep(!on);
+}
 
 const char* statusText() {
   static char b[64];
