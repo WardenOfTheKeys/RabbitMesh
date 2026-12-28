@@ -12,6 +12,8 @@
 #include "audio_jingle.h"
 #include "backlight.h"
 #include "logstore.h"
+#include "outbox.h"
+#include "sendto.h"
 #include "regional.h"
 #include "wardrive.h"   // RabbitMesh: runs from field::tick(), keeps the GPS on via wantsGps()
 #include "rabbitmesh_pages.h"
@@ -212,11 +214,41 @@ static void setSosChannel(int idx) {
   if (p.begin("inw-field", false)) { p.putInt("sosch", idx); p.end(); }
 }
 
+// One person instead, when chosen. If they've been deleted since, it goes to the channel: a call
+// for help has to go somewhere, and the countdown and the menu say where.
+static sendto::Person s_sosPerson("inw-field", "sosto");
+static bool sosToPerson() { return s_sosPerson.known(); }
+static bool sosHasTarget() { return sosToPerson() || sosChannel() >= 0; }
+static String sosToName() { return sosToPerson() ? s_sosPerson.name() : sendto::channelName(sosChannel()); }
+static uint32_t s_sosLast = 0;               // history id of the last one sent
+
+// An SOS that a newer one replaced, or that was stopped, mustn't go out later from the outbox. It
+// may still be on its first tries and only get there minutes from now, so it's watched until settled.
+static struct { uint32_t id, at; } s_sosOld[8];
+static void sosRetire() {
+  if (!s_sosLast) return;
+  auto* o = &s_sosOld[0];
+  for (auto& x : s_sosOld) { if (!x.id) { o = &x; break; } if ((int32_t)(x.at - o->at) < 0) o = &x; }
+  o->id = s_sosLast; o->at = millis();
+  s_sosLast = 0;
+}
+static void sosRetiredTick() {
+  for (auto& x : s_sosOld) {
+    if (!x.id) continue;
+    const HistMsg* m = history.find(x.id);
+    if (outbox::waiting(x.id)) outbox::cancel(x.id);
+    else if (m && m->status != ST_DELIVERED && m->status != ST_FAILED && millis() - x.at < 3600000UL) continue;
+    x.id = 0;
+  }
+}
+
 static bool sosSend() {
-  const int idx = sosChannel();
-  if (idx < 0 || !g_node) { logs.add(LOG_ERROR, "sos: no channel to send on"); s_sosNext = millis() + SOS_RETRY_MS; return false; }
+  sosRetire();
+  const bool person = sosToPerson();
+  const int idx = person ? -1 : sosChannel();
+  if ((!person && idx < 0) || !g_node) { logs.add(LOG_ERROR, "sos: nowhere to send it"); s_sosNext = millis() + SOS_RETRY_MS; return false; }
   ChannelDetails ch;
-  g_node->getChannel(idx, ch);
+  if (!person) g_node->getChannel(idx, ch);
   double la, lo;
   char text[140];
   if (fix(la, lo))
@@ -226,19 +258,21 @@ static bool sosSend() {
              g_node->prefs().node_lat, g_node->prefs().node_lon);
   else
     snprintf(text, sizeof(text), "SOS - %s needs help. Position unknown (no gps fix)", g_node->name());
-  const uint32_t id = history.add(ConvKey::channel(ch.channel.secret), HF_OUT, ST_SENDING, g_node->name(), text, app::now());
-  if (!g_node->sendChannel(idx, text, id)) {   // RabbitMesh: the radio couldn't queue it - try again soon
-    logs.add(LOG_ERROR, "sos NOT sent on %s: retrying in 30 s", ch.name);
+  const uint32_t id = history.add(person ? ConvKey::contact(s_sosPerson.get()) : ConvKey::channel(ch.channel.secret), HF_OUT,
+                                  ST_SENDING, g_node->name(), text, app::now());
+  if (!(person ? g_node->sendDM(s_sosPerson.get(), text, id) : g_node->sendChannel(idx, text, id))) {   // RabbitMesh: the radio couldn't queue it - try again soon
+    logs.add(LOG_ERROR, "sos NOT sent: retrying in 30 s");
     s_sosNext = millis() + SOS_RETRY_MS;
     return false;
   }
   s_sosSent++;
-  logs.add(LOG_WARN, "sos sent (%lu) on %s", (unsigned long)s_sosSent, ch.name);
+  s_sosLast = id;
+  logs.add(LOG_WARN, "sos sent (%lu) on %s", (unsigned long)s_sosSent, person ? "a direct message" : ch.name);
   return true;
 }
 
 static void sosStart() {
-  if (sosChannel() < 0) { nav.toast("join a channel first - sos goes to a channel", 3000); return; }
+  if (!sosHasTarget()) { nav.toast("sos has nowhere to go: pick a person or join a channel", 4000); return; }
   s_sos = true;
   s_sosSent = 0;
   s_sosNext = millis() + SOS_EVERY_MS;
@@ -250,11 +284,13 @@ static void sosStart() {
 static void sosStop() {
   if (!s_sos) return;
   s_sos = false;
+  sosRetire();
   logs.add(LOG_INFO, "sos stopped after %lu sends", (unsigned long)s_sosSent);
   nav.toast("sos stopped", 3000);
 }
 
 static void sosTick() {
+  sosRetiredTick();
   if (!s_sos || (int32_t)(millis() - s_sosNext) < 0) return;
   s_sosNext = millis() + SOS_EVERY_MS;
   sosSend();                                 // sets a 30 s retry itself if it didn't go out
@@ -312,10 +348,7 @@ public:
       g.drawCircle(L::W / 2, 118, r + 1, c);
     }
 #if RM_SYSTEM_UI
-    ChannelDetails to;
-    const int at = sosChannel();
-    const bool known = at >= 0 && g_node && g_node->getChannel(at, to);
-    rmpage::sos(g, (unsigned long)armRemaining(), known ? to.name : "");
+    rmpage::sos(g, (unsigned long)armRemaining(), sosHasTarget() ? sosToName().c_str() : "");
     return;
 #endif
     g.setTextColor(t.white, t.red);
@@ -326,12 +359,8 @@ public:
     snprintf(b, sizeof(b), "sending in %lu", (unsigned long)armRemaining());
     g.drawString(b, L::W / 2, 110);
     g.setFont(&fonts::Font2);
-    const int idx = sosChannel();
-    ChannelDetails ch;
-    if (idx >= 0 && g_node && g_node->getChannel(idx, ch)) {
-      char nm[40];
-      sanitize(ch.name, nm, sizeof(nm));
-      snprintf(b, sizeof(b), "to channel %s, with your position", nm);
+    if (sosHasTarget()) {
+      snprintf(b, sizeof(b), "to %s, with your position", sosToName().c_str());
       g.drawString(b, L::W / 2, 145);
     }
     g.drawString(BOARD_HAS_TOUCH ? "tap anywhere to cancel" : "press any key to cancel", L::W / 2, 180);
@@ -404,21 +433,14 @@ static void sosMenu() {
     v.info("status", []() -> String { return s_sos ? String("ON - sent ") + s_sosSent + (s_sosSent == 1 ? " time" : " times") : String("off"); });
     if (s_sos) v.action("STOP SOS", [] { sosStop(); nav.pop(); });
     else v.action("send SOS now (20 s countdown)", [] { nav.pop(); sosArm(); });
-    v.value("channel", []() -> String {
-      const int idx = sosChannel();
-      ChannelDetails ch;
-      if (idx < 0 || !g_node->getChannel(idx, ch)) return String("none joined");
-      char nm[40]; sanitize(ch.name, nm, sizeof(nm));
-      return String(nm);
-    }, [] {
-      // Step to the next joined channel.
-      int idx = sosChannel();
-      for (int k = 1; k <= MAX_GROUP_CHANNELS; k++) {
-        const int j = (idx + k) % MAX_GROUP_CHANNELS;
-        ChannelDetails ch;
-        if (g_node->getChannel(j, ch) && ch.name[0]) { setSosChannel(j); break; }
-      }
-      nav.invalidate();
+    v.submenu("send to", [] {
+      sendto::choose([](int ch) { setSosChannel(ch); s_sosPerson.set(nullptr); },
+                     [](const uint8_t* pub) { s_sosPerson.set(pub); });
+    }, []() -> String { return sosToName(); });
+    if (s_sos && sosToPerson()) v.info("last one", []() -> String {
+      const HistMsg* m = s_sosLast ? history.find(s_sosLast) : nullptr;
+      if (!m) return String("-");
+      return String(m->status == ST_DELIVERED ? "delivered" : m->status == ST_WAITING ? "waiting for them" : m->status == ST_FAILED ? "not delivered" : "sending");
     });
     v.info("repeats", []() -> String { return String("every 5 min until stopped"); });
 #if BOARD_HAS_SIDE_BUTTON

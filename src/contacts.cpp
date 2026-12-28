@@ -32,7 +32,10 @@ public:
   enum Filter : uint8_t { ALL, CHATS, REPEATERS, ROOMS, FAVS, NEAR, F_COUNT };
   enum Sort : uint8_t { RECENT, NAME, DISTANCE, S_COUNT };
 
-  ContactListView() {
+  // pick: choosing one person rather than looking round (app::pickContact).
+  explicit ContactListView(const char* title = "Contacts", std::function<void(const uint8_t*)> pick = nullptr)
+    : _title(title), _pick(std::move(pick)) {
+    if (_pick) _type = CHATS;
     _rows = (CRow*)heap_caps_malloc(sizeof(CRow) * MAX_CONTACTS, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     rebuild();
   }
@@ -100,10 +103,19 @@ public:
     return true;
   }
   void press() override {
-    if (_focus == 0) { _type = (_type + 1) % F_COUNT; rebuild(); dirty = true; return; }
+    if (_focus == 0) {
+      do _type = (_type + 1) % F_COUNT; while (_pick && _type != CHATS && _type != FAVS && _type != NEAR);
+      rebuild(); dirty = true; return;
+    }
     if (_focus == 1) { _sort = (_sort + 1) % S_COUNT; rebuild(); dirty = true; return; }
     const int i = _focus - 2;
-    if (i < _n) app::openContactDetail(_rows[i].pub);
+    if (i >= _n) return;
+    if (!_pick) { app::openContactDetail(_rows[i].pub); return; }
+    uint8_t pub[32];
+    memcpy(pub, _rows[i].pub, 32);
+    const auto done = _pick;
+    nav.pop();
+    done(pub);
   }
 
   void draw(Canvas& g) override {
@@ -113,7 +125,7 @@ public:
     if (_filter.length()) snprintf(right, sizeof(right), "/%s  %d", _filter.c_str(), _n);
     else if (NARROW) snprintf(right, sizeof(right), "%d/%d  type to find", _n, total);
     else snprintf(right, sizeof(right), "%d of %d  type to search", _n, total);
-    drawHeader(g, "Contacts", right);
+    drawHeader(g, _title, right);
     static const char* FN[] = {"All", "Chats", "Repeaters", "Rooms", "Favourites", "Nearby"};
     static const char* SN[] = {"Recent", "Name", "Distance"};
     const int cy = L::BODY_Y + 3;
@@ -218,6 +230,7 @@ public:
 
 private:
   bool match(const ContactInfo& c) {
+    if (_pick && c.type != ADV_TYPE_CHAT) return false;   // a repeater or a room can't be asked for help
     switch (_type) {
       case CHATS: if (c.type != ADV_TYPE_CHAT) return false; break;
       case REPEATERS: if (c.type != ADV_TYPE_REPEATER) return false; break;
@@ -266,6 +279,8 @@ private:
   // Narrow screens (the T-Deck) get two-line rows; the pager's layout is unchanged.
   static constexpr bool NARROW = L::W < 400;
   static constexpr int TOP = L::BODY_Y + 28, ROW_H = NARROW ? 34 : 30;
+  const char* _title;
+  std::function<void(const uint8_t*)> _pick;
   CRow* _rows = nullptr;
   int _n = 0, _focus = 2, _scroll = 0, _dragAcc = 0, _pillSplit = 0, _pillEnd = 0;
   bool _finger = BOARD_HAS_TOUCH;          // a touchscreen board opens with no highlight
@@ -543,6 +558,9 @@ void app::openContactDetail(const uint8_t* pubIn) {
 }
 
 void app::openContacts() { nav.push(new ContactListView()); }
+void app::pickContact(const char* title, std::function<void(const uint8_t* pub)> done) {
+  nav.push(new ContactListView(title, std::move(done)));
+}
 
 // Used by the tools (discover list) to open a node that may not be a contact yet.
 void openTerminalFor(const uint8_t* pub) { nav.push(new TerminalView(pub)); }

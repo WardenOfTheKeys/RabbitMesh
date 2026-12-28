@@ -925,6 +925,7 @@ static void onNodeEvent(NodeEvent e, const void* arg) {
       const ConvKey k = ConvKey::contact(c->id.pub_key);
       HistMsg* m = history.last(k);
       if (!m) return;
+      if (e == NodeEvent::DirectMsg && mecp::onDirectMessage(c->name, *m)) return;   // RabbitMesh: as on a channel, below
       const bool open = g_openConv == k && !dimmer.asleep();
       if (open) { history.markRead(k); if (ui_settings.keyHaptics) haptic.tick(); return; }
       const bool room = e == NodeEvent::RoomMsg;

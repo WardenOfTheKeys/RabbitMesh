@@ -12,7 +12,7 @@ namespace field {
   // is logged with both-way signal and our GPS position to /inw/range on the SD card.
   bool rangeOn();
 
-  // SOS: a message with our position to one channel now and every 5 minutes until
+  // SOS: a message with our position to one channel or person now and every 5 minutes until
   // stopped. Five quick presses of the side button start it after a countdown.
   bool sosOn();
   void sosArm();               // the countdown screen: sends unless cancelled

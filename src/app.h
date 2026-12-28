@@ -1,6 +1,7 @@
 // Hardware singletons and app-level helpers shared by the screens (defined in main.cpp).
 
 #pragma once
+#include <functional>
 #include <Arduino.h>
 #include "ui.h"
 #include "settings.h"
@@ -85,6 +86,8 @@ namespace app {
   void openChats();
   void openUnread();       // the conversation with unread messages, or the Messages list when several have
   void openContacts();
+  // RabbitMesh: the contact list, people only, to choose one: it closes and done gets their key.
+  void pickContact(const char* title, std::function<void(const uint8_t* pub)> done);
   void openMap(double lat = 0, double lon = 0, const char* focusName = nullptr);
   void openTools();
   void openSettings();

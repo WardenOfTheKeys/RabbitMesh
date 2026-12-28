@@ -84,4 +84,27 @@ Result pull(Link& link, Env& env, Sink& sink, uint8_t* buf, size_t cap, int* las
   return begun ? INTERRUPTED : NO_ANSWER;
 }
 
+// An answer whose length isn't known and that can't be resumed (the camera map: its server packs it
+// as it sends). Reads until the sink has all it needs, the server closes, or it goes quiet.
+//   read(to, cap): bytes, 0 for none yet, < 0 when it has closed.  sink(p, n): 1 done, 0 more, < 0 bad.
+enum Drained : uint8_t { DONE, CLOSED, STALLED, BAD };
+template <class Read, class Env, class Sink>
+Drained drain(Read read, Env& env, Sink sink, uint8_t* buf, size_t cap, uint32_t stallMs, uint32_t maxMs) {
+  const uint32_t began = env.now();
+  uint32_t heard = began;
+  for (;;) {
+    const int n = read(buf, cap);
+    if (n < 0) return CLOSED;
+    if (env.now() - began > maxMs) return STALLED;
+    if (!n) {
+      if (env.now() - heard > stallMs) return STALLED;
+      env.wait(2);
+      continue;
+    }
+    heard = env.now();
+    const int r = sink(buf, (size_t)n);
+    if (r) return r > 0 ? DONE : BAD;
+  }
+}
+
 }  // namespace updfetch

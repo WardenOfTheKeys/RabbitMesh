@@ -89,6 +89,22 @@ int main() {
   { World w; w.script = {{404, 0, 'c'}}; Sink s; assert(run(w, s) == REFUSED && w.opens == 1 && !s.begins); }
   { World w; w.claim = 5; w.script = {{200, 1000, 'c'}, {200, 0, 'n'}}; Sink s; assert(run(w, s) == CHANGED); }
   { World w; w.script = {{200, 0, 'n'}}; Sink s; s.full = true; assert(run(w, s) == SINK_FAILED && w.opens == 1); }
+  // no length, no resume (the camera map): complete, closed early, gone quiet, refused, a trickle
+  {
+    struct { int bytes; char end; bool done; int bad; Drained want; } T[] = {
+      {5000, 'c', true, 0, DONE}, {5000, 's', true, 0, DONE}, {3000, 'c', false, 0, CLOSED},
+      {3000, 's', false, 0, STALLED}, {0, 's', false, 0, STALLED}, {5000, 'c', false, 1, BAD}, {1 << 30, 't', false, 0, STALLED}};
+    for (auto& t : T) {
+      World w; Env e{w}; uint8_t b[512]; int left = t.bytes, got = 0;
+      auto rd = [&](uint8_t*, size_t cap) -> int {
+        if (t.end == 't') { w.t += 9000; return 1; }
+        if (!left) return t.end == 'c' ? -1 : 0;
+        const int n = std::min<int>(left, (int)cap); left -= n; w.t++; return n;
+      };
+      const Drained r = drain(rd, e, [&](const uint8_t*, size_t n) { got += (int)n; return t.bad ? -1 : t.done && got >= 5000 ? 1 : 0; }, b, sizeof b, 20000, 1200000);
+      assert(r == t.want && w.t - w.t0 < 1230000);
+    }
+  }
   uint32_t a, b;
   assert(contentRange("bytes 3000000-3206047/3206048", a, b) && a == 3000000 && b == 3206048);
   assert(!contentRange("bytes */3206048", a, b) && !contentRange("", a, b) && !contentRange("bytes 5-9/20", a, b) && !contentRange("bytes 9-5/6", a, b));

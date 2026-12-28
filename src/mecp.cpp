@@ -14,6 +14,7 @@
 #include "ui.h"
 #include "deck_draw.h"
 #include "deck_scopes.h"
+#include "sendto.h"
 
 extern LogStore logs;
 
@@ -41,20 +42,17 @@ static void savePrefs() {
 
 uint8_t urgentWaiting() { return s_urgent; }
 
-// ---- channel ---------------------------------------------------------------------------------
+// ---- who it goes to ---------------------------------------------------------------------------------
 static int channel() {
   ChannelDetails ch;
   if (g_node && s_chan >= 0 && g_node->getChannel(s_chan, ch) && ch.name[0]) return s_chan;
   for (int i = 0; g_node && i < MAX_GROUP_CHANNELS; i++) if (g_node->getChannel(i, ch) && ch.name[0]) return i;
   return -1;
 }
-static String channelName(int idx) {
-  ChannelDetails ch;
-  if (idx < 0 || !g_node || !g_node->getChannel(idx, ch)) return String("none joined");
-  char nm[40];
-  sanitize(ch.name, nm, sizeof nm);
-  return String(nm);
-}
+// One person instead, when chosen. Never quietly back to a channel if they've been deleted since:
+// what was meant for one person isn't for everyone.
+static sendto::Person s_person("rm-mecp", "person");
+static String toName() { return s_person.get() ? s_person.name() : sendto::channelName(channel()); }
 
 // ---- the message ---------------------------------------------------------------------------------
 static bool fix(double& la, double& lo) {
@@ -62,7 +60,8 @@ static bool fix(double& la, double& lo) {
   la = gps.fix().lat; lo = gps.fix().lon;
   return !(la == 0 && lo == 0);
 }
-static int maxLen() {                       // MeshCore sends "<name>: <text>" in MAX_TEXT_LEN
+static int maxLen() {                       // MeshCore sends "<name>: <text>" in MAX_TEXT_LEN on a channel
+  if (s_person.get()) return (int)MAX_TEXT_LEN - 2;   // to a person: the text alone, and 2 for the later tries' number
   return g_node ? (int)MAX_TEXT_LEN - (int)strlen(g_node->name()) - 2 : 140;
 }
 static String text() {
@@ -75,25 +74,27 @@ static String text() {
 
 static void send() {
   if (!s_d.ncodes) { nav.toast("pick at least one code"); return; }
-  const int idx = channel();
-  if (idx < 0) { nav.toast("join a channel first", 3000); return; }
+  const uint8_t* who = s_person.get();
+  const int idx = who ? -1 : channel();
+  if (who && !s_person.known()) { nav.toast("they're not in your contacts: pick who to send it to", 3500); return; }
+  if (!who && idx < 0) { nav.toast("pick who to send it to: a person or a channel", 3500); return; }
   const String t = text();
   if ((int)t.length() > maxLen()) { nav.toast((String("too long: ") + t.length() + " of " + maxLen()).c_str(), 3000); return; }
   ChannelDetails ch;
-  g_node->getChannel(idx, ch);
-  const uint32_t id = history.add(ConvKey::channel(ch.channel.secret), HF_OUT, ST_SENDING, g_node->name(), t.c_str(), app::now());
-  if (!g_node->sendChannel(idx, t.c_str(), id)) {   // the radio's queue full, or the channel gone
+  if (!who) g_node->getChannel(idx, ch);
+  const uint32_t id = history.add(who ? ConvKey::contact(who) : ConvKey::channel(ch.channel.secret), HF_OUT, ST_SENDING, g_node->name(), t.c_str(), app::now());
+  if (!(who ? g_node->sendDM(who, t.c_str(), id) : g_node->sendChannel(idx, t.c_str(), id))) {   // the radio's queue full, or the channel gone
     logs.add(LOG_WARN, "mecp NOT sent (%s): the radio couldn't queue it", SEV[s_d.sev % NSEV]);
     nav.toast((String(SEV[s_d.sev % NSEV]) + " NOT sent - try again").c_str(), 4000);
     return;
   }
   logs.add(s_d.sev <= 1 ? LOG_WARN : LOG_INFO, "mecp sent (%s)", SEV[s_d.sev % NSEV]);
-  nav.toast((String(SEV[s_d.sev % NSEV]) + " sent to " + channelName(idx)).c_str(), 3000);
+  nav.toast((String(SEV[s_d.sev % NSEV]) + (who ? " on its way to " : " sent to ") + toName()).c_str(), 3000);
 }
 
 static void sendAsk() {
   if (s_d.sev == 0) {
-    nav.push(new ConfirmView("Send a MAYDAY?", "life-threatening: everyone on the channel is alerted", [] { send(); }));
+    nav.push(new ConfirmView("Send a MAYDAY?", (String("life-threatening: ") + (s_person.get() ? toName() + " is alerted" : "everyone on " + toName() + " is alerted")).c_str(), [] { send(); }));
   } else send();
 }
 
@@ -106,7 +107,7 @@ static void preview() {
     if (decode(t.c_str(), d)) out.push_back(d.words);
     out.push_back("");
     out.push_back(String(t.length()) + " of " + maxLen() + " characters" + ((int)t.length() > maxLen() ? "  - TOO LONG" : ""));
-    out.push_back(String("to ") + channelName(channel()));
+    out.push_back(String("to ") + toName());
     double la, lo;
     if (s_d.withPos && !fix(la, lo)) out.push_back("no gps fix: it goes without a position");
     out.push_back("");
@@ -156,7 +157,12 @@ static void categories() {
 
 // ---- reading: the inbox ----------------------------------------------------------------------------
 static String convName(const ConvKey& k) {
-  if (k.type != CONV_CHANNEL || !g_node) return String("direct");
+  if (k.type != CONV_CHANNEL || !g_node) {
+    ContactInfo* c = g_node ? g_node->contactByPrefix(k.id, sizeof k.id) : nullptr;
+    char nm[24] = "";
+    if (c) sanitize(c->name, nm, sizeof nm);
+    return String(nm[0] ? nm : "someone");
+  }
   for (int i = 0; i < MAX_GROUP_CHANNELS; i++) {
     ChannelDetails ch;
     if (g_node->getChannel(i, ch) && ch.name[0] && ConvKey::channel(ch.channel.secret) == k) {
@@ -234,7 +240,8 @@ private:
         const bool mine = m->flags & HF_OUT;
         char from[24];
         sanitize(mine ? "you" : m->sender, from, sizeof from);
-        snprintf(f.it.from, sizeof f.it.from, convs[c].type == CONV_CHANNEL ? "%s in %s" : "%s (%s)", from, where.c_str());
+        if (convs[c].type == CONV_CHANNEL) snprintf(f.it.from, sizeof f.it.from, "%s in %s", from, where.c_str());
+        else snprintf(f.it.from, sizeof f.it.from, mine ? "you to %s" : "%s (direct)", where.c_str());
         strlcpy(f.it.age, timeAgo(m->ts), sizeof f.it.age);
         f.it.hasPos = d.hasPos; f.it.mine = mine;
         f.la = d.lat; f.lo = d.lon;
@@ -257,7 +264,7 @@ void openInbox() { nav.push(new InboxView()); }
 static const ToneStep SIREN[] = {{880, 380, 1400}, {1400, 380, 880}, {880, 380, 1400}, {1400, 380, 880}};
 static const Jingle SIREN_J = {"mecp", SIREN, 4, WAVE_SQUARE, false};
 
-bool onChannelMessage(const char* channelName, const HistMsg& m) {
+static bool urgentIn(const char* sender, const char* where, const HistMsg& m) {
   if (m.flags & HF_OUT) return false;
   Decoded d;
   if (!strstr(m.text, "MECP/") || !decode(m.text, d)) return false;
@@ -266,8 +273,8 @@ bool onChannelMessage(const char* channelName, const HistMsg& m) {
   loadPrefs();
   if (s_urgent < 255) s_urgent++;
   char title[64], nm[32], from[24];
-  sanitize(channelName, nm, sizeof nm);
-  sanitize(m.sender, from, sizeof from);
+  sanitize(where, nm, sizeof nm);
+  sanitize(sender, from, sizeof from);
   snprintf(title, sizeof title, "MECP %s  %s, %s", SEV[d.sev], from, nm);
   const char* w = strchr(d.words, ':');
   dimmer.wake();
@@ -276,6 +283,9 @@ bool onChannelMessage(const char* channelName, const HistMsg& m) {
   if (s_loud) { jingle.setVolume(100); jingle.play(&SIREN_J); s_sirenUp = true; }   // even when muted
   return true;
 }
+
+bool onChannelMessage(const char* channelName, const HistMsg& m) { return urgentIn(m.sender, channelName, m); }
+bool onDirectMessage(const char* contactName, const HistMsg& m) { return urgentIn(contactName, "direct", m); }
 
 void tick() {
   if (s_sirenUp && !jingle.playing()) { s_sirenUp = false; app::applySound(); }   // the user's volume again
@@ -309,15 +319,10 @@ void open() {
         strlcpy(s_d.note, n.c_str(), sizeof s_d.note);
       });
     });
-    v.value("channel", []() -> String { return channelName(channel()); }, [] {
-      const int idx = channel();
-      for (int k = 1; k <= MAX_GROUP_CHANNELS; k++) {
-        const int j = (idx + k) % MAX_GROUP_CHANNELS;
-        ChannelDetails ch;
-        if (g_node && g_node->getChannel(j, ch) && ch.name[0]) { s_chan = j; savePrefs(); break; }
-      }
-      nav.invalidate();
-    });
+    v.submenu("send to", [] {
+      sendto::choose([](int ch) { s_chan = ch; savePrefs(); s_person.set(nullptr); },
+                     [](const uint8_t* pub) { s_person.set(pub); });
+    }, []() -> String { return toName(); });
     v.info("text", []() -> String { return text(); });
     v.action("preview and send", [] { preview(); });
     v.action("start over", [] { s_d = Draft(); nav.toast("cleared"); });

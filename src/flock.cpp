@@ -14,6 +14,7 @@
 #include <esp_heap_caps.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
+#include <memory>
 #include "app.h"
 #include "dataio.h"
 #include "gps.h"
@@ -21,6 +22,7 @@
 #include "regional.h"
 #include "netwifi.h"
 #include "tls_client.h"
+#include "updfetch.h"
 #include "wifidrive.h"
 #include "audio_jingle.h"
 #include "ui.h"
@@ -188,12 +190,11 @@ static volatile uint32_t s_dlBytes = 0, s_dlFeatures = 0, s_dlKept = 0;
 static char s_dlMsg[64] = "";
 static double s_dlLat = 0, s_dlLon = 0;
 
-// HTTPClient hands the body (chunked or not) to a Stream: this one unpacks and scans it.
-class MapSink : public Stream {
+// Unpacks and scans the file as it comes.
+class MapSink {
 public:
   MapSink(uint8_t* window, Record* keep) : _gz(window), _keep(keep) {}
-  size_t write(uint8_t b) override { return write(&b, 1); }
-  size_t write(const uint8_t* p, size_t n) override {
+  size_t write(const uint8_t* p, size_t n) {
     s_dlBytes += n;
     if (!_sniffed && n) { _sniffed = true; _gzip = n >= 2 ? (p[0] == 0x1f && p[1] == 0x8b) : p[0] == 0x1f; }
     auto scan = [&](const char* q, size_t k) {
@@ -202,24 +203,25 @@ public:
       });
     };
     if (_gzip) { if (!_gz.feed(p, n, scan)) return 0; }
-    else scan((const char*)p, n);
+    else {
+      scan((const char*)p, n);
+      for (size_t i = 0; i < n; i++) if (p[i] > ' ') { _tail[0] = _tail[1]; _tail[1] = (char)p[i]; }
+    }
     s_dlFeatures = _scan.features;
     s_dlKept = _kept;
     return n;
   }
-  int available() override { return 0; }
-  int read() override { return -1; }
-  int peek() override { return -1; }
-  void flush() override {}
   size_t kept() const { return _kept; }
   uint32_t features() const { return _scan.features; }
-  bool ok() const { return !_gzip || _gz.done(); }
+  // All of it: gzip knows its own end; plain JSON ends with the list and the object closed.
+  bool complete() const { return _gzip ? _gz.done() : _tail[0] == ']' && _tail[1] == '}'; }
 private:
   Gunzip _gz;
   FeatureScanner _scan;
   Record* _keep;
   size_t _kept = 0;
   bool _sniffed = false, _gzip = false;
+  char _tail[2] = {0, 0};
 };
 
 static void fail(const char* why) {            // from the task: tick() logs it
@@ -227,39 +229,79 @@ static void fail(const char* why) {            // from the task: tick() logs it
   s_dl = DL_FAILED;
 }
 
+// One try. true: the whole map is in keep, or trying again won't help (why says so).
+constexpr uint32_t MAP_STALL_MS = 20000, MAP_MAX_MS = 20UL * 60UL * 1000UL;
+struct MapEnv { uint32_t now() { return millis(); } void wait(uint32_t ms) { vTaskDelay(pdMS_TO_TICKS(ms)); } };
+static bool fetchMap(uint8_t* window, Record* keep, uint8_t* buf, char* why, size_t whyLen, size_t& kept, uint32_t& seen) {
+  s_dlBytes = s_dlFeatures = s_dlKept = 0;
+  why[0] = 0;
+  std::unique_ptr<MapSink> sink(new MapSink(window, keep));
+  TlsClient tls;
+  tls.setInsecure();                         // public map data, checked for shape below (as Squatch's map tiles)
+  tls.setHandshakeTimeout(20);               // its own limit is two minutes
+  HTTPClient http;
+  http.setTimeout(20000);
+  http.setConnectTimeout(15000);
+  http.setUserAgent(USER_AGENT);
+  if (!http.begin(tls, s_canada ? URL_CA : URL_US)) { strlcpy(why, "couldn't reach the map site", whyLen); return false; }
+  http.useHTTP10(true);                      // in one stream, not in chunks: read below, with a time limit
+  http.addHeader("Accept-Encoding", "gzip"); // ~4 MB instead of ~39
+  const int code = http.GET();
+  bool settled = false;
+  if (code < 0) snprintf(why, whyLen, "couldn't reach the map site (%d)", code);
+  else if (code == 429 || code == 503) { strlcpy(why, "the map site is busy: try again later", whyLen); settled = true; }
+  else if (code != 200) { snprintf(why, whyLen, "the map site answered %d", code); settled = code < 500; }
+  else {
+    // HTTPClient::writeToStream() waits with no limit when a connection goes quiet: "downloading"
+    // then stayed up, and no other download could start, until a restart.
+    MapEnv env;
+    const updfetch::Drained r = updfetch::drain(
+      [&](uint8_t* to, size_t cap) -> int {
+        const int a = tls.available();
+        if (a > 0) { const int n = tls.read(to, min((size_t)a, cap)); if (n > 0) return n; }
+        return a < 0 || !tls.connected() ? -1 : 0;
+      }, env,
+      [&](const uint8_t* p, size_t n) -> int { return sink->write(p, n) != n ? -1 : sink->complete() ? 1 : 0; },
+      buf, 4096, MAP_STALL_MS, MAP_MAX_MS);
+    if (r == updfetch::STALLED) strlcpy(why, "the download stopped partway", whyLen);
+    else if (!sink->complete()) strlcpy(why, "the download was cut short", whyLen);
+    else if (sink->features() < MIN_FEATURES) { strlcpy(why, "the file didn't look right: map kept as it was", whyLen); settled = true; }
+    else { kept = sink->kept(); seen = sink->features(); settled = true; }
+  }
+  tls.stop();                                // before end(), which would read out what's left
+  http.end();
+  return settled;
+}
+
 static void downloadTask(void*) {
   uint8_t* window = (uint8_t*)heap_caps_malloc(TINFL_LZ_DICT_SIZE, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   Record* keep = (Record*)heap_caps_malloc(DEVICE_MAX * sizeof(Record), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-  if (!window || !keep) { fail("out of memory"); }
+  uint8_t* buf = (uint8_t*)malloc(4096);
+  if (!window || !keep || !buf) { fail("out of memory"); }
   else {
-    MapSink* sink = new MapSink(window, keep);
-    TlsClient tls;
-    tls.setInsecure();                         // public map data, checked for shape below (as Squatch's map tiles)
-    HTTPClient http;
-    http.setTimeout(20000);
-    http.setUserAgent(USER_AGENT);
-    if (!http.begin(tls, s_canada ? URL_CA : URL_US)) fail("couldn't reach the map site");
-    else {
-      http.addHeader("Accept-Encoding", "gzip");   // ~4 MB instead of ~39
-      const int code = http.GET();
-      if (code == 429 || code == 503) fail("the map site is busy: try again later");
-      else if (code != 200) { char m[48]; snprintf(m, sizeof m, "the map site answered %d", code); fail(m); }
-      else {
-        http.writeToStream(sink);
-        if (!sink->ok()) fail("the download was cut short");
-        else if (sink->features() < MIN_FEATURES) fail("the file didn't look right: map kept as it was");
-        else {
-          s_dlKeepN = (uint32_t)sink->kept();      // tick() writes it to the card
-          s_dlSeen = sink->features();
-          s_dlKeep = keep;
-          keep = nullptr;
-          s_dl = DL_WRITE;
-        }
+    // The site packs the file as it sends it, so a broken download can't be picked up partway:
+    // it starts again, three tries in all. The map on the card stays until a whole one is here.
+    char why[64] = "";
+    size_t kept = 0;
+    uint32_t seen = 0;
+    for (int attempt = 0; attempt < 3; attempt++) {
+      if (attempt) {
+        vTaskDelay(pdMS_TO_TICKS(3000));
+        for (const uint32_t t0 = millis(); !wifi::connected() && millis() - t0 < WIFI_JOIN_MS;) vTaskDelay(pdMS_TO_TICKS(250));
+        if (!wifi::connected()) { strlcpy(why, "the wifi dropped and didn't come back", sizeof why); break; }
       }
-      http.end();
+      if (fetchMap(window, keep, buf, why, sizeof why, kept, seen)) break;
     }
-    delete sink;
+    if (why[0]) fail(why);
+    else {
+      s_dlKeepN = (uint32_t)kept;            // tick() writes it to the card
+      s_dlSeen = seen;
+      s_dlKeep = keep;
+      keep = nullptr;
+      s_dl = DL_WRITE;
+    }
   }
+  free(buf);
   free(window);
   free(keep);
   vTaskDelete(nullptr);

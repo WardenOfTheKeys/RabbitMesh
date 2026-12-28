@@ -473,7 +473,8 @@ void wipeNow(uint8_t level, void (*progress)(int done, int total)) {
   } else {
     if (p.begin("inw-keep", false)) { p.remove("ch"); p.end(); }        // the channels' safety copy
     if (p.begin("inw-notify", false)) { p.clear(); p.end(); }            // rules for chats that are gone
-    if (p.begin("inw-field", false)) { p.remove("sosch"); p.end(); }     // the SOS channel was one of them
+    if (p.begin("inw-field", false)) { p.remove("sosch"); if (p.isKey("sosto")) p.remove("sosto"); p.end(); }   // the SOS channel or person was one of them
+    if (p.begin("rm-mecp", false)) { if (p.isKey("chan")) p.remove("chan"); if (p.isKey("person")) p.remove("person"); p.end(); }   // and the MECP one
   }
   // Last, so a wipe cut short by the power is simply done again on the next start.
   if (p.begin("inw-fresh", false)) {
