@@ -107,6 +107,9 @@ public:
 
   void resume() override { g_openConv = _key; refresh(); dirty = true; }
   bool _askLogin = false;
+#if INW_M9
+  uint32_t _barAt = 0;                     // when Down last came back to the bar
+#endif
 
   void refresh() {
     _n = history.collect(_key, _ids, MAX_IDS);
@@ -140,6 +143,11 @@ public:
   const ConvKey& key() const { return _key; }
 
   void key(char c) override {
+#if INW_M9
+    // The M9's center button is its Enter key and the only press it has: on a message it
+    // opens the actions, on an empty bar the emoji, and with words typed it sends.
+    if (c == '\n' && (_sel >= 0 || !_compose.length())) { press(); return; }
+#endif
     if (c == '\n') { send(); return; }
     if ((uint8_t)c < 0x20 || (uint8_t)c > 0x7E) return;
     if ((int)_compose.length() >= maxLen()) return;
@@ -169,6 +177,17 @@ public:
   }
 
   void rotate(int d) override {
+#if INW_M9
+    // Down from the bar: emoji, with words typed too (center sends those). Not in the
+    // moment after coming back down through the messages, when it's one press too many.
+    // With nothing typed, a newest message too tall for the page is read first, as before.
+    const bool reading = !_compose.length() && _n && _lastPage && _pageAnchor == _n - 1 && _page < _lastPage;
+    if (d > 0 && _sel < 0 && !reading) {
+      if (!_barAt || (int32_t)(millis() - _barAt) > 600) openEmojiPicker(this);   // signed: _barAt can be 1 ms ahead
+      else _barAt = millis() | 1;
+      return;
+    }
+#endif
     if (!_n) return;
     _tAnchor = -1; _px = 0;                // the wheel goes message by message
 #if RM_SYSTEM_UI && !BOARD_HAS_TOUCH
@@ -184,6 +203,9 @@ public:
     s += d;
     if (s >= _n) _sel = -1;
     else _sel = max(0, s);
+#if INW_M9
+    if (_sel < 0) _barAt = millis() | 1;
+#endif
     dirty = true;
   }
 
@@ -538,7 +560,9 @@ private:
     g.drawFastVLine(247,y+7,h-10,p.line);
     char s[12];snprintf(s,sizeof s,"%d",left);
     type(g,250,cy-5,33,Tag,s,c,bg,Centre);
-    rmmsg::smile(g,297,cy,c,bg);
+    // On the M9 an arrow under the face: Down opens the emoji while there are words here.
+    rmmsg::smile(g,297,keypad&&focus?cy-4:cy,c,bg);
+    if(keypad&&focus)g.fillTriangle(293,cy+8,301,cy+8,297,cy+12,c);
     rail(g,15,y+h-2,224,2,c,p.line,(unsigned)lo((int)_compose.length(),maxLen()),(unsigned)maxLen());
   }
 #endif

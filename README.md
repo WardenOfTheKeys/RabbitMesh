@@ -15,7 +15,7 @@ Built on [Squatch Mesh](https://github.com/BamBam1121/inw-mesh), with tools that
 ## What you need
 
 - A **LilyGo T-Deck or T-Deck Plus**. The Plus has GPS built in; a plain T-Deck needs one added for the GPS tools.
-- The **Elecrow ThinkNode M9** is coming (see [ThinkNode M9](#thinknode-m9-coming-soon)).
+- Or an **Elecrow ThinkNode M9**, GPS built in (see [ThinkNode M9](#thinknode-m9)).
 - A **microSD card** for the logs (wardrive, WiGLE, tracks, camera map), formatted **FAT32** (see [The SD card](#the-sd-card)). Most tools still run without one.
 - A computer with **Chrome or Edge** to flash it.
 
@@ -101,6 +101,7 @@ From v0.3.3 every release has the M9's own pair of files: `rabbitmesh-<version>-
 
 - **Arrows** move (on the map they pan); **z / x** zoom the map.
 - **Center** chooses, and unlocks the lock screen; so does any round key.
+- **In a chat:** center on an empty box opens the emoji, and sends once you've typed. **Down** opens the emoji at any time. Up to a message, then center: reply, quote, send again.
 - **Back** goes back; **Home** goes home, and locks from the home screen.
 - **Round keys** jump straight there from anywhere: chat to the chats, map to the map, location to the GPS page, the list key to the Deck.
 - No touchscreen: a letter or an arrow on the lock screen gets the rabbit talking.

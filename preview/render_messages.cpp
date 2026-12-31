@@ -358,11 +358,32 @@ static void reel(){
   assert(sends==0);
 }
 
+// Center on the M9 is the Enter key: it arrives as '\n', never as a press.
+static void centerKey(){
+#if INW_M9
+  const int p0=picks,a0=actions,s0=sends;
+  history.records.clear();history.fresh=0;
+  { ThreadView d(id());
+    d.key('\n');assert(picks==p0+1 && sends==s0);                 // empty: the emoji picker
+    d.rotate(1);assert(picks==p0+2);                             // Down opens it too, in a new chat as well
+    d.key('h');d.rotate(1);assert(picks==p0+3 && d.compose()=="h");   // and with words typed
+    d.key('\n');assert(sends==s0+1 && picks==p0+3); }            // words: sent
+  add("Scout","one");add("Scout","two");
+  { ThreadView d(id());d.setCompose("draft");
+    d.rotate(-1);assert(d._sel==1);
+    d.key('\n');assert(actions==a0+1 && sends==s0+1 && d.compose()=="draft");   // a message picked: its actions
+    d.rotate(1);assert(d._sel==-1);
+    d.rotate(1);assert(picks==p0+3);                             // one Down too many doesn't open it
+    const uint32_t t=nowMs;nowMs+=1000;d.rotate(1);nowMs=t;assert(picks==p0+4); }
+  sends=s0;
+#endif
+}
+
 int main(){
   static_assert(RM_SYSTEM_UI,"Handheld required");
   std::set<std::vector<uint16_t>> frames;
   for(scene=0;scene<9;scene++){capture();frames.insert(g.px);details();}
-  assert(frames.size()==9);scene=0;checks();
+  assert(frames.size()==9);scene=0;checks();centerKey();
   if(getenv("RM_CHAT_MOVIE"))reel();
   printf("%s   9 themes, 12 message screens, 11 shared UI examples, busy status bars, five outgoing states, emoji, draft caret, long messages and both densities at three sizes passed.\n",rmtools::keypad?"M9":"T-Deck");
 }
