@@ -137,7 +137,7 @@ int main(int argc, char** argv) {
   clear(); drive(d, t, dm); save(d, "tool_drive_summary_nomap", t, "Drive summary");
 
   WatchModel wm;
-  wm.n[1] = 2; wm.n[2] = 14; wm.n[3] = 0; wm.n[4] = 1; wm.n[5] = 1; wm.following = 1; wm.live = true; strcpy(wm.source, "listening");
+  wm.n[1] = 2; wm.n[7] = 1; wm.n[2] = 14; wm.n[3] = 0; wm.n[4] = 1; wm.n[5] = 1; wm.following = 1; wm.live = true; strcpy(wm.source, "listening");
   struct R { const char* k; const char* s; uint8_t g; int r; uint32_t a; bool f, mine; } rs[] = {
     {"AirTag", "separated from its owner", 2, -61, 2, true, false}, {"Flock camera", "probe, 40 m", 1, -70, 4, false, false},
     {"Tile", "", 2, -83, 11, false, false}, {"Flipper Zero", "Flipper Kx9", 4, -77, 25, false, false},
@@ -157,8 +157,8 @@ int main(int argc, char** argv) {
   clear(); skimmer(d, t, sc); save(d, "tool_skim_clear", t, "Skimmer check", "press: details");
 
   FlockModel fm; fm.listening = fm.wifi = true; fm.ch = 6; fm.heard = 23; fm.camLike = 2; fm.target = true;
-  strcpy(fm.what, "Flock camera: probe request"); fm.level = 2; strcpy(fm.mac, "xx:xx:xx:4f:a1:07"); fm.dbm = -71; fm.agoS = 2;
-  fm.strength = 0.58f; strcpy(fm.verdict, "CONFIRMED: mapped camera 40 m away"); fm.vLevel = 2; fm.mapped = 1204;
+  strcpy(fm.what, "Flock camera signature"); fm.level = 2; strcpy(fm.mac, "xx:xx:xx:4f:a1:07"); fm.dbm = -71; fm.agoS = 2;
+  fm.strength = 0.58f; strcpy(fm.verdict, "heard 40 m from a mapped camera: it fits"); fm.vLevel = 2; fm.mapped = 1204;
   strcpy(fm.near1, "nearest 0.3 km NE: Flock Safety"); strcpy(fm.near2, "faces SW  Town of Example Police");
   clear(); { int s = flock(d, t, fm); if (s >= 0) fakeDir(d, t, s); } save(d, "tool_flock", t, "Flock cameras", "press: stop listening");
   FlockModel fe; strcpy(fe.near1, "no camera map: menu > update camera map");

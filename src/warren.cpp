@@ -185,6 +185,17 @@ void tick() {
   if (s_dirty && now - s_savedAt > 30000) save();
 }
 
+int addPlayXp(uint32_t n) {
+  if (!s_loaded) load();
+  static uint32_t day = 0, given = 0;
+  const uint32_t today = app::timeValid() ? app::now() / 86400 : 0;
+  if (today != day) { day = today; given = 0; }
+  if (n > 60 - given) n = 60 - given;
+  given += n;
+  if (n) { s_t.addXp(n); note(n); }
+  return (int)n;
+}
+
 void countMessageSent() {
   if (!s_loaded) load();
   note(s_t.bump(ST_MSGS, 1));
@@ -390,5 +401,6 @@ void open() { if (!s_loaded) load(); nav.push(new WarrenView()); }
 #include "rabbitmesh_face_draw.h"
 #if RM_SYSTEM_UI
 #include "bricks_scene.h"
+#include "burrow_scene.h"
 #endif
 #endif

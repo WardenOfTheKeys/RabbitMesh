@@ -8,7 +8,7 @@ template<class G> inline void fitName(G&,const char*,int,int,int);
 namespace rmtools {
 inline const char* toggleHint(bool on){
   if(keypad)return on?"Center to stop":"Center to start";
-  return on?"Press to stop":"Press to start";
+  return on?"Click trackball to stop":"Click trackball to start";
 }
 // Preserve native fallback fonts for names that need them.
 template<class G> inline void nameLine(G&g,int x,int y,int w,int font,const char*s,C color,C bg){
@@ -39,35 +39,118 @@ template<class G> inline void stat3(G&g,const Ink&p,int i,int y,int icon,C key,c
   number(g,x+8,y+24,84,on?b:"Off",on?white:fog,p.card);
   type(g,x+8,y+44,84,Text,on?note:"Disabled",warn?gold:fog,p.card);
 }
-template<class G,class M> inline void tripStart(G&g,const Ink&p,const M&m){
+// Drawing and input use the same rectangular hit boxes. The surrounding gutters do nothing.
+constexpr int tripButtonY=210,tripButtonH=28;
+inline bool tripHit(int x,int y){
+  return !keypad&&x>=5&&x<315&&y>=tripButtonY&&y<tripButtonY+tripButtonH;
+}
+constexpr int tabTop=42,tabHeight=28,resultTop=84,resultStep=28;
+inline int tabHit(int x,int y){
+  if(keypad||y<tabTop||y>=tabTop+tabHeight||x<4||x>=316)return -1;
+  int col=(x-4)/106;
+  return col<3&&(x-4)%106<100?col:-1;
+}
+inline int rowHit(int x,int y){
+  if(keypad||x<5||x>=315||y<resultTop||y>=resultTop+5*resultStep)return -1;
+  return (y-resultTop)/resultStep;
+}
+template<class G> inline void tripAction(G&g,const Ink&p,const char*action,C c,int kind){
+  const C dark=rgb565(0x080919);
+  int y=tripButtonY;
+  box(g,5,y,310,tripButtonH,c);
+  g.drawFastHLine(10,y+1,300,mix(c,white,.46f));
+  if(kind==0){
+    for(int k=0;k<6;k++)g.drawFastVLine(16+k,y+8+k,12-2*k,dark);
+  }else if(kind==1)box(g,14,y+9,10,10,dark);
+  else mark(g,11,y+6,kind==2?Apps:kind==4?Pin:Back,dark,c);
+  type(g,34,y+9,159,Head,action,dark,c);
+  const char* help=keypad?"CENTER":"TAP / CLICK";
+  C f=mix(c,dark,.86f);
+  box(g,218,y+5,90,18,f);type(g,218,y+10,90,Tag,help,white,f,Centre);
+  g.drawFastHLine(8,238,304,mix(p.bg,c,.54f));
+}
+// Present the same totals and best reading as the classic saved-run view.
+struct RunSummary {
+  const char *file, *best, *direction;
+  uint32_t stops, unanswered, rows, answers;
+  bool limited, paused;
+};
+template<class G> inline void savedRun(G&g,const Theme&t,const RunSummary&m){
+  const Ink p(t);
+  char a[64];
+  title(g,p,"Saved run",Disk,p.accent,m.paused?"SURVEY PAUSED":"REVIEW",m.paused?gold:fog);
+  mark(g,9,44,Disk,lilac,p.bg);
+  nameLine(g,32,48,275,Tag,m.file,fog,p.bg);
+  const uint32_t replied=m.stops>m.unanswered?m.stops-m.unanswered:0;
+  const unsigned pct=m.stops?unsigned((100ull*replied+m.stops/2)/m.stops):0;
+  panel(g,5,63,310,58,p.line,p.card);
+  snprintf(a,sizeof a,"%u%%",pct);
+  number(g,14,72,70,m.stops?a:"--",white,p.card);
+  type(g,14,100,76,Tag,"COVERAGE",p.accent,p.card);
+  snprintf(a,sizeof a,"%lu stops",(unsigned long)m.stops);
+  type(g,99,71,200,Tag,a,white,p.card);
+  rail(g,99,86,205,9,mint,p.line,replied,m.stops);
+  for(int i=1;i<20;i++)g.drawFastVLine(99+i*205/20,86,9,p.card);
+  snprintf(a,sizeof a,"%lu replied",(unsigned long)replied);
+  type(g,99,103,103,Text,a,mint,p.card);
+  snprintf(a,sizeof a,"%lu silent",(unsigned long)m.unanswered);
+  type(g,203,103,101,Text,a,m.unanswered?gold:fog,p.card,Right);
+  const char *tags[]={"ROWS","ANSWERS","BEST"};
+  const C accents[]={lilac,mint,blue};
+  for(int k=0;k<3;k++){
+    int x=5+105*k;
+    panel(g,x,125,100,38,p.line,p.card);
+    type(g,x+8,131,84,Tag,tags[k],accents[k],p.card);
+    if(k==2)snprintf(a,sizeof a,"%s%s",m.best,strcmp(m.best,"--")?" dB":"");
+    else snprintf(a,sizeof a,"%lu",(unsigned long)(k?m.answers:m.rows));
+    type(g,x+8,145,84,fitting(Head,a,84),a,white,p.card);
+  }
+  mark(g,10,165,Signal,blue,p.bg);
+  snprintf(a,sizeof a,"Best signal   %s",m.direction);
+  type(g,33,169,273,Text,a,fog,p.bg);
+  if(m.limited)snprintf(a,sizeof a,"Showing the first %lu stops",(unsigned long)m.stops);
+  else snprintf(a,sizeof a,"Live map   Wardrive > Show coverage on map");
+  type(g,10,189,301,Text,a,m.limited?gold:fog,p.bg);
+  tripAction(g,p,"Open saved map",p.accent,4);
+}
+
+template<class G,class M> inline void tripStart(G&g,const Theme&t,const M&m){
+  Ink p(t);
   title(g,p,"Drive",Drive,p.accent,"BEFORE YOU GO",fog);
-  const int marks[]={Pin,Mesh,Wifi,Cam,Watch};
-  const char*labels[]={"TRIP","MESH","WIFI + BT","CAMERAS","WATCH"};
-  const C colors[]={mint,lilac,blue,gold,rose};
-  const char* notes[]={"Distance, time and route","Coverage at each stop","Device and network log",
-    m.camMap?"Mapped cameras on route":"C for map update over WiFi","Nearby devices and alerts"};
-  panel(g,5,46,310,116,p.line,p.card);
-  for(int i=0;i<5;i++){
-    int y=49+22*i;
-    mark(g,13,y+3,marks[i],colors[i],p.card);
-    type(g,36,y+6,68,Tag,labels[i],white,p.card);
-    type(g,110,y+6,195,Text,notes[i],i==3&&!m.camMap?gold:fog,p.card);
+  const C night=mix(p.bar,p.bg,.5f);
+  g.fillRect(0,42,320,58,night);
+  if(m.illustration)m.illustration(g,t,42,58,night);
+  else {mark(g,28,60,Drive,p.accent,night);mark(g,273,60,Pin,gold,night);}
+  type(g,83,53,165,Head,"Drive mode",white,night,Centre);
+  type(g,81,77,169,Tag,m.needsMet?"GPS and SD ready":"Limited recording",m.needsMet?mint:gold,night,Centre);
+  const int kinds[]={Pin,Mesh,Wifi,Cam};
+  const char* tags[]={"Trip and route","Mesh survey","WiFi + Bluetooth",m.camMap?"Watch + cameras":"Watch   C for map"};
+  const C inks[]={mint,lilac,blue,gold};
+  for(int k=0;k<4;k++){
+    int x=k%2?161:5,y=103+25*(k/2);
+    box(g,x,y,154,23,p.card);mark(g,x+7,y+4,kinds[k],inks[k],p.card);
+    type(g,x+30,y+8,119,Tag,tags[k],k==3&&!m.camMap?gold:white,p.card);
   }
-  if(!m.needsMet)type(g,9,168,302,Tag,m.needs,gold,p.bg);
-  else if(m.last[0])g.drawFastHLine(9,173,302,p.line);
+  if(!m.needsMet){
+    mark(g,8,153,Alert,gold,p.bg);
+    const bool wide=length(Tag,m.needs)>281;            // the long reasons go in the smaller type
+    type(g,wide?27:30,157,wide?290:281,wide?Text:Tag,m.needs,gold,p.bg);
+  }else type(g,10,157,300,Tag,m.last[0]?"LAST DRIVE":"FIRST DRIVE",p.accent,p.bg);
   if(m.last[0]){
-    type(g,9,184,302,Tag,"LAST DRIVE",p.accent,p.bg);
-    type(g,9,199,302,Text,m.last,fog,p.bg);
-  }
-  if(!m.last[0] && m.needsMet){
-    mark(g,13,181,Timer,p.accent,p.bg);
-    type(g,36,184,272,Text,"Your last trip will appear here.",fog,p.bg);
-  }
-  foot(g,p,keypad?"Center to start driving":"Press to start driving");
+    char line[sizeof m.last];snprintf(line,sizeof line,"%s",m.last);
+    int cut=0;
+    for(int i=0;line[i];i++)if(line[i]==' '){
+      line[i]=0; if(length(Text,line)<=298)cut=i;line[i]=' ';
+    }
+    if(length(Text,line)>298&&cut){
+      line[cut]=0;type(g,10,173,300,Text,line,white,p.bg);type(g,10,188,300,Text,line+cut+1,fog,p.bg);
+    }else type(g,10,180,300,Text,line,white,p.bg);
+  }else type(g,10,180,300,Text,"Stop the drive to see your summary.",fog,p.bg);
+  tripAction(g,p,"Start drive",p.accent,0);
 }
 template<class G,class M> inline void driving(G&g,const Theme&t,const M&m){
   Ink p(t);
-  if(m.page==M::IDLE){tripStart(g,p,m);return;}
+  if(m.page==M::IDLE){tripStart(g,t,m);return;}
   char a[96],b[56];
   snprintf(a,sizeof a,"LIVE    %s",m.time);
   title(g,p,"Drive",Drive,p.accent,a,mint);
@@ -93,13 +176,23 @@ template<class G,class M> inline void driving(G&g,const Theme&t,const M&m){
   snprintf(a,sizeof a,"%lu open",(unsigned long)m.open);
   stat3(g,p,0,112,Wifi,blue,"WIFI",m.wifi,a,m.wifiOn);
   stat3(g,p,1,112,Tooth,lilac,"BT",m.bt,"Devices",m.wifiOn);
-  stat3(g,p,2,112,Cam,gold,"CAMERAS",m.cams,m.camMap?"This drive":"No map",true,!m.camMap);
+  stat3(g,p,2,112,Cam,gold,"CAMERAS",m.cams,m.camMap?"Passed":"No map",true,!m.camMap);
   const bool issues=!m.needsMet||m.skipped[0];
-  int y=174;
-  if(m.following){alert(g,p,y,m.following);y+=23;}
+  int y=172;
+  if(m.following){
+    if(issues){
+      snprintf(a,sizeof a,"%u tracker%s may be following you",(unsigned)m.following,m.following==1?"":"s");
+      box(g,5,y,310,13,mix(p.bg,coral,.21f));
+      type(g,11,y+2,298,Tag,a,white,mix(p.bg,coral,.21f));
+      y+=15;
+    }else{
+      alert(g,p,y,m.following);
+      y+=21;
+    }
+  }
   if(!issues || !m.following){
-    const int r=issues||m.following?y+2:y+12;
-    if(!issues && !m.following)box(g,5,175,310,39,p.card);
+    const int r=issues||m.following?y:y+9;
+    if(!issues && !m.following)box(g,5,172,310,35,p.card);
     C fill=issues||m.following?p.bg:p.card;
     mark(g,12,r,Watch,gold,fill);
     type(g,34,r+3,50,Tag,"WATCH",gold,fill);
@@ -117,87 +210,102 @@ template<class G,class M> inline void driving(G&g,const Theme&t,const M&m){
       type(g,85,r-3,223,Text,a,white,fill);
       type(g,85,r+10,223,Text,m.watch+cut+(m.watch[cut]==' '),white,fill);
     } else type(g,85,r+3,223,Text,m.watch[0]?m.watch:"No flags",white,fill);
-    y=r+16;
+    y=r+15;
   }
   if(!m.needsMet){type(g,8,y,304,Text,m.needs,gold,p.bg);y+=11;}
   if(m.skipped[0]){
     snprintf(a,sizeof a,"Skipped  %s",m.skipped);
     type(g,8,y,304,Text,a,gold,p.bg);
   }
-  foot(g,p,keypad?"Center to stop and review trip":"Press to stop and review trip");
+  tripAction(g,p,"Stop and review",coral,1);
 }
 // All counters, filenames and availability states come from the existing summary model.
 template<class G,class M> inline void driveSummary(G&g,const Theme&t,const M&m){
-  Ink p(t);
-  char s[96],b[48];
+  Ink p(t);char s[112],b[56];
   title(g,p,"Drive summary",Drive,p.accent,m.time,mint);
-  panel(g,5,46,310,49,p.line,p.card);
-  g.drawFastVLine(155,52,37,p.line);
-  type(g,14,51,132,Tag,"DISTANCE",p.accent,p.card);
-  number(g,14,63,132,m.dist,white,p.card);
+  panel(g,5,45,310,51,p.line,p.card);
+  g.fillRect(7,51,2,39,p.accent);
+  g.drawFastVLine(150,51,39,p.line);
+  type(g,15,50,128,Tag,"DISTANCE",p.accent,p.card);
+  number(g,15,62,128,m.dist,white,p.card);
   snprintf(s,sizeof s,"%s moving",m.moving);
-  type(g,14,82,132,Text,s,fog,p.card);
-  type(g,166,51,140,Tag,"MESH COVERAGE",lilac,p.card);
-  unsigned long pct=m.stops?(unsigned long)((100ull*m.answered+m.stops/2)/m.stops):0;
-  snprintf(s,sizeof s,"%lu%%",pct);
-  number(g,166,63,62,m.stops?s:"--",white,p.card);
-  rail(g,232,68,71,6,lilac,p.line,m.answered,m.stops);
-  snprintf(b,sizeof b,"%lu/%lu stops",(unsigned long)m.answered,(unsigned long)m.stops);
-  if(m.newRep)snprintf(s,sizeof s,"%s   +%lu new",b,(unsigned long)m.newRep);
-  else snprintf(s,sizeof s,"%s",b);
-  type(g,166,82,141,Text,s,fog,p.card);
+  type(g,15,82,128,Text,s,fog,p.card);
+  type(g,161,50,147,Tag,"MESH COVERAGE",lilac,p.card);
+  const unsigned long pct=m.stops?(unsigned long)((100ull*m.answered+m.stops/2)/m.stops):0;
+  if(m.stops){
+    snprintf(s,sizeof s,"%lu%%",pct);
+    number(g,161,62,57,s,white,p.card);
+    rail(g,221,67,83,8,lilac,p.line,m.answered,m.stops);
+    for(int i=1;i<10;i++)g.drawFastVLine(221+i*83/10,67,8,p.card);
+    snprintf(b,sizeof b,"%lu/%lu stops",(unsigned long)m.answered,(unsigned long)m.stops);
+    if(m.newRep)snprintf(s,sizeof s,"%s   +%lu new",b,(unsigned long)m.newRep);
+    else snprintf(s,sizeof s,"%s",b);
+    type(g,161,82,146,Text,s,fog,p.card);
+  }else{
+    type(g,161,63,144,Head,m.meshOn?"No stops":"Survey off",white,p.card);
+    type(g,161,82,146,Text,"No coverage sample",fog,p.card);
+  }
   const int marks[]={Wifi,Tooth,Cam};
-  const char* labels[]={"WIFI","BT","CAMERAS"};
-  const C colors[]={blue,lilac,gold};
-  const uint32_t counts[]={m.wifi,m.bt,m.cams};
+  const char* titles[]={"WIFI","BLUETOOTH","CAMERAS"};
+  const C tone[]={blue,lilac,gold};
+  const uint32_t n[]={m.wifi,m.bt,m.cams};
   for(int i=0;i<3;i++){
-    int x=5+i*105;
-    panel(g,x,99,100,40,p.line,p.card);
-    mark(g,x+7,102,marks[i],colors[i],p.card);
-    type(g,x+26,106,68,Tag,labels[i],white,p.card);
-    snprintf(s,sizeof s,"%lu",(unsigned long)counts[i]);
-    if(i==0){
+    int x=5+105*i;
+    panel(g,x,99,100,37,p.line,p.card);
+    mark(g,x+7,101,marks[i],tone[i],p.card);
+    type(g,x+25,104,72,Tag,titles[i],tone[i],p.card);
+    snprintf(s,sizeof s,"%lu",(unsigned long)n[i]);
+    const bool off=i<2?!m.wifiOn&&!n[i]:!m.camMap;
+    if(i==0&&!off){
       snprintf(b,sizeof b,"%lu open",(unsigned long)m.open);
-      if(length(Value,s)+length(Text,b)<=83){
-        number(g,x+8,120,85,s,white,p.card);
-        type(g,x+8,125,86,Text,b,fog,p.card,Right);
+      int f=length(Head,s)+length(Text,b)<=84?Head:Tag;
+      if(length(f,s)+length(Text,b)<=85){
+        type(g,x+7,119,87,f,s,white,p.card);
+        type(g,x+7,121,86,Text,b,fog,p.card,Right);
       }else{
         snprintf(s,sizeof s,"%lu / %lu open",(unsigned long)m.wifi,(unsigned long)m.open);
-        type(g,x+7,123,86,Text,s,white,p.card);
+        type(g,x+7,121,86,Text,s,white,p.card);
       }
-    }else number(g,x+8,120,85,s,white,p.card);
+    }else type(g,x+8,119,84,off&&i==2?Tag:Head,off?(i==2?"No map":"Off"):s,off?fog:white,p.card);
   }
-  const C note=m.following?coral:gold;
-  mark(g,8,142,Watch,note,p.bg);
-  type(g,29,146,47,Tag,"WATCH",note,p.bg);
-  if(m.following)snprintf(s,sizeof s,"%u alerts   %s",(unsigned)m.following,m.watch);
-  else snprintf(s,sizeof s,"%s",m.watch[0]?m.watch:"No flags");
-  type(g,81,146,230,Text,s,white,p.bg);
-  box(g,5,160,310,56,p.card);
-  bool canReview=false;
+  C d=m.following?mix(p.bg,coral,.24f):p.bg;
+  if(m.following)box(g,5,137,310,17,d);
+  mark(g,9,138,m.following?Alert:Watch,m.following?coral:gold,d);
+  if(m.following)snprintf(b,sizeof b,"%u ALERT%s",(unsigned)m.following,m.following==1?"":"S");
+  else strcpy(b,"WATCH");
+  const int w=lo(91,length(Tag,b)+5);
+  type(g,30,142,w,Tag,b,m.following?white:gold,d);
+  type(g,32+w,142,276-w,Text,m.watch[0]?m.watch:m.following?"Review Watch":"No flags",white,d);
+  box(g,5,155,310,52,p.bar);
   int row=0;
-  for(int i=0;i<lo(5,m.nFiles);i++){
+  for(int i=0;i<lo(5,m.nFiles)&&row<4;i++){
     const char* entry=m.files[i];
-    if(entry[0]=='#'){canReview=true;continue;}
-    if(!strncmp(entry,"wigle",5))canReview=true;
-    if(row>=4)continue;
-    int y=165+13*row++;
-    const char* file=strchr(entry,' ');
-    if(!file){type(g,13,y,294,Text,entry,white,p.card);continue;}
-    char tag[10]={};
-    memcpy(tag,entry,lo(9,int(file-entry)));
+    if(entry[0]=='#'||!entry[0])continue;
+    const char* file=strchr(entry,' ');int y=159+12*row++;
+    if(!file){nameLine(g,12,y,295,Text,entry,white,p.bar);continue;}
+    char tag[11]={};memcpy(tag,entry,lo(10,int(file-entry)));
     while(*file==' ')file++;
-    type(g,13,y,54,Tag,tag,p.accent,p.card);
-    nameLine(g,71,y,234,Text,file,white,p.card);
+    int col=!strcmp(tag,"track")?0:!strcmp(tag,"mesh")?1:!strcmp(tag,"wigle")?2:3;
+    const C inks[]={mint,lilac,blue,gold};
+    g.fillRect(11,y+1,3,6,inks[col]);
+    type(g,19,y,43,Tag,tag,inks[col],p.bar);
+    nameLine(g,64,y,244,Text,file,white,p.bar);
   }
   if(!row){
-    mark(g,13,178,Disk,gold,p.card);
-    type(g,38,171,265,Tag,"NO FILES SAVED",gold,p.card);
-    type(g,38,190,265,Text,m.needs[0]?m.needs:"No log available",white,p.card);
+    mark(g,16,173,Disk,gold,p.bar);
+    type(g,41,164,263,Tag,m.canReview?"RESULTS IN MEMORY":"NO FILES SAVED",gold,p.bar);
+    const char* why=m.needs[0]?m.needs:"No saved log";
+    char line[sizeof m.needs];snprintf(line,sizeof line,"%s",why);
+    int cut=0;
+    if(length(Text,line)>265)for(int i=0;line[i];i++)if(line[i]==' '){
+      line[i]=0;if(length(Text,line)<=265)cut=i;line[i]=' ';
+    }
+    if(cut){
+      line[cut]=0;type(g,41,179,265,Text,line,white,p.bar);type(g,41,192,265,Text,line+cut+1,white,p.bar);
+    }else type(g,41,183,265,Text,why,white,p.bar);
   }
-  foot(g,p,canReview?(keypad?"Center to view results":"Press to view results"):"Back to Drive");
+  tripAction(g,p,m.canReview?"View results":"Back to Drive",m.canReview?p.accent:mix(p.accent,white,.48f),m.canReview?2:3);
 }
-// Keep the native title, all three tab boundaries and five 30 px touch rows.
 template<class G,class M> inline void results(G&g,const Theme&t,const M&m){
   const Ink p(t);
   g.fillRect(0,42,320,198,p.bg);
@@ -207,13 +315,14 @@ template<class G,class M> inline void results(G&g,const Theme&t,const M&m){
     int x=4+106*i;
     bool selected=i==m.list;
     C bg=selected?p.active:p.card;
-    panel(g,x,44,100,19,selected?p.accent:p.line,bg,selected);
+    panel(g,x,tabTop,100,tabHeight,selected?p.accent:p.line,bg,selected);
+    if(selected)g.fillRect(x+37,tabTop+tabHeight-4,26,2,p.accent);
     snprintf(s,sizeof s,"%s  %lu",names[i],(unsigned long)m.count[i]);
-    type(g,x+3,49,94,Tag,s,selected?p.accent:i==1?gold:white,bg,Centre);
+    type(g,x+3,51,94,Tag,s,selected?p.accent:i==1?gold:white,bg,Centre);
   }
   int w=m.pos[0]?lo(91,length(Tag,m.pos)+6):0;
-  nameLine(g,8,67,304-w,Text,m.status,fog,p.bg);
-  if(w)type(g,312-w,67,w,Tag,m.pos,p.accent,p.bg,Right);
+  nameLine(g,8,73,304-w,Text,m.status,fog,p.bg);
+  if(w)type(g,312-w,73,w,Tag,m.pos,p.accent,p.bg,Right);
   if(!m.nRows){
     panel(g,5,98,310,69,p.line,p.card);
     mark(g,151,111,Disk,p.accent,p.card);
@@ -221,10 +330,11 @@ template<class G,class M> inline void results(G&g,const Theme&t,const M&m){
   }
   for(int i=0;i<lo(5,m.nRows);i++){
     const auto& r=m.rows[i];
-    const int y=78+30*i;
+    const int y=resultTop+resultStep*i;
     bool selected=i==m.sel;
     C bg=selected?p.active:p.card;
-    panel(g,5,y,310,28,selected?p.accent:p.line,bg,selected);
+    panel(g,5,y,310,resultStep,selected?p.accent:p.line,bg,selected);
+    if(selected)g.fillRect(7,y+5,3,18,p.accent);
     mark(g,12,y+6,r.ble?Tooth:Wifi,r.ble?lilac:blue,bg);
     nameLine(g,34,y+4,r.open?173:223,Tag,r.name,white,bg);
     if(r.open)type(g,211,y+5,43,Tag,"OPEN",gold,bg,Right);
@@ -233,27 +343,28 @@ template<class G,class M> inline void results(G&g,const Theme&t,const M&m){
     nameLine(g,34,y+16,270,Text,r.sub,fog,bg);
   }
   type(g,6,230,308,Tag,!m.nRows?(keypad?"Left or right to switch tabs":"Tap a tab to change lists"):
-      keypad?"Left or right for tabs     Center for details":"Tap tabs or press for details",p.accent,p.bg,Centre);
+      keypad?"Left or right for tabs     Center for details":"Tap a highlighted row to open",p.accent,p.bg,Centre);
 }
 inline int watchStart(int sel,int n,int visible){return bound(sel-visible+1,0,hi(0,n-visible));}
 template<class G,class M> inline void watchPage(G&g,const Theme&t,const M&m){
   Ink p(t); char a[50];
   title(g,p,"Watch",Watch,gold,m.source,m.live?mint:fog);
-  const C colors[]={fog,gold,blue,lilac,rose,mint,coral};
-  const int marks[]={Watch,Cam,TagMark,Shield,Radio,Drone,Alert};
-  const char* labels[]={"CAMS","TAGS","ROOM","GEAR","DRONES"};
-  for(int i=0;i<5;i++){
-    int x=5+63*i;
-    panel(g,x,46,58,40,p.line,p.card);
-    type(g,x+1,52,56,Tag,labels[i],m.n[i+1]?colors[i+1]:fog,p.card,Centre);
-    snprintf(a,sizeof a,"%lu",(unsigned long)m.n[i+1]);
-    int f=fitting(Value,a,54);
-    type(g,x+2,65,54,f,a,m.n[i+1]?white:fog,p.card,Centre);
+  const C colors[]={fog,gold,blue,lilac,rose,mint,coral,rgb565(0xFFE05A)};
+  const int marks[]={Watch,Cam,TagMark,Shield,Radio,Drone,Alert,Mic};
+  const char* labels[]={"CAMS","SOUND","TAGS","ROOM","GEAR","DRONE"};
+  const int order[]={1,7,2,3,4,5};
+  for(int i=0;i<6;i++){
+    const int x=5+52*i,k=order[i];
+    panel(g,x,46,50,40,p.line,p.card);
+    type(g,x+1,52,48,Tag,labels[i],m.n[k]?colors[k]:fog,p.card,Centre);
+    snprintf(a,sizeof a,"%lu",(unsigned long)m.n[k]);
+    int f=fitting(Value,a,46);
+    type(g,x+2,65,46,f,a,m.n[k]?white:fog,p.card,Centre);
   }
   if(m.following)alert(g,p,90,m.following);
   int top=m.following?119:94, visi=m.following?4:5;
   int start=watchStart(m.sel,m.nRows,visi);
-  type(g,9,top,130,Tag,"AROUND YOU",p.accent,p.bg);
+  type(g,9,top,95,Tag,"LAST HEARD",p.accent,p.bg);
   if(m.nRows){
     if(keypad)type(g,105,top,125,Tag,"Center for details",fog,p.bg,Centre);
     snprintf(a,sizeof a,"%d / %d",m.sel+1,m.nRows);
@@ -266,21 +377,23 @@ template<class G,class M> inline void watchPage(G&g,const Theme&t,const M&m){
     const auto&r=m.rows[start+j];
     const bool selected=start+j==m.sel;
     C fill=selected?p.active:p.card;
-    int group=bound(r.group,0,6);
+    int group=bound(r.group,0,7);
     C ic=r.follow?coral:r.mine?fog:colors[group];
     int y=top+14+26*j;
     box(g,5,y,310,24,fill);
     if(selected)g.fillRect(5,y+2,3,20,p.accent);
     mark(g,13,y+4,marks[group],ic,fill);
-    int kw=lo(136,length(Head,r.kind));
-    type(g,35,y+6,kw,Head,r.kind,r.mine?fog:white,fill);
+    const int kf=length(Head,r.kind)<=136?Head:Tag;      // a long name ("Possible gunshot sensor") goes smaller, not cut
+    int kw=lo(160,length(kf,r.kind));
+    type(g,35,y+(kf==Head?6:8),kw,kf,r.kind,r.mine?fog:white,fill);
     int sx=35+kw+9;
     if(r.sub[0])nameLine(g,sx,y+8,237-sx,Text,r.sub,fog,fill);
     if(r.follow)chip(g,246,y+4,60,"ALERT",coral,fill);
     else{
       if(r.agoS==0)snprintf(a,sizeof a,"Now");
       else if(r.agoS<60)snprintf(a,sizeof a,"%lus",(unsigned long)r.agoS);
-      else snprintf(a,sizeof a,"%lum",(unsigned long)(r.agoS/60));
+      else if(r.agoS<3600)snprintf(a,sizeof a,"%lum",(unsigned long)(r.agoS/60));
+      else snprintf(a,sizeof a,"%luh",(unsigned long)(r.agoS/3600));
       type(g,241,y+8,43,Text,a,fog,fill,Right);bars(g,291,y+6,r.rssi,ic,fill);
     }
   }

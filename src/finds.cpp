@@ -101,7 +101,7 @@ public:
     _reading = true;
   }
   // A table already built in memory (the wardrive's live session): no file, no allocation.
-  FindsView(const findscore::Finds* ext, const char* title) : _title(title), _live(true), _src(ext) {
+  FindsView(const findscore::Finds* ext, const char* title, uint32_t from, uint32_t to) : _title(title), _live(true), _src(ext), _from(from), _to(to) {
     buildLists();
   }
   ~FindsView() override {
@@ -135,12 +135,13 @@ public:
     drawHeader(g, _title.c_str(), "");
     tooldraw::FindsModel m;
     m.list = _list;
-    m.count[0] = _src->wifi; m.count[1] = _src->open; m.count[2] = _src->ble;
+    if (_live) for (uint8_t k = 0; k < findscore::L_COUNT; k++) m.count[k] = _lists[k].size();   // what the lists hold
+    else { m.count[0] = _src->wifi; m.count[1] = _src->open; m.count[2] = _src->ble; }
     const char* file = strrchr(_path.c_str(), '/');
     file = file ? file + 1 : _path.c_str();
     if (_err.length()) snprintf(m.status, sizeof m.status, "%s", _err.c_str());
     else if (_reading) snprintf(m.status, sizeof m.status, "reading... %lu%%  %lu rows", (unsigned long)(_size ? _done * 100 / _size : 0), (unsigned long)_t.rows);
-    else if (_live) snprintf(m.status, sizeof m.status, "heard around you  %lu wifi  %lu bt", (unsigned long)_src->wifi, (unsigned long)_src->ble);
+    else if (_live) snprintf(m.status, sizeof m.status, "%s  %lu wifi  %lu bt", _to == UINT32_MAX ? "heard this run" : "new on this drive", (unsigned long)m.count[0], (unsigned long)m.count[2]);
     else if (_src->full) snprintf(m.status, sizeof m.status, "%s  first %lu shown", file, (unsigned long)_src->n);
     else snprintf(m.status, sizeof m.status, "%s  %lu rows", file, (unsigned long)_src->rows);
     const std::vector<uint16_t>& l = _lists[_list];
@@ -184,6 +185,18 @@ public:
   }
   bool touch(const TouchEvent& e) override {
     if (e.type != TouchEvent::Tap) return false;
+#if RM_TOOLS_UI
+    if(rabbitScene(nav.theme().scene)){
+      const int tab=rmtools::tabHit(e.x,e.y);
+      if(tab>=0){setList(tab);return true;}
+      const int row=rmtools::rowHit(e.x,e.y);
+      if(row<0 || _reading || _err.length())return false;
+      const int i=_first+row;
+      if(i>=(int)_lists[_list].size())return false;
+      if(i==_sel)press();else select(i);
+      return true;
+    }
+#endif
     if (e.y >= L::BODY_Y && e.y < L::BODY_Y + 22) { setList(constrain(e.x / (L::W / 3), 0, 2)); return true; }
     if (e.y >= tooldraw::FINDS_ROW_Y) {
       const int i = _first + (e.y - tooldraw::FINDS_ROW_Y) / tooldraw::FINDS_ROW_H;
@@ -205,13 +218,14 @@ private:
   findscore::Finds _t;                           // the table when reading a file
   const findscore::Finds* _src = &_t;            // what the view reads (a file's _t, or a live table)
   std::vector<uint16_t> _lists[findscore::L_COUNT];
+  uint32_t _from = 0, _to = UINT32_MAX;          // the part of the table to show
   uint8_t _list = 0;
   int _sel = 0, _first = 0;
 
   void buildLists() {
     for (uint8_t l = 0; l < findscore::L_COUNT; l++) {
       _lists[l].resize(_src->n);
-      _lists[l].resize(findscore::build(*_src, l, _lists[l].data(), _src->n));
+      _lists[l].resize(findscore::build(*_src, l, _lists[l].data(), _src->n, _from, _to));
     }
     if (_lists[0].empty() && !_lists[2].empty()) _list = 2;   // only bluetooth: open on that tab
   }
@@ -231,9 +245,9 @@ void open(const char* path, const char* title) {
   nav.push(new FindsView(path, title));
 }
 
-void open(const findscore::Finds* table, const char* title) {
+void open(const findscore::Finds* table, const char* title, uint32_t from, uint32_t to) {
   if (!table || !table->n) { nav.toast("nothing heard yet: start scanning first", 3000); return; }
-  nav.push(new FindsView(table, title));
+  nav.push(new FindsView(table, title, from, to));
 }
 
 }  // namespace finds

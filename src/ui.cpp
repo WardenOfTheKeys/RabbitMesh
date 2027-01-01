@@ -1,4 +1,5 @@
 #include "ui.h"
+#include "letters.h"
 #include "rabbitmesh_ui.h"
 #include "fx.h"
 #include "app.h"
@@ -356,6 +357,13 @@ void sanitize(const char* in, char* out, size_t cap) {
     }
     // Invisible joiners and modifiers: a ZWJ sequence draws as its parts.
     if (cp == 0x200D || (cp >= 0xFE00 && cp <= 0xFE0F) || (cp >= 0x1F3FB && cp <= 0x1F3FF) || cp == 0x20E3) continue;
+    // Two flags made of a white flag and something: one picture each (private code points in the table).
+    if (cp == 0x1F3F3) {
+      const uint8_t* n = s;
+      if (n[0] == 0xEF && n[1] == 0xB8 && n[2] == 0x8F) n += 3;
+      if (!strncmp((const char*)n, "\u200D\U0001F308", 7)) { cp = 0xE001; s = n + 7; }
+      else if (!strncmp((const char*)n, "\u200D\u26A7", 6)) { cp = 0xE002; s = n + 6; }
+    } else if (cp >= 0xE000 && cp <= 0xF8FF) cp = 0xFFFD;      // nobody else's private ones
     const int ei = emojiIndex(cp);
     if (ei >= 0) { putEmoji(ei); continue; }
     if (cp >= 0xC0 && cp <= 0xFF) {
@@ -1114,7 +1122,10 @@ void MenuView::rotate(int d) {
 // A trackball: up and down move through the rows; sideways on a row with a value
 // to step (brightness, a timeout) changes it there and then, no click first.
 bool MenuView::roll(int dx, int dy) {
-  if (_rows.empty() || !_wheel || _editing || !dx || dy) return false;
+  if (_rows.empty() || !_wheel || !dx || dy) return false;
+#if !RM_SYSTEM_UI
+  if (_editing) return false;
+#endif
   if (_focus < 0 || _focus >= (int)_rows.size()) return false;
   MenuRow& r = _rows[_focus];
   if (r.kind != RowKind::Adjust || !r.onAdjust) return false;
@@ -1169,6 +1180,12 @@ void MenuView::draw(Canvas& g) {
   char pos[24] = "";
   const int visible = (L::H - L::BODY_Y) / L::ROW_H;
   if ((int)_rows.size() > visible && _wheel) snprintf(pos, sizeof(pos), "%d/%d", _focus + 1, (int)_rows.size());
+#if RM_SYSTEM_UI
+  if(_editing)snprintf(pos,sizeof pos,"%s",rmtools::keypad?"Center to finish":"Click to finish");
+  else if(_wheel && !_rows.empty() && _focus>=0 && _focus<(int)_rows.size() &&
+          _rows[_focus].kind==RowKind::Adjust)
+    snprintf(pos,sizeof pos,"%s",rmtools::keypad?"Left / right":"Roll sideways");
+#endif
   drawHeader(g, _title.c_str(), pos);
 #if RM_SYSTEM_UI
   if(_rows.size()==3 && !strcmp(_title.c_str(),"New message"))rmui::postmark(g,t);
@@ -1322,6 +1339,9 @@ bool MenuView::touch(const TouchEvent& e) {
       const int was = _scroll, wasAcc = _dragAcc;
       const bool shown = _wheel;
       _wheel = false;                    // a finger took over: the highlight goes
+#if RM_SYSTEM_UI
+      _editing = false;
+#endif
       _dragAcc += e.dy;
       while (_dragAcc <= -L::ROW_H && _scroll < maxScroll) { _scroll++; _dragAcc += L::ROW_H; }
       while (_dragAcc >= L::ROW_H && _scroll > 0) { _scroll--; _dragAcc -= L::ROW_H; }
@@ -1336,11 +1356,29 @@ bool MenuView::touch(const TouchEvent& e) {
       const int rel = e.y - L::BODY_Y - _dragAcc;       // the page may sit part of a row off
       const int i = _scroll + (rel >= 0 ? rel / L::ROW_H : -1);
       if (i < 0 || i >= (int)_rows.size() || !focusable(i)) return false;
+#if RM_SYSTEM_UI
+      // A label and a displayed value are never minus buttons.
+      if (e.x < 5 || e.x >= 314 || e.y >= L::H) return false;
+      const int rowY=L::BODY_Y+(i-_scroll)*L::ROW_H+_dragAcc;
+      if(rowY>=L::H || rowY+L::ROW_H>L::H || rowY<L::BODY_Y) return false;
+      if (_rows[i].kind == RowKind::Adjust) {
+        int d=rmui::stepAt(e.x);
+        if (!d || !_rows[i].onAdjust) return false;
+        _focus = _drawnFocus = i;
+        _editing = _wheel = false;
+        auto change=_rows[i].onAdjust;
+        change(d);
+        dirty=true;
+        return true;
+      }
+#endif
       _focus = _drawnFocus = i;
       _editing = false;
       _wheel = false;
       MenuRow& r = _rows[i];
+#if !RM_SYSTEM_UI
       if (r.kind == RowKind::Adjust) { if (r.onAdjust && e.x > L::W / 2) r.onAdjust(e.x >= L::W - 12 - 22 ? 1 : -1); return true; }   // the + button, or the - side
+#endif
       if (r.onPress) { auto fn = r.onPress; fn(); }   // copy: fn may rebuild _rows
       return true;
     }
@@ -1370,7 +1408,9 @@ void PromptView::draw(Canvas& g) {
     if (peek) shown += _buf[_buf.length() - 1];
   }
 #if RM_SYSTEM_UI
-  rmui::field(g,t,_hint.c_str(),shown.c_str(),_buf.length(),_maxLen,_secret,_show,_caret);
+  char safe[260];
+  sanitize(shown.c_str(), safe, sizeof safe);
+  rmui::field(g,t,_hint.c_str(),safe,_buf.length(),_maxLen,_secret,_show,_caret,_emoji);
 #else
   char safe[200];
   sanitize(shown.c_str(), safe, sizeof(safe));
@@ -1412,6 +1452,12 @@ void PromptView::draw(Canvas& g) {
 // Touch: the eye shows or hides a secret.
 bool PromptView::touch(const TouchEvent& e) {
   if (e.type != TouchEvent::Tap) return false;
+#if RM_SYSTEM_UI
+  if (_emoji && e.y >= L::H - BTN_H - 12) {     // three buttons: cancel, emoji, save
+    if (e.x < 110) nav.pop(); else if (e.x < 210) emojis(); else commit();
+    return true;
+  }
+#endif
   if (e.y >= L::H - BTN_H - 12) {               // the cancel and save buttons
     if (e.x < L::W / 2) nav.pop(); else commit();
     return true;
@@ -1423,7 +1469,8 @@ bool PromptView::touch(const TouchEvent& e) {
   return true;
 }
 
-void PromptView::rotate(int) {
+void PromptView::rotate(int d) {
+  if (_emoji && d > 0) { emojis(); return; }     // down, as in a chat
   if (!_secret) return;
   _show = !_show;
   dirty = true;
@@ -1440,10 +1487,18 @@ void PromptView::key(char c) {
 
 bool PromptView::backspace() {
   if (!_buf.length()) return false;
-  _buf.remove(_buf.length() - 1);
+  const int n = letters::before(_buf.c_str(), (int)_buf.length());      // the whole letter: an emoji is several bytes
+  _buf.remove(n, _buf.length() - n);
   dirty = true;
   return true;
 }
+
+void PromptView::insert(const String& s) {
+  if (_buf.length() + s.length() > _maxLen) { nav.toast("no room for it"); return; }
+  _buf += s;
+  dirty = true;
+}
+void PromptView::emojis() { pickEmoji([this](const String& s) { insert(s); }); }   // this screen stays under the picker
 
 void PromptView::tick() {
   if (millis() - _blink > 500) { _blink = millis(); _caret = !_caret; dirty = true; }

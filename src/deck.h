@@ -39,6 +39,7 @@ namespace deck {
   double tripDistM();
   uint32_t tripMovingS();
   const char* tripGpx();       // the GPX track's path, "" if none
+  uint32_t tripGpxPoints();    // points written to it since power-on
 }
 
 // tools.cpp: its own screens, for the hub's tiles.

@@ -19,6 +19,7 @@
 //   2  any other frame transmitted from a camera prefix, or a camera-battery BLE advert
 //   1  a camera prefix as the receiver or BSSID (an access point answering it: an echo,
 //      and the noisiest)
+// A tier says what was heard, not that it's a camera: grade() below weighs that.
 // Listening only: nothing is ever transmitted at a camera.
 #pragma once
 #include <stdint.h>
@@ -39,17 +40,6 @@ inline const char* tierName(uint8_t t) {
     default:            return "";
   }
 }
-// How sure, in words, for the screen.
-inline const char* tierWords(uint8_t t) {
-  switch (t) {
-    case T_FINGERPRINT: return "camera signature";
-    case T_PROBE:       return "likely camera";
-    case T_OUI:         return "possible camera";
-    case T_ECHO:        return "camera echo (weak)";
-    default:            return "";
-  }
-}
-
 // The prefixes (flock-you's union list, less three that SquachWatch-CYD found in the IEEE registry
 // to belong to other makers' everyday gear: Espressif's 3C:71:BF and A4:CF:12, in every ESP32 gadget
 // (another detector included), and Samsung's 48:27:EA, in every Samsung TV; watch_core.h).
@@ -63,7 +53,7 @@ static const uint8_t OUIS[][3] = {
   {0x14,0xb5,0xcd},
   {0x82,0x6b,0xf2},   // DeFlockJoplin; locally-administered bit set, so no LA-MAC filter
   {0xb4,0x1e,0x52},   // Flock Safety's IEEE MA-L
-  {0x00,0x03,0x7f},   // Qualcomm Atheros QCA9377 (the camera radio's default MACs)
+  {0x00,0x03,0x7f},   // Qualcomm Atheros (the camera radio's default addresses)
 };
 constexpr size_t OUI_COUNT = sizeof(OUIS) / sizeof(OUIS[0]);
 
@@ -73,14 +63,13 @@ inline bool matchOui(const uint8_t* mac) {
   return false;
 }
 
-// Prefixes the IEEE registry gives to companies whose WiFi modules go in everyday gear: the
-// cameras use Liteon radios, but so do a great many laptops, printers and TVs (22 of the 34
-// prefixes are Liteon's). A hit from one of these that is only the prefix, an echo, or a bare
-// wildcard probe (every laptop looking for WiFi sends those) says no more than "a radio from
-// that maker is near", so it's shown as that, muted, with no alarm. The camera's own probe
-// fingerprint, and any hit near a mapped camera, still count as a camera. The other prefixes
-// (Flock's own, the radio's default Atheros address, the unregistered ones) aren't in here.
-// Registrants checked against the IEEE MA-L registry, 2026-11-27.
+// What the IEEE registry says of those prefixes (checked again 2027-01): one, B4:1E:52, is Flock
+// Safety's own. The rest belong to companies whose radio modules go in everyday gear (the cameras
+// use Liteon radios, but so do a great many laptops, printers and TVs), or to nobody. So a hit from
+// one of these that is only the prefix, an echo, or a bare wildcard probe (every laptop looking for
+// WiFi sends those) says no more than "a radio from that maker is near", and is shown as that,
+// muted, with no alarm. flock-you's own notes came to the same: a real one is in Flock's block or
+// on that radio, and the cameras' setup hotspot and their Bluetooth have been quiet since 2026.
 struct SharedVendor { uint8_t oui[3]; const char* vendor; const char* also; };
 static const SharedVendor SHARED[] = {
   {{0x70,0xc9,0x4e}, "Liteon", "laptops"}, {{0x3c,0x91,0x80}, "Liteon", "laptops"}, {{0xd8,0xf3,0xbc}, "Liteon", "laptops"},
@@ -89,44 +78,71 @@ static const SharedVendor SHARED[] = {
   {{0xe4,0xaa,0xea}, "Liteon", "laptops"}, {{0xf4,0x6a,0xdd}, "Liteon", "laptops"}, {{0xe0,0x0a,0xf6}, "Liteon", "laptops"},
   {{0x00,0xf4,0x8d}, "Liteon", "laptops"}, {{0xd0,0x39,0x57}, "Liteon", "laptops"}, {{0xe8,0xd0,0xfc}, "Liteon", "laptops"},
   {{0xb8,0x1e,0xa4}, "Liteon", "laptops"}, {{0x58,0x00,0xe3}, "Liteon", "laptops"}, {{0x5c,0x93,0xa2}, "Liteon", "laptops"},
-  {{0x64,0x6e,0x69}, "Liteon", "laptops"},
+  {{0x64,0x6e,0x69}, "Liteon", "laptops"}, {{0x24,0xb2,0xb9}, "Liteon", "laptops"}, {{0x70,0x08,0x94}, "Liteon", "laptops"},
+  {{0x14,0xb5,0xcd}, "Liteon", "laptops"},
   {{0x08,0x3a,0x88}, "USI", "laptops"}, {{0xe0,0x4f,0x43}, "USI", "laptops"},
-  {{0x58,0x8e,0x81}, "Silicon Labs", "smart gadgets"}, {{0xec,0x1b,0xbd}, "Silicon Labs", "smart gadgets"},
-  {{0x90,0x35,0xea}, "Silicon Labs", "smart gadgets"},
+  {{0x58,0x8e,0x81}, "Silicon Labs", "gadgets"}, {{0xec,0x1b,0xbd}, "Silicon Labs", "gadgets"},
+  {{0x90,0x35,0xea}, "Silicon Labs", "gadgets"},
+  {{0x00,0x03,0x7f}, "Atheros", "gadgets"},
+  {{0xb8,0x35,0x32}, "Unlisted", "gadgets"}, {{0x82,0x6b,0xf2}, "Random-address", "phones"},
 };
 inline const SharedVendor* sharedVendor(const uint8_t* mac) {
   for (const auto& v : SHARED)
     if (mac[0] == v.oui[0] && mac[1] == v.oui[1] && mac[2] == v.oui[2]) return &v;
   return nullptr;
 }
-// Only "a radio from that maker": see above. Bluetooth hits are matched by the battery pack's
-// name or company id, not the prefix, so they never are.
-inline bool vendorOnly(uint8_t tier, const uint8_t* mac, bool ble, bool confirmed) {
-  return !ble && !confirmed && tier <= T_PROBE && sharedVendor(mac) != nullptr;
+inline bool flockOwn(const uint8_t* mac) { return mac[0] == 0xb4 && mac[1] == 0x1e && mac[2] == 0x52; }
+// The two whole addresses the camera's radio ships with (SquachWatch): still any QCA9377 with no
+// address of its own, so a maybe.
+inline bool factoryAddress(const uint8_t* mac) {
+  return !memcmp(mac, "\x00\x03\x7f\x50\x00\x01", 6) || !memcmp(mac, "\x00\x03\x7f\x4f\x00\x16", 6);
 }
-// Which hit the meter follows: any camera-grade hit before any vendor-only one, then by tier.
-inline uint8_t rank(uint8_t tier, const uint8_t* mac, bool ble, bool confirmed) {
-  return (uint8_t)(tier + (vendorOnly(tier, mac, ble, confirmed) ? 0 : 4));
+
+// How much a hit says. STRONG: it sent the camera's own probe fingerprint, or sent anything from
+// Flock's own block. MAYBE: something is talking to a radio in Flock's block, the radio's factory
+// address, or the battery pack's own Bluetooth name or service. WEAK: a radio of a make the cameras
+// use too, or a Bluetooth name or company id plenty of other things have. Bluetooth hits come graded
+// by Watch (watch_core.h): T_OUI for the exact ones, T_ECHO for the loose ones. Being near a mapped
+// camera doesn't raise the grade: a laptop in the next car is near it too. It's said beside it.
+enum Grade : uint8_t { WEAK = 0, MAYBE, STRONG };
+inline uint8_t grade(uint8_t tier, const uint8_t* mac, bool ble) {
+  if (ble) return tier >= T_OUI ? MAYBE : WEAK;
+  if (tier == T_FINGERPRINT) return STRONG;
+  if (flockOwn(mac)) return tier >= T_OUI ? STRONG : tier == T_ECHO ? MAYBE : WEAK;
+  return tier >= T_OUI && factoryAddress(mac) ? MAYBE : WEAK;
 }
-// Heard at places this far apart, it's riding with you: a camera can't be heard that far off,
-// so it's a gadget in your own car (a dash cam, a hotspot) on a radio the cameras use too. A Flock
-// probe carries a few hundred metres at most; a mapped camera nearby overrides it.
+// Which hit the meter follows: by grade, then by tier.
+inline uint8_t rank(uint8_t tier, const uint8_t* mac, bool ble) { return (uint8_t)(grade(tier, mac, ble) * 8 + tier); }
+// Heard at places this far apart, it's riding with you: a camera can't be heard that far off, so
+// it's a gadget in your own car (a dash cam, a hotspot) on a radio the cameras use too. A Flock
+// probe carries a few hundred metres at most.
 constexpr double TRAVEL_M = 600;
-inline bool travelling(double spreadM, bool confirmed) { return !confirmed && spreadM >= TRAVEL_M; }
-// Worth telling the user to add to OpenStreetMap: a probe or the fingerprint (a camera's own
-// behaviour), not just the maker's prefix, an echo or something riding along.
-inline bool worthMapping(uint8_t tier, const uint8_t* mac, bool ble, bool confirmed, bool travels) {
-  return !confirmed && !travels && tier >= T_PROBE && !vendorOnly(tier, mac, ble, confirmed);
+inline bool travelling(double spreadM) { return spreadM >= TRAVEL_M; }
+// Worth telling the user to add to OpenStreetMap: a strong hit, nothing mapped there, and not
+// something riding along.
+inline bool worthMapping(uint8_t g, bool nearMapped, bool travels) { return g == STRONG && !nearMapped && !travels; }
+// The words for the screen: what was heard, no more.
+inline void hitWords(char* out, size_t cap, uint8_t tier, const uint8_t* mac, bool ble) {
+  const SharedVendor* v = ble ? nullptr : sharedVendor(mac);
+  if (tier == T_FINGERPRINT) snprintf(out, cap, "Flock camera signature");
+  else if (ble) snprintf(out, cap, tier >= T_OUI ? "possible Flock battery pack" : "weak Bluetooth match");
+  else if (flockOwn(mac)) snprintf(out, cap, tier >= T_OUI ? "Flock's own radio" : "talking to a Flock radio");
+  else if (factoryAddress(mac) && tier >= T_OUI) snprintf(out, cap, "possible camera radio");
+  else if (v) snprintf(out, cap, "%s radio, as in %s", v->vendor, v->also);
+  else snprintf(out, cap, "weak match");
 }
-// The words for the screen.
-inline void hitWords(char* out, size_t cap, uint8_t tier, const uint8_t* mac, bool ble, bool confirmed) {
-  if (vendorOnly(tier, mac, ble, confirmed)) {
-    const SharedVendor* v = sharedVendor(mac);
-    if (tier == T_PROBE) snprintf(out, cap, "%s radio probing - %s do too", v->vendor, v->also);
-    else snprintf(out, cap, "%s radio - %s use these too", v->vendor, v->also);
-  } else {
-    snprintf(out, cap, "%s", tierWords(tier));
-  }
+// The line under it: the map, and whether it's been moving with you. mappedM: the closest a mapped
+// camera was to where this was heard, -1 for none or no map.
+constexpr int NEAR_MAPPED_M = 150;
+inline bool nearMapped(int mappedM) { return mappedM >= 0 && mappedM <= NEAR_MAPPED_M; }
+inline void verdictWords(char* out, size_t cap, uint8_t g, int mappedM, double spreadM, bool haveMap) {
+  const bool near = nearMapped(mappedM);
+  if (travelling(spreadM)) snprintf(out, cap, "heard %.1f km apart: not a fixed camera", spreadM / 1000.0);
+  else if (near && g == STRONG) snprintf(out, cap, "heard %d m from a mapped camera: it fits", mappedM);
+  else if (near) snprintf(out, cap, "a mapped camera is %d m off: could be it", mappedM);
+  else if (!haveMap) snprintf(out, cap, "no camera map here to check against");
+  else if (g == STRONG) snprintf(out, cap, "not on the map: look, then add it to OSM");
+  else snprintf(out, cap, "not on the map, and a weak match");
 }
 inline bool isMulticast(const uint8_t* mac) { return mac[0] & 0x01; }
 
@@ -291,41 +307,6 @@ inline Hit classify(const uint8_t* frame, int len, bool mgmt) {
   if (!isMulticast(a1) && matchOui(a1)) { h.tier = T_ECHO; memcpy(h.mac, a1, 6); return h; }
   if (mgmt && !isMulticast(a3) && matchOui(a3)) { h.tier = T_ECHO; memcpy(h.mac, a3, 6); return h; }
   return h;
-}
-
-// ---- BLE: the camera's battery pack ------------------------------------------------------------------
-// "Penguin-" and exactly 10 digits, a bare 10-digit serial, "FS Ext Battery" or "DfuTarg"
-// (a pack taking a firmware update); or manufacturer data with company id 0x09C8 (XUNTONG);
-// or Flock's accessory service, the Nordic legacy DFU service, or one of Raven's five 16-bit
-// services (0x3100, 0x3200, 0x3300, 0x3400, 0x3500: the exact values, as SquachWatch-CYD has them,
-// rather than every number between). The research notes BLE detection stopped working in the spring, so
-// these count only as tier 2.
-inline bool bleNameMatches(const char* n) {
-  if (!n) return false;
-  if (!strncasecmp(n, "penguin-", 8)) {
-    for (int i = 8; i < 18; i++) if (!isdigit((unsigned char)n[i])) return false;
-    return n[18] == 0;
-  }
-  bool ten = true;
-  for (int i = 0; i < 10; i++) if (!isdigit((unsigned char)n[i])) { ten = false; break; }
-  if (ten && n[10] == 0) return true;
-  return !strcasecmp(n, "fs ext battery") || !strcasecmp(n, "dfutarg");
-}
-constexpr uint16_t BLE_MFG_XUNTONG = 0x09C8;
-constexpr uint16_t RAVEN_SVC_MIN = 0x3100, RAVEN_SVC_MAX = 0x3500;
-constexpr const char* FLOCK_GATT_UUID = "e8ccbb38-9532-46a8-9fe5-1814df172e6f";
-constexpr const char* NORDIC_DFU_UUID = "00001530-1212-efde-1523-785feabcd123";
-inline bool bleServiceMatches(const char* uuid) {
-  if (!uuid) return false;
-  if (!strcasecmp(uuid, FLOCK_GATT_UUID) || !strcasecmp(uuid, NORDIC_DFU_UUID)) return true;
-  // a 16-bit UUID, written short ("3101") or in the Bluetooth base form ("00003101-0000-1000-8000-00805f9b34fb")
-  unsigned v = 0;
-  auto raven = [](unsigned x) { return x >= RAVEN_SVC_MIN && x <= RAVEN_SVC_MAX && (x & 0xFF) == 0; };
-  if (strlen(uuid) == 4 && sscanf(uuid, "%4x", &v) == 1) return raven(v);
-  if (strlen(uuid) == 36 && !strncasecmp(uuid, "0000", 4) && !strcasecmp(uuid + 8, "-0000-1000-8000-00805f9b34fb") &&
-      sscanf(uuid + 4, "%4x", &v) == 1)
-    return raven(v);
-  return false;
 }
 
 }  // namespace flockcore

@@ -2,6 +2,7 @@
 #include "drive.h"
 #include "deck.h"
 #include "deck_core.h"
+#include "drive_core.h"
 #include "wardrive.h"
 #include "wifidrive.h"
 #include "flock.h"
@@ -12,6 +13,7 @@
 #include "settings.h"
 #include "needs.h"
 #include "ui.h"
+#include "rabbitmesh_ui.h"
 #include "tool_draw.h"
 #include "finds.h"
 
@@ -20,31 +22,30 @@ extern LogStore logs;
 namespace drive {
 
 static bool s_on = false;
-static uint32_t s_startedAt = 0, s_alerts0 = 0;
-static uint32_t s_watch0[watchcore::G_COUNT];    // Watch's counts when the drive started
-static bool s_startedTrip = false, s_startedWd = false, s_startedWifi = false, s_raisedAlerts = false;
+static uint32_t s_startedAt = 0;
+static bool s_startedTrip = false, s_startedWd = false, s_startedWifi = false;
+static bool s_surveyed = false, s_scanned = false;   // it ran for some of the drive, at least
 static char s_skipped[80] = "";              // what couldn't start, and why
-// The running figures when the drive started: a trip, survey or WiFi wardrive already going
-// carries its own totals, and the drive counts only what it adds.
-struct Base { double distM = 0; uint32_t movingS = 0, stops = 0, answered = 0, newRep = 0, wifi = 0, open = 0, bt = 0, rows = 0; };
-static Base s_base;
-static Base now() {
-  Base b;
-  b.distM = deck::tripDistM(); b.movingS = deck::tripMovingS();
-  b.stops = wardrive::stops(); b.answered = wardrive::answeredStops(); b.newRep = wardrive::newRepeaters();
-  b.wifi = wifidrive::wifiCount(); b.open = wifidrive::openCount(); b.bt = wifidrive::bleCount(); b.rows = wifidrive::rowsLogged();
-  return b;
+// What happened on this drive and nothing from before it (drive_core.h): a trip, survey or WiFi
+// wardrive already going carries its own totals, and one restarted on the way begins again at 0.
+static struct { drivecore::Since<double> distM; drivecore::Since<uint32_t> movingS, stops, answered, newRep, wifi, open, bt, rows; } s_fig;
+static drivecore::Slice s_found;             // which of the wardrive's finds are this drive's
+struct Feed { template <typename F, typename V> void operator()(F& f, V now) const { f.feed(now); } };
+struct Begin { template <typename F, typename V> void operator()(F& f, V now) const { f.begin(now); } };
+template <typename Fn> static void eachFigure(Fn fn) {
+  fn(s_fig.distM, deck::tripDistM()); fn(s_fig.movingS, (uint32_t)deck::tripMovingS());
+  fn(s_fig.stops, (uint32_t)wardrive::stops()); fn(s_fig.answered, wardrive::answeredStops()); fn(s_fig.newRep, wardrive::newRepeaters());
+  fn(s_fig.wifi, wifidrive::wifiCount()); fn(s_fig.open, wifidrive::openCount()); fn(s_fig.bt, wifidrive::bleCount());
+  fn(s_fig.rows, wifidrive::rowsLogged());
 }
-// This drive's figures so far.
-static Base onThisDrive() {
-  using deckcore::since;
-  const Base n = now(), &b = s_base;
-  Base d;
-  d.distM = since(n.distM, b.distM); d.movingS = since(n.movingS, b.movingS);
-  d.stops = since(n.stops, b.stops); d.answered = since(n.answered, b.answered); d.newRep = since(n.newRep, b.newRep);
-  d.wifi = since(n.wifi, b.wifi); d.open = since(n.open, b.open); d.bt = since(n.bt, b.bt); d.rows = since(n.rows, b.rows);
-  return d;
+static uint32_t findsNow() { const findscore::Finds* t = wifidrive::sessionFinds(); return t ? t->n : 0; }
+static void feed() {
+  eachFigure(Feed());
+  s_found.feed(wifidrive::runId(), findsNow());
+  s_surveyed |= wardrive::running();
+  s_scanned |= wifidrive::running();
 }
+void tick() { if (s_on) feed(); }
 
 // The figures at the end, kept for the summary page.
 struct Summary {
@@ -52,9 +53,15 @@ struct Summary {
   uint32_t watch[watchcore::G_COUNT] = {};    // Watch's finds on this drive, by group
   uint16_t following = 0;
   double distM = 0;
+  bool surveyUsed = false, wirelessUsed = false, camMap = false;
+  char missing[56] = "";                      // gps or sd card not there at the end
   char trip[64] = "", wd[64] = "", wigle[64] = "", watchLog[64] = "";
 };
 static Summary s_last;
+// The drive's own finds are still in memory: a wardrive started since has taken their place.
+static bool reviewAvailable() {
+  return !s_on && s_last.wirelessUsed && wifidrive::sessionFinds() && s_found.shows(wifidrive::runId());
+}
 
 bool on() { return s_on; }
 
@@ -87,15 +94,24 @@ static void start() {
   if (s_startedTrip) deck::tripSet(true);
   s_startedWd = false;
   if (field::rangeOn()) strlcat(s_skipped, "mesh survey (range test on) ", sizeof s_skipped);
-  else if (!wardrive::running()) { wardrive::setRunning(true); s_startedWd = wardrive::running(); }
+  else if (!wardrive::running()) {
+    wardrive::setRunning(true);
+    s_startedWd = wardrive::running();
+    if (!s_startedWd) strlcat(s_skipped, "mesh survey (couldn't start) ", sizeof s_skipped);
+  }
   s_startedWifi = false;
   if (flockhunt::listening()) strlcat(s_skipped, "wifi/bt (watch listening) ", sizeof s_skipped);
-  else if (!wifidrive::running()) { wifidrive::setRunning(true); s_startedWifi = wifidrive::running(); }
-  s_raisedAlerts = !flockhunt::alertsOn();
-  if (s_raisedAlerts) flockhunt::setAlerts(true);
-  s_alerts0 = flockhunt::alertsGiven();
-  for (uint8_t g = 0; g < watchcore::G_COUNT; g++) s_watch0[g] = watch::count(g);
-  s_base = now();                              // after starting what it starts (they start from 0)
+  else if (!wifidrive::running()) {
+    wifidrive::setRunning(true);
+    s_startedWifi = wifidrive::running();
+    if (!s_startedWifi) strlcat(s_skipped, "wifi/bt (couldn't start) ", sizeof s_skipped);
+  }
+  flockhunt::driveAlerts(true);
+  watch::driveBegin();
+  // after starting what it starts: those begin from 0
+  eachFigure(Begin());
+  s_found.begin(wifidrive::runId(), s_startedWifi ? 0 : findsNow());
+  s_surveyed = s_scanned = false;
   s_startedAt = millis();
   s_on = true;
   logs.add(LOG_INFO, "drive mode on");
@@ -106,21 +122,26 @@ static void stop() {
   Summary& m = s_last;
   m = Summary();
   m.secs = (millis() - s_startedAt) / 1000;
-  const Base d = onThisDrive();
-  m.distM = d.distM; m.movingS = d.movingS;
-  m.stops = d.stops; m.answered = d.answered; m.newRep = d.newRep;
-  m.wifi = d.wifi; m.open = d.open; m.bt = d.bt; m.rows = d.rows;
-  for (uint8_t g = 1; g < watchcore::G_COUNT; g++) m.watch[g] = watch::count(g) - s_watch0[g];
-  m.cams = flockhunt::alertsGiven() - s_alerts0 + m.watch[watchcore::G_SURVEIL];   // passed on the map + heard
-  m.following = watch::following();
-  strlcpy(m.watchLog, watch::logPath(), sizeof m.watchLog);
-  strlcpy(m.trip, deck::tripGpx(), sizeof m.trip);
-  strlcpy(m.wd, wardrive::logPath(), sizeof m.wd);
-  strlcpy(m.wigle, wifidrive::logPath(), sizeof m.wigle);
+  feed();
+  m.surveyUsed = s_surveyed;
+  m.wirelessUsed = s_scanned;
+  m.distM = s_fig.distM.value(); m.movingS = s_fig.movingS.value();
+  m.stops = s_fig.stops.value(); m.answered = s_fig.answered.value(); m.newRep = s_fig.newRep.value();
+  m.wifi = s_fig.wifi.value(); m.open = s_fig.open.value(); m.bt = s_fig.bt.value(); m.rows = s_fig.rows.value();
+  for (uint8_t g = 1; g < watchcore::G_COUNT; g++) m.watch[g] = watch::driveCount(g);
+  m.cams = flockhunt::camerasPassed();
+  m.camMap = flockhunt::mappedCount() > 0;
+  m.following = watch::driveFollowing();
+  strlcpy(m.missing, needs::missing(needs::GPS | needs::SD_CARD).c_str(), sizeof m.missing);
+  // only the files this drive put something in
+  if (watch::driveLogged()) strlcpy(m.watchLog, watch::logPath(), sizeof m.watchLog);
+  if (deck::tripGpxPoints()) strlcpy(m.trip, deck::tripGpx(), sizeof m.trip);
+  if (m.stops) strlcpy(m.wd, wardrive::logPath(), sizeof m.wd);
+  if (m.rows) strlcpy(m.wigle, wifidrive::logPath(), sizeof m.wigle);
   if (s_startedTrip) deck::tripSet(false);
   if (s_startedWd) wardrive::setRunning(false);
   if (s_startedWifi) wifidrive::setRunning(false);
-  if (s_raisedAlerts) flockhunt::setAlerts(false);
+  flockhunt::driveAlerts(false);
   s_on = false;
   logs.add(LOG_INFO, "drive mode off: %.0f m, %lu stops, %lu wifi, %lu bt", m.distM, (unsigned long)m.stops,
            (unsigned long)m.wifi, (unsigned long)m.bt);
@@ -143,6 +164,9 @@ static void watchLines(std::vector<String>& out, const uint32_t* n, uint16_t fol
 static void fill(tooldraw::DriveModel& m, tooldraw::DriveModel::Page page) {
   const uint8_t want = needs::GPS | needs::SD_CARD;
   m.page = page;
+#if RM_SYSTEM_UI
+  m.illustration=rmui::tripArt;
+#endif
   m.needsMet = needs::met(want);
   strlcpy(m.needs, needs::missing(want).c_str(), sizeof m.needs);   // shown only when something is missing
   if (page == tooldraw::DriveModel::SUMMARY) {
@@ -152,8 +176,10 @@ static void fill(tooldraw::DriveModel& m, tooldraw::DriveModel::Page page) {
     strlcpy(m.dist, dist(s.distM).c_str(), sizeof m.dist);
     m.stops = s.stops; m.answered = s.answered; m.newRep = s.newRep;
     m.wifi = s.wifi; m.open = s.open; m.bt = s.bt; m.cams = s.cams;
-    m.meshOn = m.wifiOn = true;
-    m.camMap = flockhunt::mappedCount() > 0;
+    m.meshOn = s.surveyUsed;
+    m.wifiOn = s.wirelessUsed;
+    m.canReview = reviewAvailable();
+    m.camMap = s.camMap;
     std::vector<String> w;
     watchLines(w, s.watch, 0);
     strlcpy(m.watch, w.back().c_str() + 7, sizeof m.watch);     // past "watch  "
@@ -162,8 +188,8 @@ static void fill(tooldraw::DriveModel& m, tooldraw::DriveModel::Page page) {
       if (path[0] && m.nFiles < 5) snprintf(m.files[m.nFiles++], sizeof m.files[0], "%s  %s", tag, fileOf(path).c_str());
     };
     file("track", s.trip); file("mesh ", s.wd); file("wigle", s.wigle); file("watch", s.watchLog);
-    if (s.wigle[0] && m.nFiles < 5) strlcpy(m.files[m.nFiles++], "#press: see them; upload wigle at wigle.net", sizeof m.files[0]);
-    if (!m.nFiles) snprintf(m.needs, sizeof m.needs, "nothing (%s)", needs::sdShort());
+    if (s.wigle[0] && m.canReview && m.nFiles < 5) strlcpy(m.files[m.nFiles++], "#press: see them; upload wigle at wigle.net", sizeof m.files[0]);
+    if (!m.nFiles) strlcpy(m.needs, s.missing[0] ? s.missing : "Nothing was logged on this drive", sizeof m.needs);
     return;
   }
   if (page == tooldraw::DriveModel::IDLE) {
@@ -175,21 +201,20 @@ static void fill(tooldraw::DriveModel& m, tooldraw::DriveModel::Page page) {
     return;
   }
   strlcpy(m.time, hms((millis() - s_startedAt) / 1000).c_str(), sizeof m.time);
-  const Base d = onThisDrive();
-  strlcpy(m.moving, hms(d.movingS).c_str(), sizeof m.moving);
-  strlcpy(m.dist, dist(d.distM).c_str(), sizeof m.dist);
+  strlcpy(m.moving, hms(s_fig.movingS.value()).c_str(), sizeof m.moving);
+  strlcpy(m.dist, dist(s_fig.distM.value()).c_str(), sizeof m.dist);
   m.meshOn = wardrive::running();
-  m.stops = d.stops; m.answered = d.answered; m.newRep = d.newRep;
+  m.stops = s_fig.stops.value(); m.answered = s_fig.answered.value(); m.newRep = s_fig.newRep.value();
   m.wifiOn = wifidrive::running();
-  m.wifi = d.wifi; m.open = d.open; m.bt = d.bt;
+  m.wifi = s_fig.wifi.value(); m.open = s_fig.open.value(); m.bt = s_fig.bt.value();
   m.camMap = flockhunt::mappedCount() > 0;
   uint32_t wn[watchcore::G_COUNT] = {};
-  for (uint8_t g = 1; g < watchcore::G_COUNT; g++) wn[g] = watch::count(g) - s_watch0[g];
-  m.cams = flockhunt::alertsGiven() - s_alerts0 + wn[watchcore::G_SURVEIL];
+  for (uint8_t g = 1; g < watchcore::G_COUNT; g++) wn[g] = watch::driveCount(g);
+  m.cams = flockhunt::camerasPassed();
   std::vector<String> w;
   watchLines(w, wn, 0);
   strlcpy(m.watch, w.back().c_str() + 7, sizeof m.watch);
-  m.following = watch::following();
+  m.following = watch::driveFollowing();
   strlcpy(m.skipped, s_skipped, sizeof m.skipped);
   m.phase = millis() / 1000.0f;
 }
@@ -197,27 +222,40 @@ static void fill(tooldraw::DriveModel& m, tooldraw::DriveModel::Page page) {
 class SummaryView : public View {
 public:
   void draw(Canvas& g) override {
-    drawHeader(g, "Drive summary", wifidrive::sessionFinds() ? "press: what was found" : "");
+    drawHeader(g, "Drive summary", reviewAvailable() ? "press: what was found" : "");
     tooldraw::DriveModel m;
     fill(m, tooldraw::DriveModel::SUMMARY);
     tooldraw::drive(g, nav.theme(), m);
   }
   // Every network and device the drive heard, on the device (no need to take the card out, and
   // it works with no GPS fix too).
-  void press() override { finds::open(wifidrive::sessionFinds(), "Found on the drive"); }
+  void press() override {
+#if RM_SYSTEM_UI
+    if (rabbitScene(nav.theme().scene) && !reviewAvailable()) { nav.pop(); return; }
+#endif
+    if (!reviewAvailable()) { nav.toast("nothing from this drive is in memory: its log is on the sd card", 3000); return; }
+    finds::open(wifidrive::sessionFinds(), "Found on the drive", s_found.from, s_found.to);
+  }
   void key(char k) override { if (k == 'v' || k == 'V') press(); }
+#if RM_SYSTEM_UI && BOARD_HAS_TOUCH
+  bool touch(const TouchEvent& e) override {
+    if (e.type != TouchEvent::Tap || !rabbitScene(nav.theme().scene) || !rmtools::tripHit(e.x, e.y)) return false;
+    press();
+    return true;
+  }
+#endif
   bool coasts() override { return false; }
 };
 static void showSummary() { nav.push(new SummaryView()); }
 
 String tileText() {
   if (!s_on) return s_last.secs ? String("last ") + dist(s_last.distM) : String("start a drive");
-  return dist(onThisDrive().distM) + " " + hms((millis() - s_startedAt) / 1000);
+  return dist(s_fig.distM.value()) + " " + hms((millis() - s_startedAt) / 1000);
 }
 
 bool tripLabel(char* distance, size_t n, char* elapsed, size_t len) {
   if (!s_on && !s_last.secs) return false;
-  deckcore::distText(distance, n, s_on ? onThisDrive().distM : s_last.distM, ui_settings.miles);
+  deckcore::distText(distance, n, s_on ? s_fig.distM.value() : s_last.distM, ui_settings.miles);
   strlcpy(elapsed, hms(s_on ? (millis() - s_startedAt) / 1000 : s_last.secs).c_str(), len);
   return true;
 }
@@ -233,13 +271,24 @@ public:
   }
   void press() override {
     if (s_on) { stop(); showSummary(); }
-    else { start(); nav.toast(flockhunt::mappedCount() ? "drive mode on" : "drive mode on: no camera map, only cameras heard count", 3000); }
+    else {
+      start();
+      if (s_skipped[0]) nav.toast((String("on, without ") + s_skipped).c_str(), 4000);
+      else nav.toast(flockhunt::mappedCount() ? "drive mode on" : "drive mode on: no camera map, so no camera warnings", 3000);
+    }
     dirty = true;
   }
   // c: get the camera map (before a drive: the drive's WiFi + BT log needs the same radio).
   void key(char k) override {
     if ((k == 'c' || k == 'C') && !s_on) { flockhunt::updateMap(); dirty = true; }
   }
+#if RM_SYSTEM_UI && BOARD_HAS_TOUCH
+  bool touch(const TouchEvent& e) override {
+    if (e.type != TouchEvent::Tap || !rabbitScene(nav.theme().scene) || !rmtools::tripHit(e.x, e.y)) return false;
+    press();
+    return true;
+  }
+#endif
   bool coasts() override { return false; }
 private:
   uint32_t _at = 0;

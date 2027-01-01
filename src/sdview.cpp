@@ -25,6 +25,7 @@ static const Folder FOLDERS[] = {
   {"/rabbit/alpr", "camera map"},
   {"/inw/range", "range tests"},
   {"/inw/trail", "breadcrumb trails"},
+  {"/rabbit/ringtones", "ringtones"},
   {"/screenshots", "screenshots"},
 };
 

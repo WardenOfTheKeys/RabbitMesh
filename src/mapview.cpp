@@ -8,6 +8,7 @@
 #include "rabbitmesh_ui.h"
 #include "fieldtools.h"
 #include "wardrive.h"   // RabbitMesh: the coverage overlay
+#include "spots.h"
 #include "watch.h"      // RabbitMesh: where Watch found things
 #include "flock.h"      // RabbitMesh: mapped plate readers
 #include "mapsym.h"
@@ -572,6 +573,13 @@ public:
         mapsym::mappedCamera(c.g, c.t, x, y, dir);
         if (c.hits && c.hits->size() < 400) c.hits->push_back({(int16_t)x, (int16_t)y, FIND_CAMERA, 1, false, idx, la, lo});
       }, &c);
+      // what you've seen for yourself and confirmed: always there, heard just now or not
+      spots::eachConfirmed([](void* v, float la, float lo, bool sound) {
+        Ctx& c = *(Ctx*)v;
+        const int x = scrX(c.p, lo), y = scrY(c.p, la);
+        if (x < -12 || x > L::W + 12 || y < MAP_Y - 12 || y > L::H + 12) return;
+        mapsym::find(c.g, c.t, x, y, sound ? 7 : 1, false);
+      }, &c);
       watch::eachPlace([](void* v, float la, float lo, uint8_t gr, bool fol, int item, int k) {
         Ctx& c = *(Ctx*)v;
         const int x = scrX(c.p, lo), y = scrY(c.p, la);
@@ -666,6 +674,14 @@ public:
       g.drawFastVLine(10 + px, y - 4, 5, t.white);
       g.setTextColor(t.white, t.bg);
       g.drawString(label, 14 + px, y - 12);
+    }
+    if (any && ui_settings.tileSource != 2) {      // the map is theirs: their licence asks for the name on it
+      const auto* f = g.getFont();
+      g.setFont(&fonts::Font0);
+      g.fillRect(8, L::H - 36, 108, 11, t.bg);
+      g.setTextColor(t.txt, t.bg);
+      g.drawString("(c) OpenStreetMap", 11, L::H - 34);
+      g.setFont(f);
     }
     if (_fsrc >= 0) {                  // a find picked: what it is, in its group's colour
       // with what a tap on it does, when that fits too

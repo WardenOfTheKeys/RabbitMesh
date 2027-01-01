@@ -48,7 +48,7 @@ public:
       const int16_t v = mono[i];
       if (abs(v) > peak) peak = abs(v);
       if (_prev < 0 && v >= 0) {
-        if (_lastCross >= 0 && _n - _lastCross > 4) { sum += (int32_t)(_n - _lastCross); periods++; }
+        if (_lastCross >= 0 && _n - _lastCross > 3) { sum += (int32_t)(_n - _lastCross); periods++; }
         _lastCross = _n;
       }
       _prev = v;

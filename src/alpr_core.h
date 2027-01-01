@@ -38,7 +38,7 @@ enum Brand : uint8_t { B_UNKNOWN = 0, B_FLOCK, B_MOTOROLA, B_GENETEC, B_AXIS, B_
                        B_MORE };   // B_MORE + i: MORE_BRANDS[i]
 // The other makers the DeFlock map names more than a few dozen times (checked against its data).
 struct MoreBrand { const char* key; const char* name; };
-constexpr MoreBrand MORE_BRANDS[] = {{"vigilant", "Vigilant"}, {"avigilon", "Avigilon"}, {"verkada", "Verkada"}, {"platesmart", "PlateSmart"}, {"neology", "Neology"}, {"ubicquia", "Ubicquia"}, {"ekin", "Ekin"}, {"ndi recognition", "NDI"}, {"turing", "Turing"}, {"mav (", "Mav"}, {"redspeed", "Redspeed"}, {"liveview", "LiveView"}, {"uniview", "Uniview"}, {"insight lpr", "Insight LPR"}, {"bosch", "Bosch"}, {"costar", "CoStar"}, {"kapsch", "Kapsch"}, {"packetalk", "Packetalk"}, {"hanwha", "Hanwha"}, {"pelco", "Pelco"}, {"mobotix", "Mobotix"}};
+constexpr MoreBrand MORE_BRANDS[] = {{"vigilant", "Vigilant"}, {"avigilon", "Avigilon"}, {"verkada", "Verkada"}, {"platesmart", "PlateSmart"}, {"neology", "Neology"}, {"ubicquia", "Ubicquia"}, {"ekin", "Ekin"}, {"ndi recognition", "NDI"}, {"turing", "Turing"}, {"mav (", "Mav"}, {"redspeed", "Redspeed"}, {"liveview", "LiveView"}, {"uniview", "Uniview"}, {"insight lpr", "Insight LPR"}, {"bosch", "Bosch"}, {"costar", "CoStar"}, {"kapsch", "Kapsch"}, {"packetalk", "Packetalk"}, {"hanwha", "Hanwha"}, {"pelco", "Pelco"}, {"mobotix", "Mobotix"}, {"soundvue", "SoundVue noise"}};
 constexpr uint8_t MORE_N = sizeof(MORE_BRANDS) / sizeof(MORE_BRANDS[0]);
 inline uint8_t brandCode(const char* s) {
   if (!s || !*s) return B_UNKNOWN;
@@ -337,10 +337,27 @@ inline Near nearestFast(const Record* r, size_t n, double lat, double lon) {
 }
 
 // "Confirmed": the radio heard a camera signature while a mapped one was this close.
-constexpr double CONFIRM_M = 150;
 // Approach alert distance, and how long before the same camera alerts again.
 constexpr double ALERT_M = 300;
 constexpr uint32_t REALERT_S = 600;
+
+// The mapped cameras passed since begin(): each once, however often it's gone by or warned about.
+// (Two on one pole facing two ways are two.) Past the room for them, it stops at CAP.
+struct Passed {
+  static constexpr int CAP = 1024;
+  struct One { float lat, lon; int16_t dir; };
+  One* a = nullptr;                                  // room for CAP, given by the caller
+  int n = 0;
+  void begin(One* room) { a = room; n = 0; }
+  void see(const Record* r, size_t count, double lat, double lon) {
+    for (size_t i = 0; a && i < count; i++) {
+      if (fabs(r[i].lat - lat) > 0.004 || metres(lat, lon, r[i].lat, r[i].lon) > ALERT_M) continue;
+      bool had = false;
+      for (int k = 0; k < n && !had; k++) had = a[k].lat == r[i].lat && a[k].lon == r[i].lon && a[k].dir == r[i].dir;
+      if (!had && n < CAP) a[n++] = {r[i].lat, r[i].lon, (int16_t)r[i].dir};
+    }
+  }
+};
 
 // Radius filter for the T-Deck's download (the script can keep everything).
 inline bool within(const Record& r, double lat, double lon, double radiusKm) {

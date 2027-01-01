@@ -8,6 +8,7 @@
 #pragma once
 #include <stdint.h>
 #include <math.h>
+#include <string.h>
 
 namespace foxcore {
 
@@ -170,5 +171,78 @@ inline const char* compass8(float deg) {
   static const char* P[] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
   return P[(int)(fmodf(deg + 22.5f + 360.0f, 360.0f) / 45.0f) % 8];
 }
+
+// ---- listening for one WiFi transmitter ------------------------------------------------------------
+// A camera's probes, a body camera or a drone isn't a network a scan can list, so the fox hunt
+// listens for its frames instead. Which channel to be on: where it was last heard, for as long as it
+// keeps being heard; then round all of them, coming back to that one every other step, until it
+// turns up (many of these change channel themselves).
+struct Chase {
+  static constexpr uint32_t HOLD_MS = 4000, STEP_MS = 300;
+  static constexpr uint8_t CHANNELS = 13;
+  uint8_t home = 0, now = 1, step = 0;
+  uint32_t heardAt = 0, stepAt = 0;
+  void start(uint8_t ch, uint32_t t) { home = ch >= 1 && ch <= CHANNELS ? ch : 0; now = home ? home : 1; heardAt = t; stepAt = t; step = 0; }
+  void heard(uint8_t ch, uint32_t t) { if (ch >= 1 && ch <= CHANNELS) home = now = ch; heardAt = t; step = 0; }
+  bool looking(uint32_t t) const { return !home || t - heardAt >= HOLD_MS; }
+  void look(uint32_t t) { heardAt = t - HOLD_MS; }       // go round them now
+  // The channel to be on; true when it's a new one.
+  bool tick(uint32_t t) {
+    if (!looking(t)) { if (now == home) return false; now = home; stepAt = t; return true; }
+    if (t - stepAt < STEP_MS) return false;
+    stepAt = t;
+    static const uint8_t ORDER[CHANNELS] = {1, 6, 11, 2, 7, 3, 8, 4, 9, 5, 10, 12, 13};
+    const uint8_t was = now;
+    now = home && (step & 1) ? home : ORDER[(home ? step / 2 : step) % CHANNELS];
+    step++;
+    return now != was;
+  }
+};
+// Frames come in bunches (ten a second, or a burst and nothing): their average, once in a while.
+struct Bunch {
+  float sum = 0;
+  uint16_t n = 0;
+  void add(float v) { sum += v; n++; }
+  bool take(float& out) { if (!n) return false; out = sum / n; sum = 0; n = 0; return true; }
+};
+
+// ---- a tag that changes its address ------------------------------------------------------------------
+// AirTags, SmartTags, Find Hub tags and some drones get a new Bluetooth address now and then, and the
+// one being followed goes quiet for good. If exactly one of the same kind then turns up that wasn't
+// there before, it's taken to be it, and the screen says so. Two or more: no guessing, you pick.
+struct Rebind {
+  static constexpr int KNOWN = 24;
+  static constexpr uint8_t LOST = 12;                    // listens in a row without it (about a second each)
+  uint8_t known[KNOWN][6];                               // others of its kind, heard while it was still there
+  int nKnown = 0, next = 0;
+  uint8_t missed = 0;
+  uint8_t cand[6];
+  int nCand = 0;                                         // new ones since it went quiet
+  void clear() { nKnown = next = nCand = 0; missed = 0; }
+  bool isKnown(const uint8_t* m) const { for (int i = 0; i < nKnown; i++) if (!memcmp(known[i], m, 6)) return true; return false; }
+  void know(const uint8_t* m) {
+    if (isKnown(m)) return;
+    memcpy(known[next], m, 6);
+    next = (next + 1) % KNOWN;
+    if (nKnown < KNOWN) nKnown++;
+  }
+  enum Say : uint8_t { HEARD = 0, WAIT, MOVED, MANY, GONE };
+  // One listen's result: was it heard, and the others of its kind (addresses, n of them). MOVED: cand is its new address.
+  Say listen(bool heard, const uint8_t (*others)[6], int n) {
+    if (heard) {
+      missed = 0; nCand = 0;
+      for (int i = 0; i < n; i++) know(others[i]);
+      return HEARD;
+    }
+    if (missed < 250) missed++;
+    for (int i = 0; i < n; i++) {
+      if (isKnown(others[i])) continue;
+      if (!nCand) { memcpy(cand, others[i], 6); nCand = 1; }
+      else if (nCand == 1 && memcmp(cand, others[i], 6)) nCand = 2;
+    }
+    if (missed < LOST) return WAIT;
+    return nCand == 1 ? MOVED : nCand > 1 ? MANY : GONE;
+  }
+};
 
 }  // namespace foxcore

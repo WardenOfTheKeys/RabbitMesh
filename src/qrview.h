@@ -32,6 +32,7 @@ inline String contactLink() {
 
 class QrView : public View {
 public:
+  bool everyday() override { return true; }
   explicit QrView(const String& link) : _link(link) {}
   void draw(Canvas& g) override {
     const Theme& t = nav.theme();

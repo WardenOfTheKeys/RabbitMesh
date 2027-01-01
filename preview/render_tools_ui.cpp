@@ -91,11 +91,11 @@ static void pages(){
   strcpy(d.watch,"2 cameras, 14 trackers, 1 drone");
   prepare();tooldraw::drive(g,theme,d);save("drive");
   tooldraw::WatchModel w;
-  w.n[1]=2;w.n[2]=14;w.n[4]=1;w.n[5]=1;w.following=1;w.nRows=4;
+  w.n[1]=2;w.n[7]=1;w.n[2]=14;w.n[4]=1;w.n[5]=1;w.following=1;w.nRows=4;
   w.live=true;strcpy(w.source,"Listening");
-  const char* types[]={"AirTag","Camera","Tile","Drone"};
-  const char* info[]={"Unknown tracker","Roadside","Keyring","Remote ID"};
-  int groups[]={2,1,2,5};
+  const char* types[]={"AirTag","Possible gunshot sensor","Possible Axon gear","Drone"};
+  const char* info[]={"Unknown tracker","Raven","Axon","Remote ID"};
+  int groups[]={2,7,1,5};
   for(int j=0;j<4;j++){
     auto&r=w.rows[j];strcpy(r.kind,types[j]);strcpy(r.sub,info[j]);
     r.group=groups[j];r.agoS=3+j*7;r.follow=j==0;r.rssi=-50-9*j;
@@ -213,24 +213,33 @@ static void instruments(){
   every("skim-here",[&]{tooldraw::skimmer(g,theme,s);});
   s.sel=5;s.rows[0].close=1;prepare();tooldraw::skimmer(g,theme,s);save("skim-near");s.sel=0;s.rows[0].close=0;
   s=tooldraw::SkimModel{};s.listening=false;prepare();tooldraw::skimmer(g,theme,s);save("skim-off");
+  s=tooldraw::SkimModel{};s.listening=false;strcpy(s.why,"the wardrive isn't scanning bluetooth");prepare();tooldraw::skimmer(g,theme,s);save("skim-wardrive");
+  s=tooldraw::SkimModel{};s.secs=41;s.n=1;s.rows[0].rssi=-50;s.rows[0].close=1;s.rows[0].weak=true;strcpy(s.rows[0].name,"unnamed serial radio");prepare();tooldraw::skimmer(g,theme,s);save("skim-gadget");
   // flock cameras
   tooldraw::FlockModel f;strcpy(f.near1,"no camera map: menu > update camera map");
   prepare();assert(tooldraw::flock(g,theme,f)==-1);save("cams-off");
   f.listening=f.wifi=true;f.ch=6;prepare();assert(tooldraw::flock(g,theme,f)==-1);save("cams-wait");
-  f.heard=23;f.camLike=2;f.target=true;strcpy(f.what,"Flock camera: probe request");f.level=2;
+  f.heard=23;f.camLike=2;f.target=true;strcpy(f.what,"Flock camera signature");f.level=2;
   strcpy(f.mac,"xx:xx:xx:4f:a1:07");f.dbm=-71;f.agoS=2;f.strength=.58f;f.vLevel=2;f.mapped=1204;
-  strcpy(f.verdict,"CONFIRMED: mapped camera 40 m away");strcpy(f.near1,"nearest 0.3 km NE: Flock Safety");
+  strcpy(f.verdict,"heard 40 m from a mapped camera: it fits");strcpy(f.near1,"nearest 0.3 km NE: Flock Safety");
   strcpy(f.near2,"faces SW   Town of Example Police");
   foxcore::Gradient gr;foxcore::SmoothBearing sm;uint32_t now=0;walk(gr,now);
   every("cams",[&]{int y=tooldraw::flock(g,theme,f);assert(y==110);g.setFont(&fonts::Font2);
     dirdraw::draw(g,theme,10,y,312,gr,sm,true,true,now);});
-  f.level=1;f.vLevel=1;f.ble=true;f.wifi=false;strcpy(f.verdict,"not on the map: worth adding to OpenStreetMap");
+  f.level=0;f.vLevel=0;f.wifi=true;strcpy(f.what,"Silicon Labs radio, as in gadgets");strcpy(f.verdict,"a mapped camera is 140 m off: could be it");
+  every("cams-weak",[&]{tooldraw::flock(g,theme,f);});
+  f.level=1;f.vLevel=1;f.ble=true;f.wifi=false;strcpy(f.what,"possible Flock battery pack");strcpy(f.verdict,"not on the map: look, then add it to OSM");
   foxcore::Gradient none;foxcore::SmoothBearing sn;
   prepare();dirdraw::draw(g,theme,10,tooldraw::flock(g,theme,f),312,none,sn,false,true,now,7,21);save("cams-nogps");
   // the pointer under the fox hunt's meter
   tooldraw::FoxModel x;x.mode=2;strcpy(x.target,"CoffeeShop-Guest  ch 6");strcpy(x.pos,"2/9  </>");x.have=x.fresh=true;
   x.avg=-64;x.last=-62;x.peak=-58;x.level=.62f;x.peakLevel=.71f;x.trend=1;x.agoS=1;
   every("fox-way",[&]{int y=tooldraw::fox(g,theme,x);dirdraw::draw(g,theme,8,y,320,gr,sm,true,true,now);});
+  // what Watch sends it to: a camera it listens for, a drone with its own word, a tag that changed its address
+  strcpy(x.target,"Flock camera signature a107  ch 6");x.pos[0]=0;prepare();tooldraw::fox(g,theme,x);save("fox-camera");
+  x.have=x.fresh=false;strcpy(x.wait,"listening for it");strcpy(x.note,"listening on every channel for it");x.noteWarn=true;prepare();tooldraw::fox(g,theme,x);save("fox-looking");
+  x.have=x.fresh=true;x.noteWarn=false;strcpy(x.target,"TEST0SERIAL0001 0405  ch 6");strcpy(x.note,"it says: 346 m N, 60 m up");prepare();tooldraw::fox(g,theme,x);save("fox-drone");
+  x.mode=3;strcpy(x.target,"AirTag 0003");strcpy(x.note,"new address: likely the same one");prepare();tooldraw::fox(g,theme,x);save("fox-tag");
   // motion
   tooldraw::MotionModel m;using MM=tooldraw::MotionModel;
   strcpy(m.via,"home-net");m.fps=19.6f;m.rssi=-47;m.phase=.9f;

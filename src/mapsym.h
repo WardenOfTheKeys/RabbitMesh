@@ -47,6 +47,12 @@ inline void find(G& g, const Theme& t, int x, int y, uint8_t group, bool follow)
       g.fillCircle(x - 4, y - 4, 2, c); g.fillCircle(x + 4, y - 4, 2, c);
       g.fillCircle(x - 4, y + 4, 2, c); g.fillCircle(x + 4, y + 4, 2, c);
       break;
+    case 7:                                                   // sound sensor: a microphone on a stand
+      g.fillRoundRect(x - 4, y - 7, 9, 15, 3, k);
+      g.fillRoundRect(x - 2, y - 6, 5, 8, 2, c);
+      g.drawFastVLine(x, y + 3, 3, c);
+      g.drawFastHLine(x - 3, y + 6, 7, c);
+      break;
     default:
       g.fillCircle(x, y, 4, k);
       g.fillCircle(x, y, 3, c);
@@ -73,7 +79,7 @@ inline void mappedCamera(G& g, const Theme& t, int x, int y, int dir) {
 
 // The key, for a corner of the map or the Watch menu: one row of each.
 inline const char* groupWord(uint8_t group) {
-  static const char* const W[] = {"", "camera", "tracker", "room check", "hacking", "drone", "skimmer"};
+  static const char* const W[] = {"", "camera", "tracker", "room check", "hacking tool", "drone", "serial module"};
   return group < 7 ? W[group] : "";
 }
 

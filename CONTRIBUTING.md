@@ -1,6 +1,6 @@
 # Contributing to RabbitMesh
 
-RabbitMesh is MeshCore firmware for the LilyGo T-Deck, built on Squatch Mesh (vendored, GPL-3.0) and
+RabbitMesh is just-for-fun MeshCore firmware for the LilyGo T-Deck and the Elecrow ThinkNode M9, built on Squatch Mesh (vendored, GPL-3.0) and
 used by a local mesh group who install it from the GitHub releases. The point of the device is sending
 MeshCore messages; everything else (the Deck tools, wardriving, Watch) rides alongside and must never get
 in the way of that. Small, frequent releases are welcome.
@@ -26,7 +26,8 @@ Pull first (`git pull`): changes land on `main` from more than one machine.
   user presses install. RabbitMesh never updates from, or reports to, Squatch or WadaMesh (the bug
   reporter is off, the WadaMesh tile proxy is compiled out).
 - No personal details in requests the firmware makes. User-Agent: `RabbitMesh/<version> (LilyGo T-Deck)`.
-- Credit borrowed work (README credits, file headers) and keep its licence.
+- Credit borrowed work (CREDITS.md, file headers) and keep its licence. A new library also goes in
+  `licenses/LIBRARIES.txt`.
 - Don't label a device by a maker prefix that everyday gear shares (Liteon laptops are not cameras).
 - Commit messages describe the change; no tool or assistant attribution lines.
 - In shell scripts, no globbed `rm`; guard variables with `"${VAR:?}"`.
@@ -45,16 +46,14 @@ Pull first (`git pull`): changes land on `main` from more than one machine.
   update bin, its `.sig` and `SHA256SUMS.txt`.
 - With a T-Deck on USB: `pio run -e t-deck-rabbit -t upload` (hold the trackball while powering on for
   download mode); serial log at 115200 baud, `help` lists the serial commands.
-- Flash use is about 85% of the app slot: check the size before adding anything large.
+- Flash use is about 91% of the app slot: check the size before adding anything large.
 - The ESP32-S3 has Bluetooth LE only, no Classic.
 
 ## Open ideas
 
-1. Outbox: a DM that failed after its retries resends when the contact or a repeater is heard again.
-2. Channel messages typed with no repeater in range wait and send when one is heard.
-3. Quick-send a canned message from the Deck.
-4. Wardrive: keep sightings made during GPS dropouts (a truck cab) and place them along the route once
+1. Quick-send a canned message from the Deck.
+2. Wardrive: keep sightings made during GPS dropouts (a truck cab) and place them along the route once
    the fix returns.
-5. A "new networks" counter across all drives.
-6. WiGLE upload over WiFi (key entered on the device).
-7. Test Watch and the skimmer check on hardware.
+3. A "new networks" counter across all drives.
+4. WiGLE upload over WiFi (key entered on the device).
+5. Test Watch and the skimmer check on hardware.

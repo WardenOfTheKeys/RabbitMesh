@@ -10,17 +10,13 @@ esac
 mkdir -p "$out"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-cp src/{theme,themes,deck_type,deck_draw,deck_core,deck_ui,mecp_core,spectrum_core,touch,rabbitmesh_ui,rabbitmesh_face,rabbitmesh_face_draw,warren_art,warren_companion,warren_props,warren_player,warren_celebrations,rabbitmesh_messages,emoji_data}.h "$tmp/"
+cp src/{theme,themes,deck_type,deck_draw,deck_core,deck_ui,mecp_core,spectrum_core,touch,rabbitmesh_ui,rabbitmesh_face,rabbitmesh_face_draw,warren_art,warren_companion,warren_props,warren_player,warren_celebrations,rabbitmesh_messages,emoji_data,letters}.h "$tmp/"
 cp preview/mock/{display_config,audio_jingle,Arduino}.h "$tmp/"
-# Native font substitutes are for the host only. Clip at the LCD and
-# at the firmware clip rectangle including partially visible rows.
+# Native font substitutes are for the host only. The mock's drawPixel
+# clips at the LCD and at the firmware clip rectangle.
 sed -i.bak -e 's/Font6{6}/Font6{6}, DejaVu18{18}, DejaVu24{24}/' \
  -e '/class LovyanGFX {/i using IFont=fonts::Font;' \
- -e 's/if (x >= 0 && y >= 0 && x < W && y < H)/if (x >= cx0 \&\& y >= cy0 \&\& x < cx1 \&\& y < cy1)/' \
  -e '/static int advance(int font)/,/void drawString(const char\*/c\
-  int cx0=0,cy0=0,cx1=320,cy1=240;\
-  void setClipRect(int x,int y,int w,int h){cx0=max(0,x);cy0=max(0,y);cx1=min(320,x+w);cy1=min(240,y+h);}\
-  void clearClipRect(){setClipRect(0,0,320,240);}\
   uint16_t readPixel(int x,int y){return x<0||x>=320||y<0||y>=240?0:px[y*320+x];}\
   int fontHeight(){return font==24?28:font==18?22:font==4?26:font==0?9:16;}\
   int textWidth(const char* s);\

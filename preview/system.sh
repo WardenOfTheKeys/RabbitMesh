@@ -12,7 +12,7 @@ esac
 mkdir -p "$out"
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
-cp src/{deck_ui,deck_pages,deck_scopes,deck_front,deck_art,deck_type,deck_draw,deck_core,tool_draw,wardrive_core,theme,themes,mecp_core,spectrum_core,xp_core,holiday_core,warren_player,warren_companion,warren_celebrations,warren_props,warren_art,rabbitmesh_face,rabbitmesh_face_draw,rabbitmesh_ui,rabbitmesh_pages,rabbitmesh_splash,rabbitmesh_startup,build_tag}.h "$stage/"
+cp src/{deck_ui,deck_pages,deck_scopes,deck_front,deck_art,deck_type,deck_draw,deck_core,drive_core,tool_draw,wardrive_core,theme,themes,mecp_core,spectrum_core,xp_core,holiday_core,warren_player,warren_companion,warren_celebrations,warren_props,warren_art,rabbitmesh_face,rabbitmesh_face_draw,rabbitmesh_ui,rabbitmesh_pages,rabbitmesh_splash,rabbitmesh_startup,build_tag}.h "$stage/"
 cp preview/mock/{display_config,audio_jingle,Arduino}.h "$stage/"
 # Compile the lock view, speech timing, and wipe directly from this tree.
 # The hardware display, wall clock and event source are isolated by the host adapter.
@@ -34,6 +34,7 @@ echo '}' >> "$stage/talk.inc"
 sed -n '/^class LockView :/,/^};/p' src/home.cpp > "$stage/lock.inc"
 sed -n '/^inline float clamp01(/p;/^inline float easeInOut(/p;/^inline bool rowOk(/p;/^inline uint16_t sw(/p;/^inline void copySeg(/,/^}/p;/^inline void fillSeg(/,/^}/p' src/fx_internal.h > "$stage/strip.inc"
 sed -n '/^void reveal(Canvas/,/^}/p' src/fx_squatch.cpp > "$stage/reveal.inc"
+python3 preview/handheld_extract.py "$stage"
 flags=(-std=c++17 -O1 -DRABBITMESH=1 "-D$board=1" -include "src/$target/board_pins.h" -I"$stage")
 if [[ ${SANITIZE:-0} == 1 ]];then
   flags+=(-fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie -no-pie)

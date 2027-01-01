@@ -146,6 +146,10 @@ struct DriveModel {
   char skipped[72] = "";            // what couldn't start, and why
   char files[5][44] = {};           // the summary's saved files, "track  2026-..gpx"; "#..." in dim
   int nFiles = 0;
+  bool canReview=false;            // The session can outlast a failed file write.
+#if RM_TOOLS_UI
+  void (*illustration)(lgfx::LovyanGFX&,const Theme&,int,int,uint16_t)=nullptr;
+#endif
   char last[64] = "";               // IDLE: the last drive in a line
   float phase = 0;                  // for the pulsing dot
 };
@@ -233,7 +237,7 @@ inline void drive(G& g, const Theme& t, const DriveModel& m) {
   card(g, t, 12 + 2 * c4, y, c4, ch, "BLUETOOTH", m.wifiOn || sum ? a : "off", m.wifiOn || sum ? num(t) : t.dim, "",
        m.wifiOn || sum ? "devices" : "", t.dim);
   snprintf(a, sizeof a, "%lu", (unsigned long)m.cams);
-  card(g, t, 16 + 3 * c4, y, c4, ch, "CAMERAS", a, m.cams ? WARN : t.txt, "", m.camMap ? "passed/heard" : "no map",
+  card(g, t, 16 + 3 * c4, y, c4, ch, "CAMERAS", a, m.cams ? WARN : t.txt, "", m.camMap ? "passed" : "no map",
        m.camMap ? t.dim : WARN);
   y += ch + 4;
   // Watch
@@ -272,7 +276,7 @@ inline void drive(G& g, const Theme& t, const DriveModel& m) {
 
 // ---- Watch ------------------------------------------------------------------------------------
 // The groups, as watch_core.h numbers them: 1 surveillance, 2 trackers, 3 room checks (hidden
-// cameras and the like), 4 hacking gear, 5 drones, 6 skimmers.
+// cameras and the like), 4 hacking gear, 5 drones, 6 skimmers, 7 sound sensors.
 inline uint16_t groupColor(const Theme& t, uint8_t g) {
   switch (g) {                                    // fixed, so every theme tells them apart
     case 1: return rgb565(0xFF9A2E);              // surveillance: orange
@@ -281,6 +285,7 @@ inline uint16_t groupColor(const Theme& t, uint8_t g) {
     case 4: return BAD;                           // hacking: red
     case 5: return t.white;                       // drones
     case 6: return BAD;                           // skimmers
+    case 7: return rgb565(0xFFE05A);              // sound sensors: yellow
     default: return t.dim;
   }
 }
@@ -293,7 +298,7 @@ struct WatchRow {
   bool follow = false, mine = false;
 };
 struct WatchModel {
-  uint32_t n[7] = {};               // by group
+  uint32_t n[8] = {};               // by group
   uint16_t following = 0;
   char source[40] = "";             // "listening", "from the wardrive", "not listening"
   bool live = false;
@@ -308,11 +313,13 @@ inline void watchLive(G& g, const Theme& t, const WatchModel& m) {
 #endif
   char b[48];
   int y = BODY_Y + 3;
-  static const char* LBL[] = {"", "SURVEIL", "TRACKERS", "ROOM", "HACKING", "DRONES"};
-  const int cw = (W - 24) / 5;
-  for (int i = 1; i <= 5; i++) {
-    snprintf(b, sizeof b, "%lu", (unsigned long)m.n[i]);
-    stat(g, t, 4 + (i - 1) * (cw + 4), y, cw, 34, LBL[i], b, m.n[i] ? groupColor(t, i) : t.dim);
+  static const char* LBL[] = {"CAMERAS", "SOUND", "TRACKERS", "ROOM", "HACKING", "DRONES"};
+  static const uint8_t GR[] = {1, 7, 2, 3, 4, 5};
+  const int cw = (W - 28) / 6;
+  for (int i = 0; i < 6; i++) {
+    const uint32_t n = m.n[GR[i]];
+    snprintf(b, sizeof b, "%lu", (unsigned long)n);
+    stat(g, t, 4 + i * (cw + 4), y, cw, 34, LBL[i], b, n ? groupColor(t, GR[i]) : t.dim);
   }
   y += 38;
   if (m.following) {
@@ -321,7 +328,7 @@ inline void watchLive(G& g, const Theme& t, const WatchModel& m) {
     y += 24;
   }
   const int ph = H - 3 - y;
-  panel(g, t, 4, y, W - 8, ph, "AROUND YOU");
+  panel(g, t, 4, y, W - 8, ph, "LAST HEARD");
   g.setFont(&fonts::Font0);
   g.setTextColor(m.live ? t.green : t.dim, t.panel);
   g.drawString(m.source, W - 10 - g.textWidth(m.source), y + 4);
@@ -354,7 +361,8 @@ inline void watchLive(G& g, const Theme& t, const WatchModel& m) {
     if (r.follow) chip(g, t, W - 12 - right + 2, ry + 2, "FOLLOW", BAD, true);
     else {
       if (r.agoS < 100) snprintf(b, sizeof b, "%lus", (unsigned long)r.agoS);
-      else snprintf(b, sizeof b, "%lum", (unsigned long)(r.agoS / 60));
+      else if (r.agoS < 6000) snprintf(b, sizeof b, "%lum", (unsigned long)(r.agoS / 60));
+      else snprintf(b, sizeof b, "%luh", (unsigned long)(r.agoS / 3600));
       g.setTextColor(t.dim, bg);
       g.drawString(b, W - 34 - g.textWidth(b), ry + 5);
       bars(g, t, W - 28, ry + 3, r.rssi, c);
@@ -363,10 +371,11 @@ inline void watchLive(G& g, const Theme& t, const WatchModel& m) {
 }
 
 // ---- the skimmer check ----------------------------------------------------------------------
-struct SkimRow { int rssi = -100; uint8_t close = 0; char name[28] = ""; };   // close: 0 far, 1 near, 2 right here
+struct SkimRow { int rssi = -100; uint8_t close = 0; char name[28] = ""; bool weak = false; };   // close: 0 far, 1 near, 2 right here; weak: many gadgets have it too
 struct SkimModel {
   bool listening = true;
   uint32_t secs = 0;                // listening for
+  char why[44] = "Bluetooth won't start";   // when it isn't
   char dev[20] = "device";          // what to call this unit ("T-Deck", "ThinkNode M9")
   SkimRow rows[6];
   int n = 0, sel = 0;
@@ -379,14 +388,17 @@ inline void skimmer(G& g, const Theme& t, const SkimModel& m) {
 #endif
   char b[48], holdbuf[48];
   int y = BODY_Y + 3;
-  const uint8_t closest = m.n ? m.rows[0].close : 0;
+  uint8_t closest = 0;
+  bool gadget = false;
+  for (int i = 0; i < m.n; i++) { if (!m.rows[i].weak) closest = max(closest, m.rows[i].close); else if (m.rows[i].close) gadget = true; }
   const char *head, *l1, *l2 = "";
   uint16_t c;
-  if (!m.listening) { c = WARN; head = "CAN'T LISTEN"; l1 = "bluetooth won't start"; }
-  else if (m.n && closest == 2) { c = BAD; head = "DON'T USE IT"; l1 = "a serial module right at this spot"; l2 = "pay inside, and tell the staff"; }
-  else if (m.n && closest == 1) { c = WARN; head = "CHECK AROUND"; l1 = "a serial module nearby, not at this spot"; l2 = "check the other pumps or readers"; }
+  if (!m.listening) { c = WARN; head = "CAN'T LISTEN"; l1 = m.why; }
+  else if (closest == 2) { c = BAD; head = "CHECK THE READER"; l1 = "a serial module right at this spot"; l2 = "look for loose parts, or pay inside"; }
+  else if (closest == 1) { c = WARN; head = "CHECK AROUND"; l1 = "a serial module nearby, not at this spot"; l2 = "check the other pumps or readers"; }
   else if (m.secs < 20) { c = t.txt; head = "LISTENING"; snprintf(holdbuf, sizeof holdbuf, "hold the %s at the card reader", m.dev); l1 = holdbuf; }
-  else { c = GOOD; head = "LOOKS CLEAR"; l1 = "nothing suspicious heard here"; l2 = "classic-bt & cell skimmers can't be heard"; }
+  else if (gadget) { c = t.txt; head = "LIKELY A GADGET"; l1 = "a radio many gadgets have is near"; l2 = "look the reader over anyway"; }
+  else { c = t.txt; head = "NOTHING HEARD"; l1 = "no skimmer-type module heard here"; l2 = "not proof it's safe: many can't be heard"; }
   g.fillRoundRect(4, y, W - 8, 72, 4, mix(t.panel, c, 0.12f));
   g.drawRoundRect(4, y, W - 8, 72, 4, c);
   g.setFont(&fonts::Font4);
@@ -414,7 +426,7 @@ inline void skimmer(G& g, const Theme& t, const SkimModel& m) {
   if (!m.n) {
     g.setFont(&fonts::Font0);
     g.setTextColor(t.dim, t.panel);
-    const char* e = "none in the last 30 s";
+    const char* e = m.listening ? "none in the last 30 s" : "not listening";
     g.drawString(e, (W - g.textWidth(e)) / 2, ry + 14);
   }
   for (int k = 0; k < m.n && ry + 17 <= y + ph - 2; k++, ry += 18) {
@@ -447,14 +459,14 @@ struct FlockModel {
   char note[56] = "";               // not listening: why, or what to do
   bool target = false;              // something to follow
   char what[48] = "";               // "Flock camera (probe)"
-  uint8_t level = 0;                // 0 a maker match / riding with you, 1 likely, 2 camera-grade
+  uint8_t level = 0;                // 0 a maker match / riding with you, 1 possible, 2 the camera's own
   bool ble = false;
   char mac[18] = "";
   int dbm = 0;
   uint32_t agoS = 0;
   float strength = 0;
   char verdict[56] = "";
-  uint8_t vLevel = 0;               // 0 dim, 1 amber (worth mapping), 2 green (confirmed)
+  uint8_t vLevel = 0;               // 0 dim, 1 amber (worth mapping), 2 green (a mapped camera near)
   uint32_t mapped = 0;
   char near1[56] = "", near2[64] = "";
 };
@@ -942,7 +954,11 @@ struct FindsModel {
   int nRows = 0, sel = -1;          // sel: which of rows is picked
   char empty[48] = "";              // the list is empty: why
 };
+#if RM_TOOLS_UI
+constexpr int FINDS_ROW_Y=rmtools::resultTop, FINDS_ROW_H=rmtools::resultStep, FINDS_ROWS=5;
+#else
 inline constexpr int FINDS_ROW_Y = BODY_Y + 36, FINDS_ROW_H = 30, FINDS_ROWS = 5;
+#endif
 
 template <class G>
 inline void finds(G& g, const Theme& t, const FindsModel& m) {

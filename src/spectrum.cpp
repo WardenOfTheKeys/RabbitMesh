@@ -14,6 +14,7 @@
 #include "wardrive.h"
 #include "backlight.h"    // the board's Backlight and the idle dimmer (dimmer.idleFor, wake)
 #include "ui.h"
+#include "visit.h"
 #include "deck_draw.h"
 #include "deck_scopes.h"
 
@@ -33,7 +34,12 @@ static uint32_t s_viewAt = 0;                // millis the view last ticked
 static constexpr uint32_t TICK_BUDGET_US = 40000;   // sweep at most this long per loop pass
 static constexpr int SETTLE_US = 1500, READS = 6, READ_GAP_US = 400;
 
-bool ownsRadio() { return s_owns; }
+bool ownsRadio() {
+#if RM_SYSTEM_UI
+  if (visit::ownsRadio()) return true;       // on Meshtastic's channel: to the mesh it's the same
+#endif
+  return s_owns;
+}
 
 static float meshMHz() { return g_node ? g_node->prefs().freq : 910.525f; }
 
@@ -48,6 +54,10 @@ static bool acquire() {
     nav.toast(m, 3000);
     return false;
   }
+#if RM_SYSTEM_UI
+  visit::stepAside();
+#endif
+  if (!s_owns && ownsRadio()) { nav.toast("the radio is visiting Meshtastic"); return false; }
   if (wardrive::running() || field::rangeOn()) {
     nav.toast("stop the wardrive / range test first - they need the radio", 3000);
     return false;
@@ -65,7 +75,7 @@ static void release() {
   if (!s_owns) return;
   radio.standby();
   radio.calibrateImage(meshMHz());           // the sweep left it calibrated somewhere else
-  g_node->applyRadio();                      // frequency, bandwidth, SF, CR, power, gain
+  g_node->applyRadio(true);                  // frequency, bandwidth, SF, CR, power, gain
   radio.startReceive();                      // MeshCore's own (with preamble detect): receive again
   s_owns = false;                            // only now may the mesh touch the radio
   logs.add(LOG_INFO, "spectrum: radio handed back to the mesh");

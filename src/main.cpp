@@ -64,6 +64,12 @@ static Gestures   gestures;
 #include "history.h"
 #include "dataio.h"
 #include "fieldtools.h"
+#include "bunny.h"
+#include "meshtools.h"
+#include "visit.h"
+#include "spectrum.h"
+#include "rain.h"
+#include "ringtones.h"
 #include "mecp.h"         // RabbitMesh
 #include "rabbitmesh_pages.h"
 #include "netwifi.h"
@@ -903,7 +909,7 @@ enum class AlertKind : uint8_t { Msg, Dm, Mention };
 
 // open: what tapping its banner opens (touchscreens), usually its conversation.
 static void alert(const char* title, const char* text, AlertKind kind, bool silent = false,
-                  std::function<void()> open = nullptr) {
+                  std::function<void()> open = nullptr, const ConvKey& chat = ConvKey()) {
   const ThemeSpec& th = app::themeSpec();
   const Jingle* sound = kind == AlertKind::Dm ? th.dm : kind == AlertKind::Mention ? th.mention : th.msg;
   const VibePattern& vibe = kind == AlertKind::Dm ? th.vibeDm : kind == AlertKind::Mention ? th.vibeMention : th.vibeMsg;
@@ -912,9 +918,17 @@ static void alert(const char* title, const char* text, AlertKind kind, bool sile
   nav.banner(title, text, 4500, std::move(open), Nav::BANNER_URGENT);
   if (silent || quietHours()) return;
   if (ui_settings.vibrate) haptic.pattern(vibe.seq, vibe.n);
-  if (ui_settings.sound) jingle.play(sound);
+  // Its own ringtone, or the one picked for its kind; else the theme's sound.
+  const ringtones::Use use = kind == AlertKind::Dm ? ringtones::DIRECT : kind == AlertKind::Mention ? ringtones::MENTIONS : ringtones::MESSAGES;
+  if (ui_settings.sound && !(chat.valid() && ringtones::ring(chat, use))) jingle.play(sound);
   if (ui_settings.kbFlash) { keyboard.setBacklight(255); s_kbFlashUntil = millis() + 2500; }
   ext::alert();
+}
+// To everyone there: shown, without sound or lighting the screen (it can be a busy place). Just to you: as a direct message.
+void app::alertMeshtastic(const char* who, const char* text, bool direct, std::function<void()> open) {
+  char title[48];
+  snprintf(title, sizeof title, "Meshtastic: %s", who);
+  alert(title, text, direct ? AlertKind::Dm : AlertKind::Msg, !direct, std::move(open));
 }
 
 static void onNodeEvent(NodeEvent e, const void* arg) {
@@ -925,7 +939,12 @@ static void onNodeEvent(NodeEvent e, const void* arg) {
       const ConvKey k = ConvKey::contact(c->id.pub_key);
       HistMsg* m = history.last(k);
       if (!m) return;
+      if (e == NodeEvent::DirectMsg) meshtools::onDirectMessage(c->id.pub_key, m->text);   // RabbitMesh: an answer to a roll call, or one
       if (e == NodeEvent::DirectMsg && mecp::onDirectMessage(c->name, *m)) return;   // RabbitMesh: as on a channel, below
+      if (e == NodeEvent::DirectMsg) {
+        rain::onMessage(c->name);
+        if (bunny::onDirectMessage(c->id.pub_key, c->name, m->text)) return;           // its siren is its alert
+      }
       const bool open = g_openConv == k && !dimmer.asleep();
       if (open) { history.markRead(k); if (ui_settings.keyHaptics) haptic.tick(); return; }
       const bool room = e == NodeEvent::RoomMsg;
@@ -939,7 +958,7 @@ static void onNodeEvent(NodeEvent e, const void* arg) {
       uint8_t pub[PUB_KEY_SIZE];
       memcpy(pub, c->id.pub_key, sizeof(pub));
       alert(c->name, text, room ? AlertKind::Msg : AlertKind::Dm, mode == NM_SILENT,
-            [pub] { app::openThreadForContact(pub); });
+            [pub] { app::openThreadForContact(pub); }, k);
       break;
     }
     case NodeEvent::ChannelMsg: {
@@ -953,6 +972,7 @@ static void onNodeEvent(NodeEvent e, const void* arg) {
       if (ui_settings.ignoreOneChar && strlen(m->text) <= 1) { if (g_openConv == k) history.markRead(k); return; }
       if (g_openConv == k && !dimmer.asleep()) { history.markRead(k); return; }
       const bool mention = m->flags & HF_MENTION;
+      if (mention) rain::onMessage(m->sender);
       const uint8_t mode = notifyMode(k);
       if (mode == NM_MUTED) return;
       if (mode == NM_MENTIONS && !mention) return;
@@ -964,7 +984,7 @@ static void onNodeEvent(NodeEvent e, const void* arg) {
       snprintf(title, sizeof(title), "%s%s", ch.name, mention ? "  @you" : "");
       snprintf(text, sizeof(text), "%s: %s", m->sender, m->text);
       alert(title, text, mention ? AlertKind::Mention : AlertKind::Msg, mode == NM_SILENT,
-            [idx] { app::openThreadForChannel(idx); });
+            [idx] { app::openThreadForChannel(idx); }, k);
       break;
     }
     case NodeEvent::NewContact:
@@ -2822,7 +2842,7 @@ void setup() {
         strlcpy(g_node->prefs().node_name, s.c_str(), sizeof(g_node->prefs().node_name));
         g_node->savePrefsNow();
         g_node->advertZeroHop();
-      });
+      }, false, true);
     }
   }
   // Region, time zone and units, once: on top, so it comes before the name.
@@ -2906,6 +2926,7 @@ static void radioIrqWatch() {
 // ---- radio: what the chip itself says it is doing ------------------------------------------
 static void radioChipState(char* out, size_t n) {
   const unsigned dio1 = digitalRead(PIN_LORA_DIO1), busy = digitalRead(PIN_LORA_BUSY);
+  if (!s_radioOk) { snprintf(out, n, "%s dio1=%u busy=%u not started", radio_chip, dio1, busy); return; }
   if (strcmp(radio_chip, "SX1262")) {
     snprintf(out, n, "%s dio1=%u busy=%u rx=%d recv=%lu", radio_chip, dio1, busy,
              radio_driver.isInRecvMode() ? 1 : 0, (unsigned long)radio_driver.getPacketsRecv());
@@ -2978,6 +2999,9 @@ static void radioSetupAgain(const char* why) {
 //    starts receive again.
 static void radioDeafWatch() {
   if (!s_radioOk || !g_node || strcmp(radio_chip, "SX1262")) return;
+#if RM_SYSTEM_UI
+  if (visit::ownsRadio()) return;               // RabbitMesh: on Meshtastic's settings on purpose
+#endif
   const uint32_t now = millis();
   static uint32_t checkAt = 0, idleSince = 0, setupAt = 0, rxKickLoggedAt = 0;
   static uint8_t standbyReads = 0, wrongReads = 0;
@@ -3167,6 +3191,7 @@ void loop() {
       }
       const bool onLock = nav.top() && nav.top()->isLock();
       if (!onLock || te.type == TouchEvent::Swipe || te.type == TouchEvent::Tap || te.type == TouchEvent::Up) dimmer.note();
+      if (ringtones::ringing()) ringtones::hush();
       View* before = nav.top();
       nav.touch(te);
       // A lift sends Up, then Swipe. When the Up has already changed the screen (the
@@ -3224,6 +3249,9 @@ void loop() {
   if (dimmer.asleep() && (anyKey || detents)) { btnPress = true; press = false; nchars = 0; backspace = false; }
 #endif
 #endif
+
+  // A ringtone stops at the first press of anything, the screen lit or dark.
+  if ((detents || press || anyKey || btnTap || btnPress) && ringtones::ringing()) ringtones::hush();
 
   if (dimmer.asleep()) {
     // Screen off: only the side button wakes it. Keys and the wheel get pressed in
@@ -3548,13 +3576,18 @@ void loop() {
     const bool touching = false;
 #endif
     const bool foreground = !s_panelOff || backlight.fading() || nav.overlayActive() ||
-      s_kbFlashUntil || s_prefsDirtyAt || s_uiDirtyAt || field::wantsGps() || touching;
+      s_kbFlashUntil || s_prefsDirtyAt || s_uiDirtyAt || field::wantsGps() || touching || spectrum::ownsRadio() ||
+#if RM_SYSTEM_UI
+      visit::both();                             // listening to Meshtastic too: no naps
+#else
+      false;
+#endif
     power::sleepDiagnosticContext(touching ? SleepReason::Input : !s_panelOff ? SleepReason::Panel : backlight.fading() ? SleepReason::Fade :
       nav.overlayActive() ? SleepReason::Overlay : s_kbFlashUntil ? SleepReason::KeyboardEffect :
       s_prefsDirtyAt ? SleepReason::PrefsSave : s_uiDirtyAt ? SleepReason::UiSave :
       field::wantsGps() ? SleepReason::Field : SleepReason::Background);
     const uint8_t meshBlock = g_node ? g_node->radioSleepBlock() : 0;
-    const bool radioReceiving = radio_driver.isInRecvMode();
+    const bool radioReceiving = s_radioOk && radio_driver.isInRecvMode();   // on the M9 there is no driver until its radio has started
     power::sleepDiagnosticMeshContext(meshBlock == 1 ? SleepReason::MeshPoolInvalid :
       meshBlock == 2 ? SleepReason::MeshTxQueue : meshBlock == 3 ? SleepReason::MeshAllocated :
       SleepReason::RadioNotRx);
@@ -3584,5 +3617,9 @@ void loop() {
     slept = power::idleLightSleep(idle);
     if (storeHeld) inwStoreEndSleep();
   }
+#if RM_SYSTEM_UI
+  if (!slept) delay(idleDark && !visit::both() ? 30 : 2);
+#else
   if (!slept) delay(idleDark ? 30 : 2);
+#endif
 }

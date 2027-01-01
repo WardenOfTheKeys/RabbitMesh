@@ -14,7 +14,7 @@ enum : uint8_t { WAVE_SINE = 0, WAVE_SQUARE, WAVE_TRIANGLE, WAVE_CHIME, WAVE_JIN
 // freq 0 is a rest. slideTo, when set, glides the pitch there over the step.
 struct ToneStep {
   uint16_t freq, ms, slideTo;
-  constexpr ToneStep(uint16_t f, uint16_t m, uint16_t s = 0) : freq(f), ms(m), slideTo(s) {}
+  constexpr ToneStep(uint16_t f = 0, uint16_t m = 0, uint16_t s = 0) : freq(f), ms(m), slideTo(s) {}
 };
 
 struct Jingle {
@@ -36,11 +36,40 @@ public:
   // just as the lock screen came up. On core 1 the same start-up feeds it within 32 ms.
   // Ignored while one is already playing: two chimes at once is just noise.
   void play(const Jingle* j) {
-    if (!j || !_codec || !_codec->ok() || _busy || !_vol) return;
+    if (!j || !_codec || !_codec->ok() || !_vol) return;
+    if (_busy) { if (_small) playNow(j); return; }
+    _small = false;
     _busy = true;
     _j = j;
     if (xTaskCreatePinnedToCore(task, "jingle", 4096, this, 5, nullptr, 1) != pdPASS) { _busy = false; _fail = 1; }
   }
+
+  // A game's or a key's blip: anything else that wants to be heard (a message) cuts it off.
+  void playSmall(const Jingle* j) {
+    if (_busy) return;
+    play(j);
+    _small = _busy;
+  }
+
+  // For a siren: whatever is playing (a ringtone can last seconds) stops, and this plays at once.
+  void playNow(const Jingle* j) {
+    if (!j || !_codec || !_codec->ok() || !_vol) return;
+    portENTER_CRITICAL(&_mux);
+    const bool wait = _busy;
+    _small = false;
+    if (wait) { _next = j; _stop = true; }
+    portEXIT_CRITICAL(&_mux);
+    if (!wait) play(j);
+  }
+  // Cuts off j if that is what's playing or next (nullptr: anything).
+  void stop(const Jingle* j = nullptr) {
+    portENTER_CRITICAL(&_mux);
+    if (_busy && (!j || _next == j)) _next = nullptr;
+    if (_busy && (!j || _j == j)) _stop = true;
+    portEXIT_CRITICAL(&_mux);
+  }
+  // Is j playing, or about to? Its steps must stay as they are meanwhile.
+  bool isPlaying(const Jingle* j) const { return _busy && (_j == j || _next == j); }
 
   // Why the last sound didn't play (1: no task, 2: I2S wouldn't start), once,
   // for the log: a sound that fails is otherwise just silence.
@@ -52,12 +81,13 @@ private:
   static void task(void* arg) {
     JinglePlayer* p = (JinglePlayer*)arg;
     if (p->_amp) p->_amp(true);
+    for (;;) {
     if (p->_codec->start()) {
       p->_codec->setVolumePercent(p->_vol);
       p->_codec->setMute(false);
       p->tone({0, 60});                  // the amp needs a moment after power-up, or the first note is clipped
       p->_late = 0; p->_fed = millis();
-      for (uint8_t i = 0; i < p->_j->count; i++) p->tone(p->_j->steps[i]);
+      for (uint8_t i = 0; i < p->_j->count && !p->_stop; i++) p->tone(p->_j->steps[i]);
       // The speaker holds Es8311::QUEUE_MS of sound; fed later than that, it ran dry and
       // the tune had a hole in it. Say so, with how late: it is the only trace of one.
       const uint32_t late = p->_late;
@@ -66,8 +96,24 @@ private:
       if (late > Es8311::QUEUE_MS) Serial.printf("[jingle] %s had a gap: fed %lu ms late (the speaker holds %u ms)\n", p->_j->name, (unsigned long)late, (unsigned)Es8311::QUEUE_MS);
       else Serial.printf("[jingle] %s played through (latest feed %lu ms, the speaker holds %u ms)\n", p->_j->name, (unsigned long)late, (unsigned)Es8311::QUEUE_MS);
     } else p->_fail = 2;
-    if (p->_amp) p->_amp(false);
-    p->_busy = false;
+      // One asked for meanwhile (playNow) goes next. Asked and answered under the lock, so it
+      // can't arrive between this look and the end.
+      portENTER_CRITICAL(&p->_mux);
+      const Jingle* n = p->_next;
+      p->_next = nullptr; p->_stop = false;
+      if (n) p->_j = n; else if (!p->_amp) p->_busy = false;
+      portEXIT_CRITICAL(&p->_mux);
+      if (n) continue;
+      if (p->_amp) {
+        p->_amp(false);
+        portENTER_CRITICAL(&p->_mux);
+        n = p->_next; p->_next = nullptr; p->_stop = false;
+        if (n) p->_j = n; else p->_busy = false;
+        portEXIT_CRITICAL(&p->_mux);
+        if (n) { p->_amp(true); continue; }
+      }
+      break;
+    }
     vTaskDelete(nullptr);
   }
 
@@ -87,6 +133,7 @@ private:
     int16_t buf[128];
     int done = 0;
     while (done < total) {
+      if (_stop && s.freq) break;            // (the silence at the end still goes out)
       int n = 0;
       for (; n < 128 && done < total; n++, done++) {
         float amp = 0;
@@ -129,7 +176,10 @@ private:
   void (*_amp)(bool) = nullptr;
   volatile uint8_t _fail = 0;
   const Jingle* _j = nullptr;
-  volatile bool _busy = false;
+  const Jingle* volatile _next = nullptr;
+  volatile bool _busy = false, _stop = false;
+  bool _small = false;            // main loop only
+  portMUX_TYPE _mux = portMUX_INITIALIZER_UNLOCKED;
   uint8_t _vol = 60;
   float _phase = 0, _phase2 = 0, _phase3 = 0;
   uint32_t _noise = 12345;

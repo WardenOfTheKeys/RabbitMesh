@@ -280,7 +280,7 @@ static bool urgentIn(const char* sender, const char* where, const HistMsg& m) {
   dimmer.wake();
   nav.banner(title, w ? w + 2 : d.words, 20000, [] { openInbox(); }, Nav::BANNER_URGENT);
   haptic.buzz(3);
-  if (s_loud) { jingle.setVolume(100); jingle.play(&SIREN_J); s_sirenUp = true; }   // even when muted
+  if (s_loud) { jingle.setVolume(100); jingle.playNow(&SIREN_J); s_sirenUp = true; }   // even when muted
   return true;
 }
 
@@ -298,9 +298,10 @@ void open() {
   m->rebuild = [](MenuView& v) {
     v.action("inbox: decoded messages", [] { openInbox(); });
     v.header("write");
-    v.adjust("severity", []() -> String { return String(SEV[s_d.sev % NSEV]) + "  " + SEV_SUB[s_d.sev % NSEV]; }, [](int d) {
+    v.adjust("severity", []() -> String { return String(SEV[s_d.sev % NSEV]); }, [](int d) {
       s_d.sev = (uint8_t)constrain((int)s_d.sev - d, 0, NSEV - 1);       // turn up: more serious
     });
+    v.info("severity means", []() -> String { return String(SEV_SUB[s_d.sev % NSEV]); });     // too long to sit between - and +
     v.submenu("codes", [] { categories(); }, []() -> String {
       if (!s_d.ncodes) return String("pick");
       String s;

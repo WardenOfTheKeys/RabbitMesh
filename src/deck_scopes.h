@@ -117,14 +117,17 @@ template<class G> inline void pointer(G&g,const Theme&t,int x,int y,int w,C bg,b
 // ---- Skimmer check ------------------------------------------------------------------------------
 template<class G,class M> inline void skimPage(G&g,const Theme&t,const M&m){
   const Ink p(t);char a[64];
-  const uint8_t near=m.n?m.rows[0].close:0;
+  uint8_t near=0;bool gadget=false;          // what the named modules say; the weak ones only make a gadget
+  for(int i=0;i<m.n;i++){if(!m.rows[i].weak)near=hi(near,m.rows[i].close);else if(m.rows[i].close)gadget=true;}
   const bool waiting=m.listening && !near && m.secs<20;
-  C c=mint;
-  const char*head="LOOKS CLEAR",*l1="Nothing suspicious heard here",*l2="Can't hear classic BT or cell skimmers";
-  if(!m.listening){c=gold;head="CAN'T LISTEN";l1="Bluetooth won't start";l2="";}
-  else if(near==2){c=coral;head="DON'T USE IT";l1="A serial module right at this spot";l2="Pay inside, and tell the staff";}
+  const bool quiet=m.listening && !near && !waiting;
+  C c=blue;
+  const char*head="NOTHING HEARD",*l1="No skimmer-type module heard here",*l2="Not proof it's safe: many can't be heard";
+  if(!m.listening){c=gold;head="CAN'T LISTEN";l1=m.why;l2="";}
+  else if(near==2){c=coral;head="CHECK THE READER";l1="A serial module right at this spot";l2="Look for loose parts, or pay inside";}
   else if(near==1){c=gold;head="CHECK AROUND";l1="A serial module nearby, not at this spot";l2="Check the other pumps or readers";}
   else if(waiting){c=turquoise;head="LISTENING";snprintf(a,sizeof a,"Hold the %s to the reader",m.dev);l1=a;l2="";}
+  else if(gadget){head="LIKELY A GADGET";l1="A radio many gadgets have is near";l2="Look the reader over anyway";}
   char s[24];snprintf(s,sizeof s,"%lus",(unsigned long)m.secs);
   title(g,p,"Skimmer Check",Shield,c,m.listening?s:"OFF",m.listening?fog:gold);
   const C fill=mix(p.card,c,.13f);
@@ -137,7 +140,7 @@ template<class G,class M> inline void skimPage(G&g,const Theme&t,const M&m){
     g.fillTriangle(17+d,82,54-d,82,36,105-d-d/2,q);
   }
   if(waiting)for(int i=0;i<3;i++){const int h=6+6*i;g.fillRect(26+8*i,86-h,4,h,(int)(m.secs%4)>i?edge:mix(in,edge,.35f));}
-  else if(c==mint)for(int i=0;i<4;i++){g.drawLine(27,76+i,33,82+i,edge);g.drawLine(33,82+i,45,68+i,edge);}
+  else if(quiet)g.fillRect(28,76,17,5,edge);          // a dash, not a tick: silence proves nothing
   else{g.fillRect(34,64,5,17,edge);g.fillRect(34,85,5,5,edge);}
   banner(g,68,53,bannerWidth(head,4)<=238?4:3,head,mix(c,white,.18f),fill);
   type(g,68,82,240,Tag,l1,white,fill);
@@ -147,7 +150,7 @@ template<class G,class M> inline void skimPage(G&g,const Theme&t,const M&m){
   if(m.n){snprintf(s,sizeof s,"%d / %d",m.sel+1,m.n);type(g,240,125,70,Tag,s,fog,p.bg,Right);}
   else{
     box(g,5,139,310,75,p.card);
-    type(g,10,157,300,Head,"None in the last 30 s",white,p.card,Centre);
+    type(g,10,157,300,Head,m.listening?"None in the last 30 s":"Not listening",white,p.card,Centre);
     type(g,10,182,300,Text,"Hears Bluetooth serial modules and ESP hotspots",fog,p.card,Centre);
   }
   const int start=bound(m.sel-2,0,hi(0,m.n-3));
@@ -182,10 +185,10 @@ template<class G,class M> inline int camPage(G&g,const Theme&t,const M&m){
   if(!m.target){
     mark(g,153,88,Cam,m.listening?p.accent:fog,p.card);
     type(g,10,112,300,Head,m.listening?"Nothing heard yet":"Not listening",white,p.card,Centre);
-    type(g,10,133,300,Text,m.listening?"The strongest camera shows here":
+    type(g,10,133,300,Text,m.listening?"The best match shows here":
          keypad?"Center to listen for cameras":"Press to listen for cameras",fog,p.card,Centre);
   }else{
-    type(g,14,67,238,Head,Line(m.what),m.level==2?coral:m.level==1?gold:white,p.card);
+    type(g,14,length(Head,Line(m.what))<=238?67:69,238,length(Head,Line(m.what))<=238?Head:Tag,Line(m.what),m.level==2?coral:m.level==1?gold:white,p.card);
     chip(g,260,65,46,m.ble?"BT":"WIFI",m.ble?lilac:blue,p.card);
     snprintf(a,sizeof a,"%s    %lus ago",m.mac,(unsigned long)m.agoS);
     type(g,14,84,210,Text,a,fog,p.card);
@@ -201,7 +204,8 @@ template<class G,class M> inline int camPage(G&g,const Theme&t,const M&m){
   type(g,128,175,180,Text,"(c) OpenStreetMap, flock-you",fog,p.card,Right);
   nameLine(g,33,m.near2[0]?188:194,275,Tag,Line(m.near1),m.mapped?white:gold,p.card);
   if(m.near2[0])nameLine(g,33,202,275,Text,Line(m.near2),fog,p.card);
-  foot(g,p,m.listening?(keypad?"Center to stop listening":"Press to stop listening"):(keypad?"Center to listen":"Press to listen"));
+  foot(g,p,m.listening && m.target?(keypad?"Center: open this one":"Press: open this one"):
+           m.listening?(keypad?"Center to stop listening":"Press to stop listening"):(keypad?"Center to listen":"Press to listen"));
   return slot;
 }
 
@@ -335,9 +339,12 @@ template<class G,class M> inline void airPage(G&g,const Theme&t,const M&m){
   const int w=all>0?int(310*rx):0;
   if(w>6)box(g,5,207,w,8,turquoise);
   g.fillRect(9,223,8,8,turquoise);
-  snprintf(a,sizeof a,"Heard %.0f%%",all>0?rx*100:0.f);type(g,23,223,120,Tag,a,white,p.bg);
-  g.fillRect(150,223,8,8,lilac);
-  snprintf(a,sizeof a,"Sent by us %.0f%%",all>0?(1-rx)*100:0.f);type(g,164,223,146,Tag,a,white,p.bg);
+  snprintf(a,sizeof a,"Heard %.0f%%",all>0?rx*100:0.f);type(g,21,223,72,Tag,a,white,p.bg);
+  g.fillRect(96,223,8,8,lilac);
+  snprintf(a,sizeof a,"Ours %.0f%%",all>0?(1-rx)*100:0.f);type(g,108,223,72,Tag,a,white,p.bg);
+  // Who used it: Carrot hogs (meshtools.cpp), a tap or Center away.
+  panel(g,184,219,131,20,p.accent,p.active);toolIcon(g,187,221,3,rgb565(0xff9538));
+  type(g,205,225,107,Tag,keypad?"Who? Center":"Who used it?",p.accent,p.active,Centre);
 }
 
 // ---- Nearby radar: the list's rows and left edge are where RadarView::touch looks for them -------------

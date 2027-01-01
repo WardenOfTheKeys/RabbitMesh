@@ -35,6 +35,7 @@ namespace app {
   uint16_t batteryMv();
   bool     radioOk();
   const char* radioFault();       // why the radio is down, when radioOk() is false
+  void     alertMeshtastic(const char* who, const char* text, bool direct, std::function<void()> open);   // a message heard while listening to both (visit.cpp)
   uint16_t unread();
   void     applyDisplay();        // brightness, timeouts, keyboard light
   void     applySound();

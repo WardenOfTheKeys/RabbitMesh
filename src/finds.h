@@ -12,5 +12,6 @@ namespace finds {
   void open(const char* path, const char* title = "What was found");
   // Opens the list for a table already in memory (the wardrive's live session: works with no
   // GPS fix and no SD card). Toasts and does nothing if the table is empty or null.
-  void open(const findscore::Finds* table, const char* title = "What was found");
+  // from, to: only the entries added in that stretch (a drive's own).
+  void open(const findscore::Finds* table, const char* title = "What was found", uint32_t from = 0, uint32_t to = UINT32_MAX);
 }

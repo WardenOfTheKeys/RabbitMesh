@@ -18,6 +18,8 @@
 #include "wardrive.h"   // RabbitMesh: runs from field::tick(), keeps the GPS on via wantsGps()
 #include "rabbitmesh_pages.h"
 #include "deck.h"       // RabbitMesh: the deck's airtime history and trip, the same way
+#include "meshtools.h"
+#include "visit.h"
 #include "spectrum.h"   // RabbitMesh: no rounds while the analyzer has the radio
 
 extern LogStore logs;
@@ -127,6 +129,7 @@ static void rangeStart() {
 static void rangeStop() {
   if (!s_range) return;
   s_range = false;
+  s_rangeAsked = 0;                            // or its page went on "listening"
   logs.add(LOG_INFO, "range test stopped: %lu rounds, %lu answers", (unsigned long)s_rounds, (unsigned long)s_hitsTotal);
 }
 
@@ -318,7 +321,7 @@ static uint32_t armRemaining() {
 // it. The user's volume comes back when the countdown ends either way.
 static const ToneStep SOS_SIREN[] = {{880, 440, 1400}, {1400, 440, 880}};
 static const Jingle SOS_SIREN_J = {"sos", SOS_SIREN, 2, WAVE_SQUARE, false};
-static void sirenOn()  { jingle.setVolume(100); jingle.play(&SOS_SIREN_J); }
+static void sirenOn()  { jingle.setVolume(100); jingle.playNow(&SOS_SIREN_J); }
 static void sirenOff() { app::applySound(); }
 
 class SosArmView : public View {
@@ -530,7 +533,7 @@ static void trailPage() {
 }
 
 // ---- menu / loop ------------------------------------------------------------------------------
-bool wantsGps() { return s_range || s_sos || s_trail || wardrive::wantsGps() || deck::wantsGps(); }
+bool wantsGps() { return s_range || s_sos || s_trail || wardrive::wantsGps() || deck::wantsGps() || meshtools::wantsGps(); }
 
 void tick() {
   rangeTick();
@@ -545,7 +548,7 @@ void openMenu() {
   auto* m = new MenuView("Field");
   m->rebuild = [](MenuView& v) {
     v.action(s_range ? "range test  (running)" : "range test", [] { rangePage(); });
-    v.adjust("range test: discover every", []() -> String { return String(s_rangeEvery) + " s"; }, [](int d) {
+    v.adjust("range test: ask every", []() -> String { return String(s_rangeEvery) + " s"; }, [](int d) {
       static const uint16_t S[] = {15, 30, 60, 120};
       int i = 0;
       for (int k = 0; k < 4; k++) if (S[k] <= s_rangeEvery) i = k;
@@ -553,6 +556,12 @@ void openMenu() {
     });
     v.action(s_sos ? "SOS beacon  (ON)" : "SOS beacon", [] { sosMenu(); });
     v.action(s_trail ? "breadcrumb trail  (recording)" : "breadcrumb trail", [] { trailPage(); });
+#if RM_SYSTEM_UI
+    v.submenu("antenna test", [] { meshtools::openAntenna(); }, []() -> String { return String("A against B"); });
+    v.submenu("repeater watch", [] { meshtools::openWatch(); }, []() -> String { return meshtools::watchText(); });
+    v.submenu("roll call", [] { meshtools::openRoll(); }, []() -> String { return String("everyone OK?"); });
+    v.submenu("Meshtastic", [] { visit::open(); }, []() -> String { return visit::line(); });
+#endif
     v.info("gps", []() -> String { return wantsGps() ? String("kept on while these run") : String("as set in settings"); });
   };
   m->rebuild(*m);

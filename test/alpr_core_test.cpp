@@ -113,6 +113,25 @@ int main() {
     }
   }
 
+  // ---- cameras passed: each once, and only the near ones
+  {
+    static Passed::One room[Passed::CAP];
+    Record r[3] = {};
+    r[0].lat = 40.0f; r[0].lon = -75.0f; r[0].dir = 0;
+    r[1] = r[0]; r[1].dir = 180;                         // the same pole, the other way
+    r[2].lat = 40.02f; r[2].lon = -75.0f; r[2].dir = -1;  // 2 km on
+    Passed p;
+    p.see(r, 3, 40.001, -75.0);                          // no room given yet: nothing, and no crash
+    CHECK(p.n == 0);
+    p.begin(room);
+    for (int k = 0; k < 500; k++) p.see(r, 3, 40.001, -75.0);   // sat at the lights
+    CHECK(p.n == 2);
+    p.see(r, 3, 40.019, -75.0); p.see(r, 3, 40.001, -75.0);      // on, and back again
+    CHECK(p.n == 3);
+    p.begin(room);
+    CHECK(p.n == 0);
+  }
+
   printf(fails ? "%d FAILED\n" : "all alpr_core tests passed\n", fails);
   return fails != 0;
 }

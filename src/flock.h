@@ -7,9 +7,11 @@
 //               country. With a map, the T-Deck warns as you come within 300 m of a camera.
 //   The radio   listening (promiscuous, receive-only) for what a camera sends: its WiFi probe
 //               requests and, as a weak extra, its battery pack's Bluetooth. Signatures and
-//               confidence tiers from the flock-you project (flock_core.h).
-//   Both        a camera heard within 150 m of a mapped one is CONFIRMED; one heard with
-//               nothing mapped near is "not on the map": worth adding to OpenStreetMap.
+//               confidence tiers from the flock-you project; how much each is worth, and the
+//               words for it, in flock_core.h (most of the prefixes are ordinary laptop radios).
+//   Both        the camera's own signature heard within 150 m of a mapped one "fits"; heard with
+//               nothing mapped near it is "not on the map": worth a look, then OpenStreetMap.
+//               Being near a mapped camera never makes a weak match any surer.
 //
 // While listening, the WiFi radio hops channels 11/6/1 and the WiFi + BT wardrive must be stopped;
 // with the T-Deck's WiFi on it listens on Bluetooth only. The strongest camera heard drives a Geiger
@@ -25,10 +27,11 @@ namespace flockhunt {
   bool listening();
   // Listening on or off from elsewhere (Watch's skimmer check): true if it's listening now; if it
   // can't (the T-Deck's WiFi is on, the wardrive is running), a toast says why.
-  bool listen(bool on);
+  // keep: a pause (the fox hunt has the radio): what was heard stays in the list.
+  bool listen(bool on, bool keep = false);
   // Bluetooth checks often and long (a skimmer check), or at the usual 20%.
   void fastBluetooth(bool on);
-  uint32_t heardCount();       // cameras heard this session
+  bool bluetoothListening();   // and its Bluetooth checks are really coming back
   uint32_t mappedCount();      // cameras in the file on the card
   void updateMap();            // download the camera map now (says why not, if it can't)
   // For the map: the mapped cameras loaded round where you are (dir in degrees, -1 unknown).
@@ -36,8 +39,8 @@ namespace flockhunt {
   String mappedSummary(int idx);   // "Flock Safety camera, faces NE", for the map's card
   String mappedOperator(int idx);  // who runs it, or ""
   void openMenu();
-  // For Drive mode (drive.cpp): the approach warnings on, and how many it gave.
-  bool alertsOn();
-  void setAlerts(bool on);
-  uint32_t alertsGiven();
+  // For Drive mode (drive.cpp): the approach warnings on for the drive, the setting left alone, and
+  // how many different mapped cameras it came within 300 m of.
+  void driveAlerts(bool on);
+  uint32_t camerasPassed();
 }

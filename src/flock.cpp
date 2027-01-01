@@ -29,6 +29,9 @@
 #include "alpr_core.h"
 #include "flock_core.h"
 #include "fox_core.h"
+#include "fox.h"
+#include "spots.h"
+#include "spots_core.h"
 #include "direction_draw.h"
 #include "watch.h"
 #include "watch_core.h"
@@ -62,7 +65,9 @@ constexpr uint32_t MIN_FEATURES = 200;               // fewer than this in a who
 
 // ---- settings ------------------------------------------------------------------------------------
 static uint16_t s_radiusKm = 150;
-static uint32_t s_alertsGiven = 0;                   // approach warnings since boot (Drive mode's summary)
+static bool s_driveAlerts = false;                   // Drive mode wants the warnings, whatever the setting says
+static bool s_onDrive = false;                       // the cameras passed are being counted, warnings or not
+static Passed s_passed;                              // the mapped cameras this drive went by
 static bool s_canada = false, s_alerts = true, s_sound = true, s_loaded = false;
 static uint32_t s_lastTry = 0, s_lastOk = 0;          // unix time (or 0)
 
@@ -356,15 +361,31 @@ struct Heard {
   uint32_t loggedAt;             // millis of its last log row
   uint8_t loggedTier;
   float loggedLat, loggedLon;
-  bool confirmed;
-  int mappedM;                   // distance to the nearest mapped camera when heard, -1 none
+  int mappedM;                   // the closest a mapped camera was to where it was heard, -1 none
   float seenLat, seenLon;        // where it was first heard with a fix
   bool seenHave;
   float spreadM;                 // the furthest it has been heard from there: travelling() past 600 m
+  uint8_t verdict;               // what you said it is (spots.h)
+  uint32_t spotAt;               // when it was last noted for "heard here before"
 };
-static bool rides(const Heard& h) { return travelling(h.spreadM, h.confirmed); }
-// The meter's order: a camera-grade hit first, and anything riding along with you last.
-static int rankOf(const Heard& h) { return rides(h) ? -1 : rank(h.tier, h.mac, h.ble, h.confirmed); }
+static bool rides(const Heard& h) { return travelling(h.spreadM); }
+static uint8_t gradeOf(const Heard& h) {
+  if (h.verdict) return h.verdict == spotcore::V_CAMERA ? (uint8_t)STRONG : (uint8_t)WEAK;    // you've seen it
+  return rides(h) ? (uint8_t)WEAK : grade(h.tier, h.mac, h.ble);
+}
+static void wordsFor(char* out, size_t cap, const Heard& h) {
+  if (h.verdict == spotcore::V_CAMERA) strlcpy(out, "a camera you confirmed", cap);
+  else if (h.verdict == spotcore::V_SOUND) strlcpy(out, "a sound sensor you confirmed", cap);
+  else if (h.verdict == spotcore::V_NOT) strlcpy(out, "not a camera: you said so", cap);
+  else if (rides(h)) strlcpy(out, "riding with you: your own gear?", cap);
+  else hitWords(out, cap, h.tier, h.mac, h.ble);
+}
+// The meter's order: the surest first, and anything riding along with you last.
+static int rankOf(const Heard& h) {
+  if (h.verdict == spotcore::V_NOT) return -2;
+  if (h.verdict == spotcore::V_CAMERA) return 100;
+  return rides(h) ? -1 : rank(h.tier, h.mac, h.ble);
+}
 constexpr size_t HEARD_MAX = 32;
 static Heard s_heard[HEARD_MAX];
 static size_t s_heardN = 0;
@@ -413,8 +434,18 @@ static volatile bool s_bleDone = false;
 static const char* s_radioNote = "";
 static const uint8_t HOP[] = {11, 6, 1};
 
+static bool s_bleListen = false;                 // Bluetooth came up
+static uint32_t s_bleOkAt = 0;                   // when a Bluetooth check last finished (or listening began)
+
 bool listening() { return s_listen; }
-uint32_t heardCount() { return s_heardTotal; }
+// Not just switched on: the checks are coming back.
+bool bluetoothListening() { return s_listen && s_bleListen && millis() - s_bleOkAt < 30000; }
+// The heard ones that say camera, however surely.
+static unsigned camLike() {
+  unsigned n = 0;
+  for (size_t i = 0; i < s_heardN; i++) if (gradeOf(s_heard[i]) >= MAYBE) n++;
+  return n;
+}
 
 static void bleDone(BLEScanResults) { s_bleDone = true; }
 
@@ -423,6 +454,7 @@ static char s_logPath[64] = "";
 static String s_logBuf;
 static uint32_t s_logFlushAt = 0;
 static bool openLog() {
+  s_logPath[0] = 0;
   if (!sdMount()) return false;
   if (!SD.exists("/rabbit")) SD.mkdir("/rabbit");
   if (!SD.exists("/rabbit/flock")) SD.mkdir("/rabbit/flock");
@@ -463,12 +495,12 @@ static void logRow(const Heard& h, double la, double lo, bool have) {
   if (have) snprintf(where, sizeof where, "%.6f,%.6f", la, lo);
   char mapped[12] = "";
   if (h.mappedM >= 0) snprintf(mapped, sizeof mapped, "%d", h.mappedM);
-  // maker_only: the radio's maker also makes laptops' (flock_core.h vendorOnly), e.g. "Liteon"
-  const SharedVendor* v = vendorOnly(h.tier, h.mac, h.ble, h.confirmed) ? sharedVendor(h.mac) : nullptr;
+  // maker_only: the hit says no more than whose radio it is, and laptops have them too, e.g. "Liteon"
+  const SharedVendor* v = !h.ble && gradeOf(h) == WEAK ? sharedVendor(h.mac) : nullptr;
   char row[220];
   snprintf(row, sizeof row, "%s,%s,%02x:%02x:%02x:%02x:%02x:%02x,%u,%s,%s,%d,%u,%s,%s,%s\n", iso, where, h.mac[0], h.mac[1],
            h.mac[2], h.mac[3], h.mac[4], h.mac[5], h.tier, tierName(h.tier), h.ble ? "ble" : "wifi", h.rssi, h.ch, mapped,
-           h.confirmed ? "yes" : "no", v ? v->vendor : "");
+           gradeOf(h) == STRONG && nearMapped(h.mappedM) ? "yes" : "no", v ? v->vendor : "");
   s_logBuf += row;
 }
 
@@ -499,6 +531,7 @@ static void heard(const Event& e) {
     if (slot == 0 && s_heardN == HEARD_MAX) {     // full: reuse the one heard longest ago
       for (size_t i = 1; i < HEARD_MAX; i++) if (s_heard[i].last < s_heard[slot].last) slot = i;
     }
+    if (s_lock == (int)slot) { s_lock = -1; s_meter.clear(); s_grad.clear(); s_gradSm.clear(); }   // the meter's own was let go
     h = &s_heard[slot];
     memset(h, 0, sizeof *h);
     memcpy(h->mac, e.mac, 6);
@@ -510,14 +543,21 @@ static void heard(const Event& e) {
   const bool upgraded = e.tier > h->tier;
   if (upgraded) h->tier = e.tier;
   h->ble = e.ble; h->rssi = e.rssi; h->ch = e.ch; h->last = now;
+  h->verdict = spots::verdict(h->mac, h->ble);
+  // Remembered by place, so another day can tell a pole from a passing laptop. Not a bare echo (that
+  // is an access point answering), nor an address that's made up, unless it's the camera's own probe.
+  if ((!h->spotAt || now - h->spotAt > 10000) && h->tier >= T_OUI &&
+      (spotcore::keepsAddress(h->mac, h->ble, flockOwn(h->mac)) || h->tier == T_FINGERPRINT)) {
+    h->spotAt = now ? now : 1;
+    spots::heard(h->mac, h->ble, watchcore::K_FLOCK);
+  }
   if (have) {
     if (!h->seenHave) { h->seenHave = true; h->seenLat = (float)la; h->seenLon = (float)lo; }
     else h->spreadM = max(h->spreadM, (float)metres(h->seenLat, h->seenLon, la, lo));
   }
   if (have && s_camN) {
     const Near n = nearestFast(s_cams, s_camN, la, lo);
-    h->mappedM = n.index >= 0 ? (int)lround(n.m) : -1;
-    if (n.index >= 0 && n.m <= CONFIRM_M && h->tier >= T_OUI) h->confirmed = true;
+    if (n.index >= 0 && (h->mappedM < 0 || n.m < h->mappedM)) h->mappedM = (int)lround(n.m);
   }
   // the meter follows the best camera heard lately (highest tier, then strongest)
   const int idx = (int)(h - s_heard);
@@ -535,19 +575,28 @@ static void heard(const Event& e) {
     logRow(*h, la, lo, have);
     h->loggedAt = now; h->loggedTier = h->tier; h->loggedLat = (float)la; h->loggedLon = (float)lo;
   }
-  // the alarm: camera-grade only (a Liteon laptop's probe for WiFi isn't one: flock_core.h)
-  if ((isNew || upgraded) && h->tier >= T_PROBE && !vendorOnly(h->tier, h->mac, h->ble, h->confirmed) && !rides(*h)) {
+  // the alarm: only what a camera alone sends (not a Liteon laptop looking for WiFi: flock_core.h)
+  if ((isNew || upgraded) && gradeOf(*h) == STRONG) {
     if (s_sound) jingle.play(&NEW_J);
-    char msg[64];
-    snprintf(msg, sizeof msg, "%s%s", tierWords(h->tier), h->confirmed ? " - CONFIRMED on the map" : (h->mappedM < 0 || h->mappedM > CONFIRM_M) ? " - not on the map" : "");
+    char what[48], msg[80];
+    wordsFor(what, sizeof what, *h);
+    snprintf(msg, sizeof msg, "%s%s", what, nearMapped(h->mappedM) ? ": near a mapped camera" : s_camN ? ": not on the map" : "");
     nav.toast(msg, 3000);
   }
 }
 
-static void startListening() {
+static void startListening(bool keep = false) {
   if (s_listen) return;
   if (wifidrive::running()) { nav.toast("stop the wifi + bt wardrive first", 3000); return; }
-  if (!openLog()) nav.toast((String(needs::sdShort()) + ": listening without a log").c_str(), 2500);
+  // A fresh list each time: nothing heard before shows as heard now.
+  if (!keep) {
+    s_heardN = 0; s_heardTotal = 0; s_lock = -1;
+    s_meter.clear(); s_grad.clear(); s_gradSm.clear();
+    s_logBuf = "";
+  }
+  portENTER_CRITICAL(&s_mux);
+  s_tail = s_head;
+  portEXIT_CRITICAL(&s_mux);
   // The T-Deck's WiFi on (a network joined): listening would hop it off its network, so
   // Bluetooth only: trackers, skimmers, body cams and glasses still come through.
   s_wifiListen = !wifi::enabled();
@@ -572,10 +621,16 @@ static void startListening() {
     nav.toast(s_radioNote, 3000);
     return;
   }
-  BLEScan* sc = BLEDevice::getScan();
-  sc->setActiveScan(false);
-  sc->setInterval(300);
-  sc->setWindow(60);                              // ~20%: the WiFi listener keeps most of the radio; trackers advertise every few seconds
+  s_bleListen = bleOk;
+  s_bleOkAt = millis();
+  if (bleOk) {
+    watch::hearAdverts();
+    BLEScan* sc = BLEDevice::getScan();
+    sc->setActiveScan(false);
+    sc->setInterval(300);
+    sc->setWindow(60);                            // ~20%: the WiFi listener keeps most of the radio; trackers advertise every few seconds
+  }
+  if (!(keep && s_logPath[0]) && !openLog()) nav.toast((String(needs::sdShort()) + ": listening without a log").c_str(), 2500);
   s_bleAt = 0;
   s_bleScanning = false;
   s_bleDone = false;
@@ -586,15 +641,16 @@ static void startListening() {
 static bool s_fastBle = false;
 void fastBluetooth(bool on) { s_fastBle = on; }
 static void stopListening();
-bool listen(bool on) {
-  if (on) startListening(); else stopListening();
+bool listen(bool on, bool keep) {
+  if (on) startListening(keep); else stopListening();
   return s_listen;
 }
 static void stopListening() {
   if (!s_listen) return;
   s_listen = false;
   if (s_wifiListen) { esp_wifi_set_promiscuous(false); esp_wifi_set_promiscuous_rx_cb(nullptr); }
-  s_wifiListen = false;
+  s_wifiListen = s_bleListen = false;
+  s_radioNote = "";
   if (s_bleScanning) { BLEDevice::getScan()->stop(); BLEDevice::getScan()->clearResults(); s_bleScanning = false; }
   if (s_weRaisedWifi && !wifi::enabled()) WiFi.mode(WIFI_OFF);
   s_weRaisedWifi = false;
@@ -603,11 +659,13 @@ static void stopListening() {
 }
 
 static void bleTick(uint32_t now) {
+  if (!s_bleListen) return;
   BLEScan* sc = BLEDevice::getScan();
   if (s_bleScanning) {
     if (!s_bleDone) return;
     s_bleScanning = false;
     s_bleDone = false;
+    s_bleOkAt = now;
     BLEScanResults res = sc->getResults();
     for (int i = 0; i < res.getCount(); i++) {
       BLEAdvertisedDevice d = res.getDevice(i);
@@ -615,18 +673,11 @@ static void bleTick(uint32_t now) {
       const std::string nm = d.haveName() ? d.getName() : std::string();
       const bool pub = d.getAddressType() == BLE_ADDR_TYPE_PUBLIC;
       watch::seenBle((const uint8_t*)d.getAddress().getNative(), pub, nm.c_str(), d.getPayload(), d.getPayloadLength(), (int8_t)d.getRSSI());
-      bool match = d.haveName() && bleNameMatches(d.getName().c_str());
-      if (!match) match = watchcore::ble((const uint8_t*)d.getAddress().getNative(), pub, nm.c_str(), d.getPayload(), d.getPayloadLength()).kind == watchcore::K_FLOCK;
-      if (!match && d.haveManufacturerData()) {
-        const std::string md = d.getManufacturerData();
-        match = md.size() >= 2 && (((uint8_t)md[0] | ((uint8_t)md[1] << 8)) == BLE_MFG_XUNTONG);
-      }
-      for (int k = 0; !match && d.haveServiceUUID() && k < d.getServiceUUIDCount(); k++)
-        match = bleServiceMatches(d.getServiceUUID(k).toString().c_str());
-      if (!match) continue;
+      const watchcore::Match m = watchcore::ble((const uint8_t*)d.getAddress().getNative(), pub, nm.c_str(), d.getPayload(), d.getPayloadLength());
+      if (m.kind != watchcore::K_FLOCK) continue;
       Event e;
       memcpy(e.mac, d.getAddress().getNative(), 6);
-      e.tier = T_OUI; e.rssi = (int8_t)d.getRSSI(); e.ch = 0; e.ble = true;
+      e.tier = m.conf >= watchcore::C_MED ? T_OUI : T_ECHO; e.rssi = (int8_t)d.getRSSI(); e.ch = 0; e.ble = true;
       heard(e);
     }
     sc->clearResults();
@@ -653,16 +704,16 @@ static void mapTick(uint32_t now) {
   if (!fix(la, lo)) { s_nearIdx = -1; return; }
   if (cellKey(la, lo) != s_loadedKey || (!s_camN && now - s_loadAt > 60000)) loadAround(la, lo);
   if (!s_camN) { s_nearIdx = -1; return; }
+  s_passed.see(s_cams, s_camN, la, lo);
   const Near n = nearestFast(s_cams, s_camN, la, lo);
   s_nearIdx = n.index; s_nearM = n.m; s_nearBearing = n.bearing;
-  if (!s_alerts || n.index < 0 || n.m > ALERT_M) return;
+  if (!(s_alerts || s_driveAlerts) || n.index < 0 || n.m > ALERT_M) return;
   const Record& r = s_cams[n.index];
   for (auto& a : s_alerted)
     if (a.at && metres(a.lat, a.lon, r.lat, r.lon) < 30 && now - a.at < REALERT_S * 1000) return;
   size_t oldest = 0;
   for (size_t i = 1; i < 8; i++) if (s_alerted[i].at < s_alerted[oldest].at) oldest = i;
   s_alerted[oldest] = {r.lat, r.lon, now | 1};
-  s_alertsGiven++;
   if (s_sound) jingle.play(&NEAR_J);
   char msg[72];
   static const char* C[] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
@@ -678,13 +729,18 @@ static void mapTick(uint32_t now) {
 // default), the GPS ran around the clock and the T-Deck never slept, in a pocket or overnight.
 bool wantsGps() {
   if (s_listen) return true;
-  if (!s_alerts || !mappedCount()) return false;
+  if (!(s_alerts || s_driveAlerts) || !mappedCount()) return false;
   return !dimmer.asleep() || deck::tripOn() || drive::on() || wifidrive::running();
 }
 static bool listeningNow() { return s_listen; }
-bool alertsOn() { loadPrefs(); return s_alerts; }
-void setAlerts(bool on) { loadPrefs(); s_alerts = on; savePrefs(); }
-uint32_t alertsGiven() { return s_alertsGiven; }
+void driveAlerts(bool on) {
+  s_driveAlerts = s_onDrive = on;
+  if (!on) return;                             // the count stays, for the summary
+  static Passed::One* room = nullptr;
+  if (!room) room = (Passed::One*)heap_caps_malloc(Passed::CAP * sizeof(Passed::One), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  s_passed.begin(room);
+}
+uint32_t camerasPassed() { return (uint32_t)s_passed.n; }
 
 // The download's result to the card, on the main loop (see DlState).
 static void writeDownloaded() {
@@ -746,7 +802,7 @@ void tick() {
   if (s_dl == DL_DONE) { s_dl = DL_IDLE; s_infoRead = false; readInfo(); s_loadedKey = INT32_MIN; nav.toast(s_dlMsg, 3500); savePrefs(); }
   if (s_dl == DL_FAILED) { s_dl = DL_IDLE; logs.add(LOG_WARN, "camera map: %s", s_dlMsg); if (!s_dlQuiet) nav.toast(s_dlMsg, 3500); savePrefs(); }
   loadPrefs();
-  if (s_alerts || s_listen) mapTick(now);
+  if (s_alerts || s_onDrive || s_listen) mapTick(now);
   if (!s_listen) return;
   if (s_wifiListen && wifi::enabled()) {         // WiFi came on: it has the radio now; keep Bluetooth
     esp_wifi_set_promiscuous(false);
@@ -763,7 +819,8 @@ void tick() {
   Event e;
   for (int k = 0; k < 32 && pop(e); k++) heard(e);
   bleTick(now);
-  if (s_sound && s_lock >= 0 && s_meter.fresh(now, 15000) && now - s_clickAt >= foxcore::clickGapMs(foxcore::strength(s_meter.avg))) {
+  // it clicks for a camera, not for the laptop in the next car
+  if (s_sound && s_lock >= 0 && gradeOf(s_heard[s_lock]) >= MAYBE && s_meter.fresh(now, 15000) && now - s_clickAt >= foxcore::clickGapMs(foxcore::strength(s_meter.avg))) {
     s_clickAt = now;
     s_click[0].freq = foxcore::clickHz(foxcore::strength(s_meter.avg));
     jingle.play(&CLICK_J);
@@ -777,42 +834,112 @@ static const char* compass(double deg) {
   return C[(int)((deg + 22.5) / 45) % 8];
 }
 
+// One camera's page: what was heard, whether it was heard here before, what you say it is, and the
+// fox hunt on it. By its address: the list may shuffle behind it.
+static Heard* heardOne(const uint8_t* mac, bool ble) {
+  for (size_t i = 0; i < s_heardN; i++) if (s_heard[i].ble == ble && !memcmp(s_heard[i].mac, mac, 6)) return &s_heard[i];
+  return nullptr;
+}
+static void openOne(const Heard& h) {
+  struct Id { uint8_t m[6]; } id;
+  memcpy(id.m, h.mac, 6);
+  const bool ble = h.ble;
+  auto* m = new MenuView("Possible camera");
+  m->rebuild = [id, ble](MenuView& v) {
+    Heard* h = heardOne(id.m, ble);
+    if (!h) { v.info("gone", []() -> String { return String("no longer in the list"); }); return; }
+    h->verdict = spots::verdict(id.m, ble);
+    v.action("walk it down (fox hunt)", [id, ble] {
+      const Heard* h = heardOne(id.m, ble);
+      if (!h) return;
+      fox::Quarry q;
+      memcpy(q.mac, id.m, 6);
+      q.ble = ble; q.ch = h->ch; q.kind = watchcore::K_FLOCK;
+      wordsFor(q.name, sizeof q.name, *h);
+      fox::follow(q);
+    });
+    v.info("heard", [id, ble]() -> String { const Heard* h = heardOne(id.m, ble); char w[48] = ""; if (h) wordsFor(w, sizeof w, *h); return String(w); });
+    v.info("sure?", [id, ble]() -> String {
+      const Heard* h = heardOne(id.m, ble);
+      if (!h) return String("");
+      if (h->verdict) return String("you saw it yourself");
+      const uint8_t g = gradeOf(*h);
+      return String(g == STRONG ? "strong: what cameras send" : g == MAYBE ? "maybe" : "weak: mostly not cameras");
+    });
+    v.info("the map", [id, ble]() -> String {
+      const Heard* h = heardOne(id.m, ble);
+      char w[64] = "";
+      if (h) verdictWords(w, sizeof w, gradeOf(*h), h->mappedM, h->spreadM, s_camN > 0);
+      return String(w);
+    });
+    v.info("signal", [id, ble]() -> String {
+      const Heard* h = heardOne(id.m, ble);
+      if (!h) return String("");
+      return String(h->rssi) + " dBm" + (h->ch ? String("  ch ") + h->ch : String("")) + "  " + (millis() - h->last) / 1000 + " s ago";
+    });
+    char a[20];
+    snprintf(a, sizeof a, "%02x:%02x:%02x:%02x:%02x:%02x", id.m[0], id.m[1], id.m[2], id.m[3], id.m[4], id.m[5]);
+    const String at(a);
+    v.info("address", [at]() -> String { return at; });
+    spots::addRows(v, id.m, ble, watchcore::K_FLOCK, gradeOf(*h) != STRONG);
+  };
+  m->rebuild(*m);
+  nav.push(m);
+}
+// Everything it heard, the surest first.
+static void openHeard() {
+  auto* m = new MenuView("Heard so far");
+  m->rebuild = [](MenuView& v) {
+    int order[HEARD_MAX];
+    int n = 0;
+    for (size_t i = 0; i < s_heardN; i++) { s_heard[i].verdict = spots::verdict(s_heard[i].mac, s_heard[i].ble); order[n++] = (int)i; }
+    for (int a = 1; a < n; a++)
+      for (int b = a; b > 0 && rankOf(s_heard[order[b]]) > rankOf(s_heard[order[b - 1]]); b--) { const int x = order[b]; order[b] = order[b - 1]; order[b - 1] = x; }
+    if (!n) v.info("nothing yet", []() -> String { return String(s_listen ? "listening" : "press listen first"); });
+    for (int k = 0; k < n; k++) {
+      struct Id { uint8_t m[6]; } id;
+      memcpy(id.m, s_heard[order[k]].mac, 6);
+      const bool ble = s_heard[order[k]].ble;
+      char w[48];
+      wordsFor(w, sizeof w, s_heard[order[k]]);
+      v.submenu(w, [id, ble] { if (const Heard* h = heardOne(id.m, ble)) openOne(*h); },
+                [id, ble]() -> String { const Heard* h = heardOne(id.m, ble); return h ? String(h->rssi) + " dBm" : String(""); });
+    }
+  };
+  m->rebuild(*m);
+  nav.push(m);
+}
+
 class FlockView : public View {
 public:
   void tick() override { if (millis() - _at > 300) { _at = millis(); dirty = true; } }
   void draw(Canvas& g) override {
     const Theme& t = nav.theme();
-    drawHeader(g, "Flock cameras", s_listen ? "press: stop listening" : "press: listen");
+    drawHeader(g, "Flock cameras", !s_listen ? "press: listen" : target() ? "press: this one" : "press: stop listening");
     const uint32_t now = millis();
     tooldraw::FlockModel m;
     m.listening = s_listen;
     m.wifi = s_wifiListen;
     m.ch = HOP[s_chIdx];
     m.heard = s_heardTotal;
-    for (size_t i = 0; i < s_heardN; i++)        // of those in the table now, the camera-grade ones
-      if (!vendorOnly(s_heard[i].tier, s_heard[i].mac, s_heard[i].ble, s_heard[i].confirmed) && !rides(s_heard[i])) m.camLike++;
+    m.camLike = camLike();
     strlcpy(m.note, s_radioNote[0] ? s_radioNote : "press to listen", sizeof m.note);
     if (s_listen && s_radioNote[0]) strlcpy(m.note, s_radioNote, sizeof m.note);
     // the camera the meter follows
-    if (s_lock >= 0 && now - s_heard[s_lock].last < 60000) {
+    if (target()) {
       const Heard& h = s_heard[s_lock];
-      const bool maker = vendorOnly(h.tier, h.mac, h.ble, h.confirmed), along = rides(h);
+      const bool along = rides(h);
+      const uint8_t gr = gradeOf(h);
       m.target = true;
-      m.level = maker || along ? 0 : h.tier >= T_PROBE ? 2 : 1;
-      if (along) strlcpy(m.what, "riding with you: your own gear?", sizeof m.what);
-      else hitWords(m.what, sizeof m.what, h.tier, h.mac, h.ble, h.confirmed);
+      m.level = gr;
+      wordsFor(m.what, sizeof m.what, h);
       m.ble = h.ble;
       snprintf(m.mac, sizeof m.mac, "%02x:%02x:%02x:%02x:%02x:%02x", h.mac[0], h.mac[1], h.mac[2], h.mac[3], h.mac[4], h.mac[5]);
       m.dbm = (int)lroundf(s_meter.avg);
       m.agoS = (now - h.last) / 1000;
       m.strength = foxcore::strength(s_meter.avg);
-      const bool mapIt = worthMapping(h.tier, h.mac, h.ble, h.confirmed, along);
-      m.vLevel = h.confirmed ? 2 : mapIt ? 1 : 0;
-      if (h.confirmed) snprintf(m.verdict, sizeof m.verdict, "CONFIRMED: mapped camera %d m away", h.mappedM);
-      else if (along) snprintf(m.verdict, sizeof m.verdict, "heard %.1f km apart: not a fixed camera", h.spreadM / 1000.0f);
-      else if (!s_camN) snprintf(m.verdict, sizeof m.verdict, "no camera map loaded to check against");
-      else if (mapIt) snprintf(m.verdict, sizeof m.verdict, "not on the map: worth adding to OpenStreetMap");
-      else snprintf(m.verdict, sizeof m.verdict, "not on the map; a weak match: check first");
+      m.vLevel = gr == STRONG && nearMapped(h.mappedM) ? 2 : worthMapping(gr, nearMapped(h.mappedM), along) && s_camN ? 1 : 0;
+      verdictWords(m.verdict, sizeof m.verdict, gr, h.mappedM, h.spreadM, s_camN > 0);
     }
     // the map
     m.mapped = mappedCount();
@@ -836,9 +963,17 @@ public:
       dirdraw::draw(g, t, 10, slot, L::W - 8, s_grad, s_gradSm, gps.fresh(), s_meter.have, now, gps.heard(), gps.bestSignal());
     }
   }
-  void press() override { if (s_listen) stopListening(); else startListening(); dirty = true; }
+  // With a camera on the meter, a press opens it (walk it down, what is it); listening is switched
+  // off in the Watch menu, or here with nothing heard.
+  void press() override {
+    if (!s_listen) startListening();
+    else if (target()) openOne(s_heard[s_lock]);
+    else stopListening();
+    dirty = true;
+  }
   bool coasts() override { return false; }
 private:
+  static bool target() { return s_lock >= 0 && millis() - s_heard[s_lock].last < 60000; }
   uint32_t _at = 0;
 };
 
@@ -861,15 +996,15 @@ void openMenu() {
   m->rebuild = [](MenuView& v) {
     v.info("to listen", []() -> String { return needs::line(needs::WIFI_OFF); });
     v.info("radio", []() -> String {
-      if (s_listen) return String("listening, ") + watch::total() + " things heard";
-      if (wifidrive::running()) return String("hearing through the wardrive");
+      if (s_listen) return String(!s_bleListen ? "listening (wifi only)" : !s_wifiListen ? "listening (bluetooth only)" : "listening (wifi + bluetooth)");
+      if (wifidrive::running()) return String(wifidrive::paused() ? "the wardrive is paused" : "hearing through the wardrive");
       return String("idle");
     });
     v.action("listen on / off", [] { if (s_listen) stopListening(); else startListening(); });
     watch::addMenuRows(v);
     v.header("flock cameras");
     v.action("flock camera view (meter, arrow)", [] { nav.push(new FlockView()); });
-    v.info("flock heard", []() -> String { return String(s_heardTotal) + " this session"; });
+    v.submenu(s_listen ? "heard so far" : "heard last time", [] { openHeard(); }, []() -> String { return String(camLike()) + " camera-like of " + s_heardTotal; });
     v.info("for the map", []() -> String { return needs::line(needs::SD_CARD) + (wifi::savedCount() ? ", wifi saved ok" : ", wifi saved NO"); });
     v.info("on the card", []() -> String {
       if (s_dl == DL_RUNNING) return String("downloading ") + (s_dlBytes / 1024) + " KB, " + s_dlKept + " kept";
@@ -887,7 +1022,7 @@ void openMenu() {
       savePrefs();
     });
     v.toggle("canada (else the us)", [] { return s_canada; }, [] { s_canada = !s_canada; savePrefs(); });
-    v.toggle("warn approaching a camera", [] { return s_alerts; }, [] { s_alerts = !s_alerts; savePrefs(); });
+    v.toggle("warn approaching a camera", [] { return s_alerts; }, [] { s_alerts = !s_alerts; if (!s_alerts) s_driveAlerts = false; savePrefs(); });
     v.toggle("sounds", [] { return s_sound; }, [] { s_sound = !s_sound; savePrefs(); });
     v.header("about");
     v.info("map", []() -> String { return String("(c) OpenStreetMap contributors"); });

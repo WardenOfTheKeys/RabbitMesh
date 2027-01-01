@@ -37,6 +37,8 @@
 #include "logstore.h"
 #include "regional.h"
 #include "regions.h"
+#include "bunny.h"
+#include "ringtones.h"
 #include "themestore.h"
 #include "qrview.h"
 #include <algorithm>
@@ -71,7 +73,7 @@ static void profileMenu() {
         strlcpy(P().node_name, s.c_str(), sizeof(P().node_name));
         g_node->savePrefsNow();
         nav.toast("saved - advert to tell the mesh");
-      });
+      }, false, true);
     });
     v.info("public key", []() -> String { char h[20]; mesh::Utils::toHex(h, g_node->self_id.pub_key, 8); return String(h) + "..."; });
     v.action("show my QR code", [] { qr::showMine(); });   // the MeshCore app scans it to add you
@@ -113,7 +115,7 @@ static void profileMenu() {
     v.header("announce");
     v.action("advert nearby now", [] { nav.toast(g_node->advertZeroHop() ? "sent" : "failed"); });
     v.action("advert whole mesh now", [] { nav.toast(g_node->advertFlood() ? "sent" : "failed"); });
-    v.adjust("auto advert (flood) every", []() -> String {
+    v.adjust("flood advert every", []() -> String {
       return ui_settings.autoAdvertHours ? String(ui_settings.autoAdvertHours) + " h" : String("off"); },
       [](int d) { ui_settings.autoAdvertHours = constrain(ui_settings.autoAdvertHours + d, 0, 48); markUiDirty(); });
   };
@@ -315,6 +317,7 @@ static void radioMenu() {
 // still pass messages with no region. pick(name) gets the region chosen.
 class RegionScanView : public MenuView {
 public:
+  bool everyday() override { return false; }
   explicit RegionScanView(std::function<void(const char*)> pick) : MenuView("Discover regions"), _pick(pick) {
     refreshMs = 500;
     _scan.start();
@@ -984,7 +987,7 @@ static void themeMenu() {
   m->rebuild = [](MenuView& v) {
     // The four built in, then the owner's own (made at squatchmesh.com/theme-maker).
 #if RABBITMESH
-    // RabbitMesh: its own three themes, nothing else (THEME_ORDER).
+    // The three base themes and six seasonal ones in THEME_ORDER.
     for (uint8_t n = 0; n < sizeof(THEME_ORDER); n++) {
       const uint8_t i = THEME_ORDER[n];
 #else
@@ -1070,6 +1073,10 @@ static void soundMenu() {
   m->toggle("boot jingle", [] { return ui_settings.bootJingle; },
             [] { ui_settings.bootJingle = !ui_settings.bootJingle; markUiDirty(); });
   m->action("test", [] { app::testNotify(); });
+#if RM_SYSTEM_UI
+  m->submenu("ringtones", ringtones::open, []() -> String { return String(ringtones::summary()); });
+  m->submenu("bunny signal", bunny::open, []() -> String { return String(bunny::ready() ? "ready" : "off"); });
+#endif
   nav.push(m);
 }
 
@@ -1103,7 +1110,7 @@ static void quickRepliesMenu() {
         prompt("Quick reply " + String(i + 1), "empty to remove", ui_settings.quick[i], 30, [i](const String& s) {
           strlcpy(ui_settings.quick[i], s.c_str(), sizeof(ui_settings.quick[i]));
           markUiDirty();
-        });
+        }, false, true);
       });
     }
   };
@@ -1447,6 +1454,14 @@ static void aboutPage() {
     out.push_back("mesh engine   MeshCore " FIRMWARE_VERSION " (companion)");
     out.push_back("graphics      LovyanGFX");
     out.push_back("ideas from    Wadamesh (layouts, map, tools)");
+#if RABBITMESH
+    out.push_back("watch         SquachWatch, flock-you");
+    out.push_back("maps          (c) OpenStreetMap contributors");
+    out.push_back("emoji, font   Noto Color Emoji, Inter");
+    out.push_back("Everyone who helped: CREDITS.md on GitHub.");
+    out.push_back("Not made or endorsed by Meshtastic, MeshCore,");
+    out.push_back("LilyGo or Elecrow.");
+#endif
     out.push_back("");
     out.push_back("# keys");
 #if BOARD_HAS_TOUCH
@@ -1456,7 +1471,12 @@ static void aboutPage() {
     out.push_back("home: m c p t s   jump to an app   l  lock");
     out.push_back("map: drag pan, wasd pan, n next node, c me");
 #else
+#if RM_SYSTEM_UI
+    out.push_back("arrows move, Center opens, Backspace returns");
+    out.push_back("Q opens Quick settings from home or Settings");
+#else
     out.push_back("turn / press  move / select     backspace  back");
+#endif
     out.push_back("home: m c p t s   jump to an app   l  lock");
     out.push_back("orange (hold) numbers + symbols   caps  shift lock");
     out.push_back("map: turn zoom, wasd pan, n next node, c me");
@@ -1500,12 +1520,24 @@ static const Tile TILES[] = {
 };
 static constexpr int TILE_N = sizeof(TILES) / sizeof(TILES[0]);
 
+#if RM_SYSTEM_UI && !BOARD_HAS_TOUCH
+static void keyQuickSettings(bool fromGrid);
+#endif
 class SettingsGrid : public View {
+  static bool requiresNode(int i){
+    static const bool needs[TILE_N] = {1,1,1,1,1,0,0,0,0,0,0,0,0,1,1,0,0,0};
+    return needs[i];
+  }
+
 public:
+  bool everyday() override { return true; }
   void rotate(int d) override { _f = ((_f + d) % TILE_N + TILE_N) % TILE_N; _finger = false; dirty = true; }
   // The ball: sideways along a row, up and down by a row.
   bool roll(int dx, int dy) override {
-    if (_finger) { _finger = false; dirty = true; return true; }   // the first roll shows where it is
+    if (_finger) {
+      if (_f / COLS < _top || _f / COLS >= _top + ROWS) _f = _top * COLS;
+      _finger = false; dirty = true; return true;
+    }
     int f = _f + dy * COLS;
     if (f < 0 || f >= TILE_N) f = _f;
     if (dx) { const int c = f % COLS + dx; if (c >= 0 && c < COLS && f - f % COLS + c < TILE_N) f = f - f % COLS + c; }
@@ -1515,12 +1547,17 @@ public:
   }
   void press() override {
     // Without a running node only the device-side sections make sense.
-    static const bool NEEDS_NODE[TILE_N] = {1,1,1,1,1,0,0,0,0,0,0,0,0,1,1,0,0,0};
-    if (g_node || !NEEDS_NODE[_f]) TILES[_f].open(); else nav.toast("radio not running");
+#if RM_SYSTEM_UI
+    if (_finger) { roll(0, 0); return; }
+#endif
+    if (g_node || !requiresNode(_f)) TILES[_f].open(); else nav.toast("radio not running");
   }
   void key(char c) override {
     if (c == '\n') { press(); return; }
     const char lc = tolower(c);
+#if RM_SYSTEM_UI && !BOARD_HAS_TOUCH
+    if (lc == 'q') { keyQuickSettings(true); return; }
+#endif
     for (int k = 1; k <= TILE_N; k++) {
       const int i = (_f + k) % TILE_N;
       if (tolower(TILES[i].label[0]) == lc) { _f = i; _finger = false; dirty = true; return; }
@@ -1545,6 +1582,15 @@ public:
         return _top != was || _dragAcc != wasAcc || shown;
       }
       case TouchEvent::Tap: {
+#if RM_SYSTEM_UI
+        const int i = rmui::settingsHit(e.x, e.y, _top, _dragAcc, TILE_N);
+        if (i < 0) return false;
+        _f = i;
+        _finger = true;
+        if (g_node || !requiresNode(i)) TILES[i].open();
+        else nav.toast("radio not running");
+        return true;
+#else
         _finger = true;
         if (e.y < L::BODY_Y) return false;
         const int rel = e.y - L::BODY_Y - 4 - _dragAcc;
@@ -1554,6 +1600,7 @@ public:
         _f = i;
         press();
         return true;
+#endif
       }
       default: return false;
     }
@@ -1571,7 +1618,8 @@ public:
       if (row >= _top + ROWS) _top = row - ROWS + 1;
     }
     const int off = _dragAcc;
-    g.setClipRect(0, L::BODY_Y, L::W, L::H - L::BODY_Y);
+    constexpr int gridHeight = RM_SYSTEM_UI ? 176 : L::H - L::BODY_Y;
+    g.setClipRect(0, L::BODY_Y, L::W, gridHeight);
     // Narrow screens (the T-Deck): the icon and text move in to fit the tile.
     const int ix = NARROW ? 21 : 26, ir = NARROW ? 13 : 15, tx = NARROW ? 40 : 50;
     for (int r = max(0, _top - (off > 0 ? 1 : 0)); r <= _top + ROWS; r++) {
@@ -1581,7 +1629,8 @@ public:
         const int x = 8 + c * (TW + GAP), y = L::BODY_Y + 4 + (r - _top) * STEP + off;
         const bool on = i == _f && !_finger;
 #if RM_SYSTEM_UI
-        rmui::setting(g,t,i,x,y,TW,TH,TILES[i].label,TILES[i].sub().c_str(),on);
+        if (y < L::BODY_Y + gridHeight && y + TH > L::BODY_Y)
+          rmui::setting(g,t,i,x,y,TW,TH,TILES[i].label,TILES[i].sub().c_str(),on,!g_node && requiresNode(i));
         continue;
 #endif
         g.fillRoundRect(x, y, TW, TH, 8, on ? t.focus : t.panel);
@@ -1601,7 +1650,10 @@ public:
       }
     }
     g.clearClipRect();
-    drawScrollbar(g, ROWS_ALL, _top, ROWS, L::BODY_Y, L::H - L::BODY_Y);
+    drawScrollbar(g, ROWS_ALL, _top, ROWS, L::BODY_Y, gridHeight);
+#if RM_SYSTEM_UI
+    rmui::settingsFoot(g,t,_top,TILE_N);
+#endif
   }
 private:
   static constexpr bool NARROW = L::W < 400;
@@ -1622,6 +1674,7 @@ private:
 // panel away.
 class QuickPanel : public View {
 public:
+  bool everyday() override { return true; }
   bool coasts() override { return false; }            // nothing here glides
   void tick() override {
     // A radio joining or dropping shows without a touch.
@@ -1780,11 +1833,8 @@ private:
     const int y = SL_Y + i * SL_H;
     const bool focus = _wheel && _focus == i, held = _drag == i || (focus && _hold);
 #if RM_SYSTEM_UI
-    const rmtools::Ink p(t);
-    rmtools::panel(g,4,y-3,L::W-8,SL_H-1,focus?p.accent:p.line,p.card,focus);
-    glyph(g,i?G_SOUND:G_SUN,24,y+20,live?p.accent:rmtools::fog,live);
-    rmtools::type(g,SL_X,y+4,120,rmtools::Tag,label,rmtools::white,p.card);
-    rmtools::type(g,SL_X+SL_W-119,y+4,119,rmtools::Tag,value,live?p.accent:rmtools::fog,p.card,rmtools::Right);
+    rmui::quickSlider(g,t,i,label,value,frac,live,focus,held);
+    return;
 #else
     if (focus) g.drawRoundRect(4, y - 3, L::W - 8, SL_H - 1, 8, held ? t.green : t.greenDim);
     glyph(g, i ? G_SOUND : G_SUN, 24, y + 20, live ? t.green : t.dim, live);
@@ -1821,9 +1871,8 @@ private:
     const bool focus = _wheel && _focus == i + 2, plain = i == 5;     // "Settings" is a door, not a switch
     const uint16_t fill = on ? t.focus : t.panel;
 #if RM_SYSTEM_UI
-    rmtools::panel(g,x,y,T_W,T_H,focus?t.green:on?t.greenDim:t.line,fill,focus);
-    glyph(g,GLYPH[i],x+T_W/2,y+16,plain?t.txt:on?t.green:t.dim,on);
-    rmtools::type(g,x+2,y+T_H-16,T_W-4,rmtools::Tag,LABEL[i],plain||on?t.txt:t.dim,fill,rmtools::Centre);
+    rmui::quickTile(g,t,i,x,y,LABEL[i],on,linked,focus);
+    return;
 #else
     g.fillRoundRect(x, y, T_W, T_H, 9, fill);
     g.drawRoundRect(x, y, T_W, T_H, 9, focus ? t.green : on ? t.greenDim : t.line);
@@ -1841,14 +1890,25 @@ private:
   }
 
   static int sliderAt(int x, int y) {
-    for (int i = 0; i < 2; i++)
+    for (int i = 0; i < 2; i++) {
+#if RM_SYSTEM_UI
+      // Limit input to the track and thumb. Touching the readout must not set maximum.
+      if (y >= SL_Y + i * SL_H + 15 && y < SL_Y + i * SL_H + 39 &&
+          x >= SL_X - 8 && x < SL_X + SL_W + 8) return i;
+#else
       if (y >= SL_Y + i * SL_H - 2 && y < SL_Y + (i + 1) * SL_H - 2 && x >= SL_X - 16) return i;
+#endif
+    }
     return -1;
   }
   static int tileAt(int x, int y) {
     for (int i = 0; i < 6; i++) {
       const int tx = 8 + (i % 3) * (T_W + 8), ty = T_Y + (i / 3) * (T_H + 6);
+#if RM_SYSTEM_UI
+      if (x >= tx && x < tx + T_W && y >= ty && y < ty + T_H) return i;
+#else
       if (x >= tx - 3 && x < tx + T_W + 3 && y >= ty - 2 && y < ty + T_H + 3) return i;
+#endif
     }
     return -1;
   }
@@ -1896,16 +1956,33 @@ private:
 // Quick settings: a swipe down from the top of the screen, or a tap on the right half of
 // the status bar.
 static View* s_quickView = nullptr;
+#if !BOARD_HAS_TOUCH
+static void keyQuickSettings(bool fromGrid);
+#endif
 void app::openQuickSettings() {
   if (nav.top() == s_quickView) return;                  // it is open already
 #if BOARD_HAS_TOUCH
   s_quickView = new QuickPanel();
   nav.push(s_quickView);
 #else
+  keyQuickSettings(false);
+#endif
+}
+#if !BOARD_HAS_TOUCH
+static void keyQuickSettings(bool fromGrid) {
   auto* m = new MenuView("Quick settings");
   // The brightness in force: the night's while night brightness is on, else the day's.
   m->adjust("brightness", []() -> String { return String(app::brightnessNow()) + " / 16" + (app::nightNow() ? "  night" : ""); },
             [](int d) { app::setBrightnessNow((uint8_t)constrain((int)app::brightnessNow() + d, 1, 16)); });
+#if RM_SYSTEM_UI
+  m->adjust("volume", []() -> String { return ui_settings.sound ? String(ui_settings.volume) + "%" : String("off"); },
+            [](int d) {
+              ui_settings.volume = constrain((int)ui_settings.volume + d * 5, 0, 100);
+              if (ui_settings.volume) ui_settings.sound = true;
+              app::applySound();
+              markUiDirty();
+            });
+#endif
   m->toggle("wi-fi", [] { return wifi::enabled(); }, [] {
     if (saverBlocks()) return;
     ui_settings.wifiOn = !wifi::enabled(); wifi::setEnabled(ui_settings.wifiOn, true); markUiDirty(); nav.statusChanged(); });
@@ -1920,10 +1997,10 @@ void app::openQuickSettings() {
             [] { if (saverBlocks()) return; ui_settings.gpsOn = !ui_settings.gpsOn; gpsPower(ui_settings.gpsOn); markUiDirty(); nav.statusChanged(); });
   m->toggle("sounds", [] { return ui_settings.sound; }, [] { ui_settings.sound = !ui_settings.sound; app::applySound(); markUiDirty(); });
   m->toggle("battery saver", [] { return power::saver(); }, [] { power::setSaver(!power::saver()); });
-  m->action("all settings", [] { nav.pop(); app::openSettings(); });
+  m->action("all settings", [fromGrid] { nav.pop(); if (!fromGrid) app::openSettings(); });
   s_quickView = m;
   nav.push(m);
-#endif
 }
+#endif
 
 void app::openSettings() { nav.push(new SettingsGrid()); }

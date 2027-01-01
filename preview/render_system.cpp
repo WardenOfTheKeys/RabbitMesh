@@ -1,8 +1,10 @@
 // Example models only. These strings and test data stay out of the firmware.
+#include <array>
 #include <cassert>
 #include <cstdio>
 #include <string>
 #include <vector>
+#include "drive_core.h"
 #include "themes.h"
 #include "rabbitmesh_ui.h"
 #include "rabbitmesh_splash.h"
@@ -74,7 +76,7 @@ static void tools(){
   front(g,t,m,0);save("tools");
   using namespace deckdraw;
   prepare(0,true);rmui::header(g,t,"All tools","Letter to open");
-  Tile tiles[15]; const char*names[]={"DRIVE","WARDRV","WIFI/BT","WATCH","FOX","RF MON","SPECTRUM","AIRTIME","RADAR","MECP","FIELD","SD CARD","MOTION","GAME","MORE"};
+  Tile tiles[15]; const char*names[]={"DRIVE","WARDRV","WIFI/BT","WATCH","FOX","RF MON","SPECTRUM","AIRTIME","RADAR","MECP","FIELD","SD CARD","MOTION","BURROW","MORE"};
   const char*stat[]={"12.4 mi","83 stops","412 wifi","18 seen","find a signal","-74 dBm","915 MHz","12%","38 nearby","2 devices","GPS on","1.2 GB","wifi sensing","4210 best","all tools"};
   uint8_t icons[]={IC_DRIVE,IC_WARDRIVE,IC_WIFI,IC_FLOCK,IC_FOX,IC_RF,IC_SPECTRUM,IC_AIR,IC_RADAR,IC_MECP,IC_FIELD,IC_SD,IC_MOTION,IC_GAME,IC_MORE};
   for(int i=0;i<15;i++)setTile(tiles[i],names[i],stat[i],icons[i],i==3,"dwbfxrsaneicmgo"[i]);
@@ -114,6 +116,7 @@ static void settings(){
   const char* labels[]={"Profile","Radio & Mesh","Channels","Contacts","Bluetooth","Wi-Fi"};
   const char* sub[]={"Field unit","910.525","4","","linked","off"};
   for(int i=0;i<6;i++)rmui::setting(g,t,i,8+155*(i%2),46+i/2*58,149,52,labels[i],sub[i],i==0);
+  rmui::settingsFoot(g,t,0,18);
   save("settings");
   prepare(0,true);rmui::header(g,t,"Display",keypad?"1/11":"1/13");
   const char* labels1[]={"brightness","night brightness","night from","night until","dim after","screen off after","keyboard light"};
@@ -125,6 +128,30 @@ static void settings(){
                   keypad?labels2[i]:labels1[i],keypad?values2[i]:values1[i],i==0,i!=6);
   save("display");
 }
+// A find's page, as test/finds_test.cpp gets it from the real Watch: every line has to fit its row.
+static void findPage(const char* name,const char* title,const std::vector<std::array<const char*,3>>& rows){
+  prepare(0,true);rmui::header(g,t,title,"");
+  int i=0,bad=0;
+  for(auto& r:rows){
+    const rmui::Row k=r[0][0]=='#'?rmui::Section:r[0][0]=='i'?rmui::Info:r[0][0]=='>'?rmui::Submenu:rmui::Action;
+    const int f=k==rmui::Info?rmtools::Text:rmtools::Tag;
+    if((k==rmui::Info||k==rmui::Submenu) && length(f,r[1])+length(f,r[2])+12>(k==rmui::Info?287:273)){
+      fprintf(stderr,"too long: %s / %s\n",r[1],r[2]);bad++;
+    }
+    rmui::menuRow(g,t,42+i++*28,28,k,r[1],r[2],false,false,false,title);
+  }
+  assert(!bad);
+  save(name);
+}
+static void findPages(){
+  findPage("find-camera","Possible camera",{{"a","walk it down (fox hunt)",""},{"i","heard","Flock camera signature"},{"i","sure?","strong: what cameras send"},
+    {"i","signal","-71 dBm  ch 6  2 s ago"},{"#","is it really one?",""},{">","what is it?","not said yet"},{"i","heard here before","3 days: it stays here"}});
+  findPage("find-weak","Possible camera",{{"i","heard","Liteon radio, as in laptops"},{"i","sure?","weak: mostly not cameras"},{"i","heard here before","3 days, as home gear is"},
+    {"i","heard here before","1 day: come by another day"},{"i","heard here before","needs gps and the clock"},{"i","heard here before","no: it moves about"},{"i","heard here before","can't tell: it changes"}});
+  findPage("find-ask","Can you see it?",{{"#","say only what you can see",""},{"a","yes, it's a camera",""},{"a","it's a sound sensor",""},{"a","not a camera",""}});
+  findPage("find-drone","drone",{{"i","serial","TEST0SERIAL0001"},{"i","aircraft","quad, in the air"},{"i","drone at","346 m N, 2 s ago"},{"i","height","60 m above the ground"},
+    {"i","going","28 mph SW"},{"i","pilot at","223 m NW"},{"i","is it true?","its own word: can be faked"}});
+}
 // Compile the actual LockView. Only the hardware and sample data below are stubs.
 #include <ctime>
 #include "Arduino.h"
@@ -133,7 +160,7 @@ struct Canvas:LGFX{
   void clearClipRect(){}
   void scroll(int,int y){assert(y<=0 && y>=-120);std::move(px.begin()-320*y,px.end(),px.begin());}
 };
-struct TouchEvent{enum Code{Drag,Tap,Swipe,Up}; Code type;int x,y,x0,y0;};
+struct TouchEvent{enum Code{Drag,Tap,Swipe,Up,Down}; Code type;int x,y,x0,y0,dx=0,dy=0;char dir=0;};
 namespace L{constexpr int W=320,H=240,BODY_Y=42,ROW_H=BOARD_ROW_H;}
 #include "view.inc"
 static uint32_t nowMs;
@@ -271,6 +298,7 @@ static void lockAction(){
   puts("LockView, poke, quiet, birthday, dim sleep, unlock and both strip transitions passed.");
 }
 #include "render_flow.inc"
+#include "handheld_review.inc"
 // Discover nearby, the progress page and the SOS countdown, in every theme.
 static void pages(){
   const char* names[]={"Hilltop RPT","Ghent Repeater","a1b2c3 (new)","Larchmont North Tower","Dock 12","Oak \xF0\x9F\x8C\xB3 Ridge","Pier"};
@@ -298,7 +326,7 @@ int main(int argc,char**argv){
   locked(0,1500,"Happy birthday!",22,0,true);save("birthday");
   locked(0,1100);save("lock");
   messages(true);save("home");messages(false);save("messages");
-  settings();tools();profile();people();
+  settings();findPages();tools();profile();people();
   prepare(0,false);
   warrencompanion::State s={7,245,500,14,2,"09:41","Sun, Dec 27",{warrencompanion::kIdle,0}};
   warrencompanion::draw(g,t,s,false);rmui::companionNav(g,t);save("companion");
@@ -306,5 +334,6 @@ int main(int argc,char**argv){
   lockAction();
   pages();
   checkFlow();
+  review::checkHandheld();
   printf("%s system surfaces passed\n",keypad?"M9":"T-Deck");
 }

@@ -193,9 +193,10 @@ inline bool inList(const Find& e, uint8_t l) {
   return l == L_WIFI || e.sec == OPEN;
 }
 // Fills out with the entries of list l, strongest first (ties: the most logged); returns how many.
-inline uint32_t build(const Finds& t, uint8_t l, uint16_t* out, uint32_t max) {
+// from, to: only the entries first heard in that stretch of the table (a drive's own).
+inline uint32_t build(const Finds& t, uint8_t l, uint16_t* out, uint32_t max, uint32_t from = 0, uint32_t to = UINT32_MAX) {
   uint32_t k = 0;
-  for (uint32_t i = 0; i < t.n && k < max; i++) if (inList(t.f[i], l)) out[k++] = (uint16_t)i;
+  for (uint32_t i = from; i < t.n && i < to && k < max; i++) if (inList(t.f[i], l)) out[k++] = (uint16_t)i;
   const Find* f = t.f;
   std::sort(out, out + k, [f](uint16_t a, uint16_t b) {
     if (f[a].best != f[b].best) return f[a].best > f[b].best;

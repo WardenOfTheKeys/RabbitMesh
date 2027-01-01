@@ -3,6 +3,7 @@
 #include "node.h"
 #include "history.h"
 #include "notify.h"
+#include "ringtones.h"
 #include <esp_heap_caps.h>
 #include <algorithm>
 
@@ -29,6 +30,7 @@ static String pathText(uint8_t pathLen) {
 // ---- list ------------------------------------------------------------------------------------
 class ContactListView : public View {
 public:
+  bool everyday() override { return true; }
   enum Filter : uint8_t { ALL, CHATS, REPEATERS, ROOMS, FAVS, NEAR, F_COUNT };
   enum Sort : uint8_t { RECENT, NAME, DISTANCE, S_COUNT };
 
@@ -516,6 +518,10 @@ static void buildContact(MenuView& m, const uint8_t* pubIn) {
       const ConvKey k = ConvKey::contact(pub);
       setNotifyMode(k, (notifyMode(k) + 1) % NM_COUNT);
     });
+#if RM_SYSTEM_UI
+  if (type != ADV_TYPE_REPEATER)
+    m.submenu("ringtone", [pub] { ringtones::chooseFor(ConvKey::contact(pub)); }, [pub]() -> String { return ringtones::nameFor(ConvKey::contact(pub)); });
+#endif
   m.toggle("favourite", [pub] { ContactInfo* x = g_node->contact(pub); return x && (x->flags & 1); },
            [pub] { g_node->toggleFavourite(pub); });
   m.header("details");

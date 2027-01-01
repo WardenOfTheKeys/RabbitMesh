@@ -1,6 +1,7 @@
 // Host tests for the Flock hunt's on-air signatures (src/flock_core.h), on frames built byte by byte.
 #include <cstdio>
 #include <vector>
+#include <string>
 #include <cstring>
 #include "flock_core.h"
 using namespace flockcore;
@@ -77,53 +78,38 @@ int main() {
   f = probe(flock, junk);
   CHECK(classify(f.data(), (int)f.size(), true).tier == T_OUI);
 
-  CHECK(bleNameMatches("Penguin-1234567890") && bleNameMatches("penguin-0000000000"));
-  CHECK(!bleNameMatches("Penguin-123456789") && !bleNameMatches("Penguin-12345678901"));
-  CHECK(bleNameMatches("1234567890") && !bleNameMatches("123456789") && !bleNameMatches("12345678901"));
-  CHECK(bleNameMatches("FS Ext Battery") && bleNameMatches("DfuTarg") && !bleNameMatches("Pixel 8") && !bleNameMatches(nullptr));
-  CHECK(bleServiceMatches("3100") && bleServiceMatches("00003500-0000-1000-8000-00805f9b34fb") && !bleServiceMatches("3501"));
-  CHECK(!bleServiceMatches("3101") && !bleServiceMatches("34ff"));   // only Raven's five exact values
-  CHECK(bleServiceMatches("E8CCBB38-9532-46A8-9FE5-1814DF172E6F") && !bleServiceMatches("180f"));
-  CHECK(!strcmp(tierWords(T_FINGERPRINT), "camera signature"));
-
+  // ---- what a hit is worth, and what the screen says of it
   {
-    // Shared-vendor relabel: every listed maker's prefix is one the hunt listens for
+    // every prefix listened for is either Flock's own or has its maker named
+    for (const auto& o : OUIS) { const uint8_t m[6] = {o[0], o[1], o[2], 1, 2, 3}; CHECK(flockOwn(m) != (sharedVendor(m) != nullptr)); }
     for (const auto& v : SHARED) CHECK(matchOui(v.oui));
-    const uint8_t liteon[6] = {0xd0, 0x39, 0x57, 0xe8, 0xe6, 0x59};   // a Liteon laptop, heard as an echo
-    const uint8_t flock[6] = {0xb4, 0x1e, 0x52, 0x01, 0x02, 0x03};    // Flock's own prefix
-    const uint8_t atheros[6] = {0x00, 0x03, 0x7f, 0x01, 0x02, 0x03};  // the camera radio's default
-    CHECK(sharedVendor(liteon) && !strcmp(sharedVendor(liteon)->vendor, "Liteon"));
-    CHECK(vendorOnly(T_ECHO, liteon, false, false));
-    CHECK(vendorOnly(T_OUI, liteon, false, false));
-    CHECK(vendorOnly(T_PROBE, liteon, false, false));        // a bare wildcard probe: laptops send those
-    CHECK(!vendorOnly(T_FINGERPRINT, liteon, false, false)); // the camera's own fingerprint still counts
-    CHECK(!vendorOnly(T_ECHO, liteon, false, true));         // so does one by a mapped camera
-    CHECK(!vendorOnly(T_OUI, liteon, true, false));          // BLE hits are matched by name, not prefix
-    CHECK(!vendorOnly(T_ECHO, flock, false, false) && !vendorOnly(T_OUI, atheros, false, false));
-    // the meter: any camera-grade hit before any maker-only one
-    CHECK(rank(T_ECHO, flock, false, false) > rank(T_PROBE, liteon, false, false));
-    CHECK(rank(T_FINGERPRINT, liteon, false, false) > rank(T_PROBE, flock, false, false));
-    char w[48];
-    hitWords(w, sizeof w, T_ECHO, liteon, false, false);
-    CHECK(!strcmp(w, "Liteon radio - laptops use these too"));
-    hitWords(w, sizeof w, T_PROBE, liteon, false, false);
-    CHECK(!strcmp(w, "Liteon radio probing - laptops do too"));
-    hitWords(w, sizeof w, T_ECHO, liteon, false, true);
-    CHECK(!strcmp(w, "camera echo (weak)"));
-    hitWords(w, sizeof w, T_PROBE, flock, false, false);
-    CHECK(!strcmp(w, "likely camera"));
-    // riding along: heard 600 m apart, unless a mapped camera is right there
-    CHECK(!travelling(0, false) && !travelling(599, false));
-    CHECK(travelling(600, false) && travelling(5000, false));
-    CHECK(!travelling(5000, true));
-    // only a camera's own behaviour is worth mapping
-    CHECK(!worthMapping(T_OUI, atheros, false, false, false));     // the prefix alone: no
-    CHECK(!worthMapping(T_ECHO, flock, false, false, false));
-    CHECK(worthMapping(T_PROBE, flock, false, false, false));
-    CHECK(worthMapping(T_FINGERPRINT, liteon, false, false, false));
-    CHECK(!worthMapping(T_PROBE, liteon, false, false, false));    // a laptop probing
-    CHECK(!worthMapping(T_FINGERPRINT, flock, false, false, true)); // riding with you
-    CHECK(!worthMapping(T_FINGERPRINT, flock, false, true, false)); // already mapped
+    const uint8_t liteon[6] = {0xd0, 0x39, 0x57, 0xe8, 0xe6, 0x59}, atheros[6] = {0x00, 0x03, 0x7f, 1, 2, 3};
+    const uint8_t factory[6] = {0x00, 0x03, 0x7f, 0x50, 0x00, 0x01};
+    // a laptop: whatever it sends short of the camera's fingerprint, and from every shared prefix
+    for (const auto& v : SHARED) { const uint8_t m[6] = {v.oui[0], v.oui[1], v.oui[2], 9, 9, 9};
+      for (uint8_t t : {T_ECHO, T_OUI, T_PROBE}) CHECK(grade(t, m, false) == WEAK); }
+    CHECK(grade(T_FINGERPRINT, liteon, false) == STRONG);
+    CHECK(grade(T_PROBE, flock, false) == STRONG && grade(T_OUI, flock, false) == STRONG && grade(T_ECHO, flock, false) == MAYBE);
+    CHECK(grade(T_PROBE, atheros, false) == WEAK && grade(T_PROBE, factory, false) == MAYBE);
+    CHECK(grade(T_OUI, liteon, true) == MAYBE && grade(T_ECHO, liteon, true) == WEAK);   // Bluetooth is never more than a maybe
+    CHECK(rank(T_ECHO, flock, false) > rank(T_PROBE, liteon, false) && rank(T_FINGERPRINT, liteon, false) > rank(T_PROBE, flock, false));
+    char w[64];
+    auto words = [&](uint8_t t, const uint8_t* m, bool ble) { hitWords(w, sizeof w, t, m, ble); return std::string(w); };
+    CHECK(words(T_ECHO, liteon, false) == "Liteon radio, as in laptops");
+    CHECK(words(T_PROBE, liteon, false) == "Liteon radio, as in laptops");
+    CHECK(words(T_FINGERPRINT, liteon, false) == "Flock camera signature" && words(T_PROBE, flock, false) == "Flock's own radio");
+    // nothing weak is ever called a camera; FlockModel::what holds 48
+    for (const auto& o : OUIS) { const uint8_t m[6] = {o[0], o[1], o[2], 1, 2, 3};
+      for (uint8_t t : {T_ECHO, T_OUI, T_PROBE, T_FINGERPRINT}) { const std::string s = words(t, m, false); CHECK(s.size() < 47);
+        if (grade(t, m, false) == WEAK) CHECK(s.find("camera") == std::string::npos && s.find("Flock") == std::string::npos); } }
+    // the map beside it: a laptop near a mapped camera is never "it fits"; riding along beats both
+    auto verdict = [&](uint8_t g, int m, double s, bool map) { verdictWords(w, sizeof w, g, m, s, map); return std::string(w); };
+    CHECK(verdict(STRONG, 80, 0, true) == "heard 80 m from a mapped camera: it fits");
+    CHECK(verdict(WEAK, 80, 0, true).find("could be it") != std::string::npos);
+    CHECK(verdict(STRONG, 80, 5000, true).find("not a fixed camera") != std::string::npos);
+    CHECK(verdict(STRONG, -1, 0, false).find("no camera map") == 0 && verdict(STRONG, 900, 0, true).find("not on the map") == 0);
+    CHECK(!travelling(599) && travelling(600));
+    CHECK(worthMapping(STRONG, false, false) && !worthMapping(MAYBE, false, false) && !worthMapping(STRONG, true, false) && !worthMapping(STRONG, false, true));
   }
   printf(fails ? "%d FAILED\n" : "all flock_core tests passed\n", fails);
   return fails != 0;

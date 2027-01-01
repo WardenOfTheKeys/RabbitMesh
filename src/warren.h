@@ -10,5 +10,6 @@ namespace warren {
   uint32_t level();       // for the lock screen's "Lv N"
   void levelProgress(uint32_t& into, uint32_t& cost);  // read-only, for the Tools banner
   uint8_t  mood();        // xpcore::Mood, for the rabbit's face and tips
+  int addPlayXp(uint32_t n);  // for a game (burrow.cpp): at most 60 a day, so what the radio finds stays worth more; returns what it gave
   void countMessageSent();  // a mesh message you sent (chats.cpp), +XP
 }

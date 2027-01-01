@@ -326,6 +326,45 @@ template<class G> inline void toggle(G&g,const Ink&p,int x,int y,bool on){
   const C c=on?p.accent:fog;box(g,x,y,30,14,mix(p.card,c,on?.34f:.12f));
   box(g,x+(on?18:2),y+2,10,10,c);
 }
+// 28 px targets. A readout between the buttons is display only.
+constexpr int decX=162, incX=286, stepWidth=28;
+inline int stepAt(int x){
+  return x>=decX&&x<decX+stepWidth?-1:x>=incX&&x<incX+stepWidth?1:0;
+}
+template<class G> inline void indicator(G&g,int x,int y,C hue){
+  for(int k=0;k<5;k++){
+    g.fillRect(x+k,y+k,2,2,hue);
+    g.fillRect(x+k,y+8-k,2,2,hue);
+  }
+}
+// Distinct palette cues for the built-in themes. Unknown names use the normal value row.
+template<class G> inline bool paletteRow(G&g,const Ink&p,int y,const char*name,const char*value,C bg,bool on){
+  static const char* const names[]={"Neon Rabbit","Red Team","Blue Team","Halloween","Thanksgiving",
+    "Christmas","New Year's","Easter","4th of July"};
+  static constexpr C hues[9][3]={
+    {turquoise,lilac,rose},{coral,rose,gold},{blue,turquoise,mint},{rgb565(0xff9230),lilac,mint},
+    {gold,rgb565(0xf57a22),coral},{mint,coral,white},{gold,rose,lilac},{mint,rose,lilac},{coral,white,blue}};
+  int id=0;while(id<9&&strcmp(name,names[id]))id++;
+  if(id==9)return false;
+  for(int j=0;j<3;j++){
+    C c=hues[id][j];
+    box(g,15+j*10,y+7,10,14,c);
+    g.drawFastHLine(18+j*10,y+8,4,mix(c,white,.65f));
+  }
+  label(g,53,y+10,142,Tag,name,on?p.accent:white,bg);
+  if(value&&*value){
+    const bool inUse=!strcmp(value,"active")||!strcmp(value,"showing now");
+    const char* text=!strcmp(value,"showing now")?"SHOWING":!strcmp(value,"yours")?"DEFAULT":inUse?"ACTIVE":value;
+    C c=inUse?mint:fog;C plate=mix(bg,c,.14f);
+    box(g,214,y+5,92,18,plate);
+    if(inUse){
+      for(int i=0;i<2;i++){g.drawLine(220,y+13+i,223,y+16+i,c);g.drawLine(223,y+16+i,229,y+10+i,c);}
+    }
+    type(g,231,y+10,70,Tag,text,c,plate,Centre);
+  }else if(on)indicator(g,296,y+9,p.accent);
+  return true;
+}
+
 enum Row { Action,ValueRow,Toggle,Submenu,Adjust,Info,Section };
 template<class G> inline void menuRow(G&g,const Theme&t,int y,int h,Row kind,const char*name,const char*value,
                                       bool on,bool enabled=false,bool edit=false,const char*context=""){
@@ -346,6 +385,7 @@ template<class G> inline void menuRow(G&g,const Theme&t,int y,int h,Row kind,con
     else if(!strcmp(name,"survey"))name="SURVEY";
   }
   C bg=on?p.active:p.card;
+  if(kind==Info)bg=p.bar;
   if(kind==Section){
     label(g,12,y+10,288,Tag,name,p.accent,p.bg);
     int x=lo(301,20+length(Tag,name));
@@ -353,10 +393,59 @@ template<class G> inline void menuRow(G&g,const Theme&t,int y,int h,Row kind,con
     return;
   }
   // The touchscreen starts with wheel focus hidden. Give the primary row a distinct tint.
-  const bool primary=kind==Action && name &&
+  const bool primary=(kind==Action || kind==ValueRow) && name &&
     (!strcmp(name,"start / stop survey") || !strcmp(name,"start / stop"));
   if(primary && !on)bg=mix(p.card,p.accent,.07f);
   panel(g,5,y+1,309,h-2,on?p.accent:primary?mix(p.line,p.accent,.55f):p.line,bg,on);
+  if(on)g.fillRect(7,y+6,3,h-12,p.accent);
+  if(kind==ValueRow && name && !strcmp(context,"Theme") && paletteRow(g,p,y,name,value,bg,on))return;
+  if(primary && kind==ValueRow && value && (!strcmp(value,"start")||!strcmp(value,"stop"))){
+    const bool stop=!strcmp(value,"stop");
+    const bool mesh=!strcmp(context,"Wardrive");
+    const C hue=stop?coral:p.accent;
+    if(stop)box(g,16,y+9,10,10,hue);
+    else for(int k=0;k<7;k++)g.drawFastVLine(17+k,y+7+k,14-2*k,hue);
+    const char* action=mesh?(stop?"Stop survey":"Start survey"):(stop?"Stop session":"Start session");
+    label(g,38,y+10,166,Tag,action,hue,bg);
+    const char* hint=keypad?"CENTER":"TAP / CLICK";
+    const C chip=mix(bg,hue,.15f);
+    box(g,214,y+5,92,18,chip);
+    type(g,214,y+10,92,Tag,hint,white,chip,Centre);
+    return;
+  }
+  if(kind==Adjust){
+    const C hue=on?p.accent:mix(white,p.accent,.38f);
+    for(int j=0;j<2;j++){
+      const int x=j?incX:decX;
+      const C c=mix(bg,hue,on?.18f:.10f);
+      box(g,x+1,y+3,26,h-6,c);
+      if(keypad){
+        for(int k=0;k<5;k++){
+          int u=x+(j?11+k:15-k);
+          g.fillRect(u,y+9+k,2,2,hue);g.fillRect(u,y+17-k,2,2,hue);
+        }
+      }else{
+        g.fillRect(x+9,y+13,10,2,hue);
+        if(j)g.fillRect(x+13,y+9,2,10,hue);
+      }
+    }
+    const int valX=decX+stepWidth+1,space=incX-valX-1;
+    if(edit)box(g,valX,y+4,space,h-8,p.accent);
+    label(g,valX+1,y+10,space-2,Tag,value,edit?p.bg:on?p.accent:white,edit?p.accent:bg,Centre);
+    label(g,15,y+10,144,Tag,name,on?p.accent:white,bg);
+    return;
+  }
+  if(kind==Action && name && !strcmp(context,"Review a run")){
+    int icon=!strncmp(name,"back to",7)?Back:!strncmp(name,"export",6)?Pin:Disk;
+    mark(g,15,y+6,icon,on?p.accent:lilac,bg);
+    label(g,39,y+10,251,Tag,name,on?p.accent:white,bg);
+    indicator(g,297,y+9,on?p.accent:fog);return;
+  }
+  if(kind==Action && name && !strcmp(context,"Quick settings") && !strcmp(name,"all settings")){
+    glyphIcon(g,13,y+6,4,p.accent,bg);
+    label(g,40,y+10,236,Tag,"All settings",white,bg);
+    indicator(g,297,y+9,p.accent);return;
+  }
   // Mark the existing actions in place. Retain original focus, order and hit rectangles.
   if(kind==Action && (!value || !*value) && name){
     if(!strcmp(context,"Quick reply") && strcmp(name,"share my position")){
@@ -408,34 +497,32 @@ template<class G> inline void menuRow(G&g,const Theme&t,int y,int h,Row kind,con
     box(g,303-w,y+6,w,16,plate);
     type(g,303-w,y+10,w,Tag,value,state,plate,Centre);return;
   }
+  int left=15;
+  if(kind==Submenu && name && !strcmp(context,"Field")){
+    static const char* const tools[]={"antenna test","repeater watch","roll call"};
+    const C inks[]={lilac,p.accent,mint};
+    for(int i=0;i<3;i++)if(!strcmp(name,tools[i])){toolIcon(g,13,y+6,i,inks[i]);left=37;}
+    if(!strcmp(name,"Meshtastic visit")){glyphIcon(g,13,y+6,0,gold,bg);left=37;}
+  }
   int right=303;
   if(kind==Submenu){
     for(int j=0;j<5;j++){
       g.fillRect(299+j,y+9+j,2,2,p.accent);g.fillRect(299+j,y+17-j,2,2,p.accent);
     }
     right-=14;
-  } else if(kind==Toggle){toggle(g,p,274,y+7,enabled);right-=40;}
-  if(kind==Adjust)right-=20;
-  int available=right-16;
+  } else if(kind==Toggle){
+    toggle(g,p,274,y+7,enabled);
+    type(g,236,y+10,31,Tag,enabled?"ON":"OFF",enabled?mint:fog,bg,Right);
+    right=233;
+  }
+  int available=right-left-1;
   const int f=kind==Info?Text:Tag;
   // A long status goes in the smaller type.
   const int vf=kind==Info && value && length(Tag,value)>available-length(f,name)-12?Text:Tag;
   int vw=value && *value && kind!=Toggle?lo(length(vf,value),hi(available/2,available-length(f,name)-12)):0;
-  // Keep both controls within the existing right-half tap targets.
-  if(kind==Adjust)vw=lo(102,hi(20,vw));
   int vx=right-vw;
-  if(kind==Adjust){
-    const C c=on?p.accent:fog;
-    for(int k=0;k<2;k++){
-      int a=k?right+5:vx-20;
-      box(g,a,y+6,15,16,mix(bg,c,.16f));
-      g.fillRect(a+4,y+13,7,2,c);
-      if(k)g.fillRect(a+7,y+10,2,8,c);
-    }
-    if(edit)box(g,vx-3,y+6,vw+6,16,p.accent);
-  }
   if(vw)label(g,vx,y+10,vw,vf,value,edit?p.bg:kind==Info?white:on?p.accent:fog,edit?p.accent:bg,Right);
-  label(g,15,y+10,vx-16-(vw?10:0)-(kind==Adjust?17:0),f,name,kind==Info?fog:on?p.accent:white,bg);
+  label(g,left,y+10,vx-left-1-(vw?10:0),f,name,kind==Info?fog:on?p.accent:white,bg);
 }
 // Keep the 18 px native text grid, line breaks, and scrolling. Non-ASCII and
 // wide strings retain the existing rich-text renderer and measured width.
@@ -477,7 +564,7 @@ template<class G> inline void emptyPage(G&g,const Theme&t){
 inline void tileCaption(const char* s,int w,char* out,size_t n){
   static const char* const words[][2]={
     {"find a signal","Find signal"},{"mesh coverage","Coverage"},{"wifi sensing","Wi-Fi sense"},
-    {"trackers/cams","Trackers"},{"brick breaker","Breaker"},{"sos & range","SOS, range"},
+    {"trackers/cams","Trackers"},{"brick breaker","Breaker"},{"games and fun","Games, fun"},{"sos & range","SOS, range"},
     {"start a drive","New drive"},{"sweep band","Sweep"},{"mesh paused","Paused"},
     {"range test on","Range on"},{"emergency","Emergency"},{"wigle log","WiGLE log"},{"all tools","All tools"}
   };
@@ -494,15 +581,35 @@ inline void tileCaption(const char* s,int w,char* out,size_t n){
   char* sp=strchr(out,' ');
   if(sp && (sp=strchr(sp+1,' ')))*sp=0;
 }
+// Keep the rendered tiles, arrows and tap bounds in agreement, including a partial last row.
+constexpr int toolWidth=101,toolGap=4,toolY=46;
+inline int toolHeight(int count){
+  const int rows=(count+2)/3;
+  return rows ? (240-42-(rows+1)*toolGap)/rows : 0;
+}
+inline int toolHit(int x,int y,int count){
+  const int height=toolHeight(count);
+  if(keypad||height<1||x<toolGap||y<toolY||x>=320||y>=240)return -1;
+  x-=toolGap;y-=toolY;
+  const int col=x/(toolWidth+toolGap);
+  const int i=3*(y/(height+toolGap))+col;
+  if(col>2||x%(toolWidth+toolGap)>=toolWidth||y%(height+toolGap)>=height||i>=count)return -1;
+  return i;
+}
+inline int toolMove(int from,int dx,int dy,int count){
+  if(count<=0)return 0;
+  int row=bound(from/3+dy,0,(count-1)/3),col=bound(from%3+dx,0,2);
+  return lo(row*3+col,count-1);
+}
 template<class G> inline void toolsGrid(G&g,const Theme&t,const deckdraw::Tile*tiles,int n,int focus,float phase){
   const Ink p(t);
   int rows=(n+2)/3;
   if(!rows)return;
-  int tw=101,th=(240-42-(rows+1)*4)/rows;
+  const int tw=toolWidth,th=toolHeight(n);
   for(int i=0;i<n;i++){
     const auto& item=tiles[i];
     const bool on=i==focus;
-    int x=4+i%3*(tw+4),y=46+i/3*(th+4);
+    int x=toolGap+i%3*(tw+toolGap),y=toolY+i/3*(th+toolGap);
     const C c=on?p.accent:accent(i,p),bg=on?p.active:p.card;
     panel(g,x,y,tw,th,on?p.accent:p.line,bg,on);
     if(item.icon==deckdraw::IC_WIFI)mark(g,x+7,y+(th-15)/2,Wifi,c,bg);
@@ -512,8 +619,11 @@ template<class G> inline void toolsGrid(G&g,const Theme&t,const deckdraw::Tile*t
     char fit[24];
     tileCaption(item.stat,tw-32,fit,sizeof fit);
     label(g,x+29,y+th-13,tw-32,Text,fit,item.live?mint:fog,bg);
-    const char key[2]={item.key,0};
-    type(g,x+tw-12,y+5,9,Tag,key,c,bg);
+    const char key[2]={char(item.key>='a' && item.key<='z'?item.key-'a'+'A':item.key),0};
+    const C keyBg=on?c:mix(bg,c,.14f);
+    box(g,x+tw-15,y+3,12,13,keyBg);
+    type(g,x+tw-15,y+5,12,Tag,key,on?p.bg:c,keyBg,Centre);
+    if(on)g.fillRect(x+2,y+8,2,th-16,c);
     if(item.live)g.fillRect(x+5,y+3,3,3,mint);
   }
 }
@@ -628,26 +738,104 @@ template<class G> inline void status(G&g,const Theme&t,const Bar&m,int rx,int& b
   }
   if(badge){bx=x;ex=x+badge;count(g,p,ex,2,m.unread,gold);}
 }
-template<class G> inline void setting(G&g,const Theme&t,int i,int x,int y,int w,int h,
-                                       const char* name,const char* detail,bool on){
-  const Ink p(t);const C c=on?p.accent:accent(i,p),bg=on?p.active:p.card;
-  panel(g,x,y,w,h,on?p.accent:p.line,bg,on);
-  const int xx=x+12,yy=y+(h-15)/2;
-  box(g,xx-6,yy-6,27,27,mix(bg,c,.11f));
-  static constexpr int symbols[]={-2,Radio,-3,-2,Tooth,Wifi,Pin,Timer,-4,-5,-6,Alert,-1,Signal,Disk,-7,-5,-8};
-  const int k=(i<0||i>=18)?Apps:symbols[i];
-  if(k>=0)mark(g,xx,yy,k,c,bg);
-  else if(k==-1 || k==-2 || k==-5)glyphIcon(g,xx,yy,k==-1?0:k==-2?1:4,c,bg);
-  else if(k==-3){
-    for(int d=4;d<=10;d+=6){g.fillRect(xx+d,yy,2,15,c);g.fillRect(xx,yy+d,15,2,c);}
+inline void tripArt(lgfx::LovyanGFX&g,const Theme&t,int y,int h,C bg){
+  rmface::skyline(g,t,y,h,82,245,bg);
+  rmface::portrait(g,t,16,y+1,47,h-1,0);
+}
+// Keep these coordinates shared with SettingsGrid::touch.
+inline int settingsHit(int x,int y,int top,int off,int total){
+  if(x<8||x>=312||y<42||y>=218)return -1;
+  int col=(x-8)/155;
+  if(col>1||(x-8)%155>=149)return -1;
+  int pos=y-46-off;
+  const int row=pos<0?-1:pos/58;
+  const int tileTop=46+off+58*row;
+  if(y<tileTop||y>=tileTop+52||tileTop<42||tileTop+52>218)return -1;
+  int k=2*(top+row)+col;
+  return k>=0&&k<total?k:-1;
+}
+template<class G> inline void controlGlyph(G&g,int idx,int x,int y,C a,C bg){
+  switch(idx){
+    case 0: // head and shoulders
+      g.fillCircle(x+7,y+4,4,a);g.fillCircle(x+7,y+4,2,bg);
+      g.fillRect(x+3,y+10,9,2,a);g.fillRect(x+1,y+12,13,3,a);break;
+    case 1:mark(g,x,y,Radio,a,bg);break;
+    case 2:
+      for(int k=4;k<=10;k+=6){g.fillRect(x+k,y,2,15,a);g.fillRect(x,y+k,15,2,a);}break;
+    case 3:glyphIcon(g,x,y,1,a,bg);break;
+    case 4:mark(g,x,y,Tooth,a,bg);break;
+    case 5:mark(g,x,y,Wifi,a,bg);break;
+    case 6:mark(g,x,y,Pin,a,bg);break;
+    case 7:mark(g,x,y,Timer,a,bg);break;
+    case 8:g.drawRect(x,y+1,16,11,a);g.fillRect(x+4,y+13,8,2,a);
+      g.drawFastHLine(x+3,y+4,5,a);g.drawFastHLine(x+3,y+6,3,a);break;
+    case 9:box(g,x,y+1,7,14,lilac);box(g,x+5,y+3,7,12,rose);box(g,x+10,y+5,6,10,a);break;
+    case 10:g.fillRect(x,y+5,5,6,a);g.fillTriangle(x+2,y+7,x+8,y+1,x+8,y+14,a);
+      g.fillRect(x+10,y+5,2,6,a);g.fillRect(x+14,y+3,1,10,a);break;
+    case 11:mark(g,x,y,Alert,a,bg);break;
+    case 12:glyphIcon(g,x,y,0,a,bg);break;
+    case 13:mark(g,x,y,Signal,a,bg);break;
+    case 14:mark(g,x,y,Disk,a,bg);break;
+    case 15:g.drawRect(x,y+3,14,10,a);g.fillRect(x+14,y+6,2,4,a);g.fillRect(x+2,y+5,7,6,a);break;
+    case 16:glyphIcon(g,x,y,4,a,bg);break;
+    default:g.drawCircle(x+7,y+7,7,a);g.fillRect(x+6,y+6,3,6,a);g.fillRect(x+6,y+3,3,2,a);
   }
-  else if(k==-4){g.drawRect(xx,yy+1,15,11,c);g.fillRect(xx+4,yy+13,7,1,c);}
-  else if(k==-6){g.fillRect(xx,yy+5,4,5,c);g.fillTriangle(xx+2,yy+7,xx+8,yy+1,xx+8,yy+13,c);g.fillRect(xx+10,yy+5,2,5,c);g.fillRect(xx+14,yy+3,1,9,c);}
-  else if(k==-7){g.drawRect(xx,yy+3,14,9,c);g.fillRect(xx+14,yy+5,2,5,c);g.fillRect(xx+2,yy+5,7,5,c);}
-  else {g.drawCircle(xx+7,yy+7,7,c);g.fillRect(xx+6,yy+6,2,6,c);g.fillRect(xx+6,yy+3,2,2,c);}
-  int f=fitting(Head,name,w-47);
-  label(g,x+41,y+(*detail?10:20),w-47,f,name,on?p.accent:white,bg);
-  if(*detail)label(g,x+41,y+30,w-47,Text,detail,fog,bg);
+}
+template<class G> inline void setting(G&g,const Theme&t,int i,int x,int y,int w,int h,
+                                      const char*name,const char*detail,bool on,bool blocked=false){
+  const Ink p(t);
+  const C hue=blocked?gold:on?p.accent:accent(i,p);
+  C bg=on?p.active:p.card;
+  panel(g,x,y,w,h,on?p.accent:p.line,bg,on);
+  C plate=mix(bg,hue,.13f);
+  box(g,x+7,y+10,31,31,plate);
+  g.drawFastHLine(x+12,y+10,21,mix(plate,hue,.4f));
+  controlGlyph(g,i,x+15,y+17,hue,plate);
+  if(on)g.fillRect(x+2,y+13,2,h-26,p.accent);
+  static const char* const cues[]={"Your details","Radio options","Manage","Auto-add","Pair devices","Connections",
+    "Receiver","Time zone","Light & sleep","Appearance","Audio","Alerts","Chat options","Readings","Storage",
+    "Power","Device options","Version"};
+  const char*sub=blocked?"Radio offline":detail&&*detail?detail:i>=0&&i<18?cues[i]:"";
+  const int wText=w-49;
+  int f=fitting(Head,name,wText);
+  label(g,x+44,y+(f==Head?10:12),wText,f,name,on?p.accent:white,bg);
+  C state=blocked?gold:!strcmp(sub,"linked")||!strcmp(sub,"on")||!strcmp(sub,"fix")?mint:fog;
+  label(g,x+44,y+31,wText-7,Text,sub,state,bg);
+  if(on&&!blocked)indicator(g,x+w-12,y+30,p.accent);
+}
+template<class G> inline void settingsFoot(G&g,const Theme&t,int top,int total){
+  const Ink p(t);
+  g.fillRect(0,218,320,22,p.bar);g.drawFastHLine(0,218,320,p.line);
+  type(g,8,225,123,Tag,keypad?"Center opens":"Tap or drag",white,p.bar);
+  for(int k=0;k<9;k++)g.fillRect(133+6*k,227,4,3,k>=top&&k<top+3?p.accent:p.line);
+  char line[24];snprintf(line,sizeof line,"%d - %d of %d",top*2+1,lo(total,top*2+6),total);
+  type(g,192,225,119,Tag,keypad?"Q   Quick settings":line,p.accent,p.bar,Right);
+}
+template<class G> inline void quickTile(G&g,const Theme&t,int i,int x,int y,const char*labelName,bool on,bool linked,bool focus){
+  const Ink p(t);const int icon[]={5,4,6,10,15,16};
+  C c=i==5?p.accent:on&&i<3&&!linked?gold:on?mint:fog;
+  C bg=focus?p.active:on?mix(p.card,c,.08f):p.card;
+  panel(g,x,y,96,48,focus?p.accent:p.line,bg,focus);
+  controlGlyph(g,icon[i],x+9,y+7,c,bg);
+  const char*state=i==5?"OPEN":!on?"OFF":i==2?(linked?"FIX":"NO FIX"):i<2?(linked?"LINKED":"ON"):"ON";
+  type(g,x+28,y+11,59,Tag,state,c,bg,Right);
+  type(g,x+9,y+30,80,Tag,labelName,white,bg);
+  if(focus)g.fillRect(x+2,y+9,2,30,p.accent);
+}
+template<class G> inline void quickSlider(G&g,const Theme&t,int i,const char*name,const char*value,
+                                        float pct,bool enabled,bool focused,bool held){
+  const Ink p(t);const int y=46+42*i;
+  C a=enabled?(i?lilac:p.accent):fog,bg=focused?p.active:p.card;
+  panel(g,8,y,304,39,held?gold:focused?p.accent:p.line,bg,held||focused);
+  controlGlyph(g,i?10:8,17,y+11,a,bg);
+  type(g,46,y+7,144,Tag,name,white,bg);
+  type(g,190,y+7,110,Tag,value,a,bg,Right);
+  int d=bound(int(pct*256+.5f),0,256);
+  g.fillRect(46,y+25,256,4,p.line);
+  if(d)g.fillRect(46,y+25,d,4,a);
+  for(int k=1;k<16;k++)g.drawFastVLine(46+16*k,y+25,4,bg);
+  box(g,46+d-5,y+21,10,12,held?gold:white);
+  g.fillRect(46+d-1,y+24,2,6,bg);
 }
 template<class G> inline void bubble(G&g,const Theme&t,int x,int y,int w,int h,
                                     C fill,bool selected,bool mention,bool sent){
@@ -699,7 +887,7 @@ template<class G> inline void button(G&g,const Theme&t,int x,int y,int w,int h,c
   type(g,x+4,y+(h-8)/2,w-8,Tag,title,on?p.bg:c,on?c:p.card,Centre);
 }
 template<class G> inline void field(G&g,const Theme&t,const char*hint,const char*shown,
-                            int used,int limit,bool secret,bool reveal,bool cursor){
+                            int used,int limit,bool secret,bool reveal,bool cursor,bool emoji=false){
   const Ink p(t);
   char a[96],b[96];
   auto tail=line(a,sizeof a,hint,295);
@@ -709,9 +897,17 @@ template<class G> inline void field(G&g,const Theme&t,const char*hint,const char
   panel(g,10,74,300,36,p.accent,p.active,true);
   // PromptView owns masking. Never use the original buffer for a preview.
   const int room=secret?245:270;
-  int w=length(Head,shown);
-  while(*shown && w>room)w-=advance(Head,*shown++);
-  type(g,22,86,room,Head,shown,white,p.active);
+  // Two bytes, the first 1 or 2, are an emoji (ui.cpp, sanitize): 17 px, never split.
+  const auto pair=[](const char*s){return (*s==1||*s==2)&&s[1];};
+  int w=0;
+  for(const char*s=shown;*s;s+=pair(s)?2:1)w+=pair(s)?17:advance(Head,*s);
+  while(*shown && w>room){const bool e=pair(shown);w-=e?17:advance(Head,*shown);shown+=e?2:1;}
+  if(printable(shown))type(g,22,86,room,Head,shown,white,p.active);
+  else for(int x=22;*shown;){
+    if(pair(shown)){drawEmojiGlyph(g,(unsigned char)shown[1]+(*shown==1?-1:253),x,84,1);x+=17;shown+=2;continue;}
+    const char c[2]={*shown++,0};
+    type(g,x,86,advance(Head,*c)+2,Head,c,white,p.active);x+=advance(Head,*c);
+  }
   if(cursor)g.fillRect(24+w,83,2,18,p.accent);
   if(secret){
     const C ec=reveal?p.accent:fog;
@@ -731,9 +927,10 @@ template<class G> inline void field(G&g,const Theme&t,const char*hint,const char
   const C backing=mix(p.bar,p.card,.54f);
   box(g,69,146,238,44,backing);
   type(g,80,155,217,Tag,secret?(keypad?(reveal?"Up or down to hide":"Up or down to reveal"):
-                                (reveal?"Tap the eye to hide":"Tap the eye to reveal")):"Enter to save",p.accent,backing);
+                                (reveal?"Tap the eye to hide":"Tap the eye to reveal")):emoji?(keypad?"Down for emoji":"Tap Emoji, or roll down"):"Enter to save",p.accent,backing);
   type(g,80,173,218,Text,keypad?"Delete on empty cancels":"Use the keyboard to edit",white,backing);
-  if(keypad)foot(g,t,"Delete   Erase","Enter   Save");
+  if(keypad)foot(g,t,emoji?"Down   Emoji":"Delete   Erase","Enter   Save");
+  else if(emoji){button(g,t,12,206,92,28,"Cancel",white,false);button(g,t,114,206,92,28,"Emoji",white,false);button(g,t,216,206,92,28,"Save",p.accent,true);}
   else{button(g,t,12,206,142,28,"Cancel",white,false);button(g,t,166,206,142,28,"Save",p.accent,true);}
 }
 // Preserve the 110 x 26 option rectangles used by ConfirmView::touch.

@@ -24,8 +24,8 @@ NFC (in the `t-lora-pager` build and the release binaries; licence text in `lice
 
 - **Colour emoji** (`src/emoji_data.h`): Google's [Noto Color Emoji](https://github.com/googlefonts/noto-emoji)
   (Apache-2.0 / SIL OFL 1.1), as baked to 16x16 RGB565 by
-  [Wadamesh](https://github.com/ALLFATHER-BV/wadamesh) (GPL-3.0). Regenerate with
-  `tools/convert_emoji.py`.
+  [Wadamesh](https://github.com/ALLFATHER-BV/wadamesh) (GPL-3.0). RabbitMesh
+  adds more with `tools/add_emoji.py`.
 - **ES8311 register sequence** (`src/es8311_codec.h`): follows Espressif's es8311
   driver as adapted for this board in Wadamesh (GPL-3.0).
 - **Second-stage bootloader** (`site/firmware/bootloader.bin`): the stock ESP-IDF

@@ -178,12 +178,12 @@ private:
 
   void sounds(uint16_t ev) {
     if (!_sound) return;
-    if (ev & E_OVER) jingle.play(&OVER_J);
-    else if (ev & E_CLEAR) jingle.play(&CLEAR_J);
-    else if (ev & E_LOST) jingle.play(&LOST_J);
-    else if (ev & E_PICKUP) jingle.play(&PICK_J);
-    else if (ev & (E_BRICK | E_ICE)) { s_blip[0].freq = (ev & E_ICE) ? 1400 : 900; jingle.play(&BLIP_J); }
-    else if (ev & E_PADDLE) { s_blip[0].freq = 520; jingle.play(&BLIP_J); }
+    if (ev & E_OVER) jingle.playSmall(&OVER_J);
+    else if (ev & E_CLEAR) jingle.playSmall(&CLEAR_J);
+    else if (ev & E_LOST) jingle.playSmall(&LOST_J);
+    else if (ev & E_PICKUP) jingle.playSmall(&PICK_J);
+    else if (ev & (E_BRICK | E_ICE)) { s_blip[0].freq = (ev & E_ICE) ? 1400 : 900; jingle.playSmall(&BLIP_J); }
+    else if (ev & E_PADDLE) { s_blip[0].freq = 520; jingle.playSmall(&BLIP_J); }
   }
   // The best score and the sound setting, kept across restarts (written only when they change).
   void save() {

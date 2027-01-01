@@ -25,11 +25,13 @@
 namespace wifidrive {
   void tick();                 // from deck::tick
   bool running();
-  uint32_t wifiCount();        // unique heard this run, or in range now if more
+  uint32_t wifiCount();        // unique heard this run (the last one, once stopped)
   uint32_t bleCount();
   // Everything heard this run (one entry per address, strongest kept), fix or not, for "what was
   // found". Lives until the next run starts; nullptr if nothing's been heard or there's no room.
   const findscore::Finds* sessionFinds();
+  uint32_t runId();            // which run that is: a new one starts the table over
+  bool bluetoothListening();   // its Bluetooth scans are on, and really coming back
   void openMenu();
   // For Drive mode (drive.cpp).
   void setRunning(bool on);

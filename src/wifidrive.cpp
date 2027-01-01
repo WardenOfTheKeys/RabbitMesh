@@ -57,7 +57,9 @@ static char s_path[64] = "";
 static Seen::Slot *s_wifiMem = nullptr, *s_bleMem = nullptr;
 static Seen* s_wifiSeen = nullptr;
 static Seen* s_bleSeen = nullptr;
-static uint32_t s_wifiN = 0, s_bleN = 0, s_openN = 0, s_rows = 0, s_full = 0, s_startedAt = 0;
+static uint32_t s_wifiN = 0, s_bleN = 0, s_openN = 0, s_rows = 0, s_full = 0, s_startedAt = 0, s_stoppedAt = 0;
+static uint32_t s_run = 0;                    // which run s_finds holds
+static uint32_t s_bleOkAt = 0;                // when a Bluetooth scan last finished (or the run began)
 static uint32_t s_wifiAt = 0, s_bleAt = 0, s_flushAt = 0;
 static bool s_wifiScanning = false, s_bleScanning = false;
 static volatile bool s_bleDone = false;
@@ -116,8 +118,9 @@ static void savePrefs() {
 }
 
 bool running() { return s_on; }
-uint32_t wifiCount() { return s_wifiN > s_wifiNow ? s_wifiN : s_wifiNow; }
-uint32_t bleCount() { return s_bleN > s_bleNow ? s_bleN : s_bleNow; }
+uint32_t wifiCount() { return s_wifiN; }
+uint32_t bleCount() { return s_bleN; }
+bool bluetoothListening() { return s_on && !s_paused && s_bleOn && millis() - s_bleOkAt < 30000; }
 
 static bool fix(double& la, double& lo) {
   if (!gps.fresh()) return false;
@@ -247,12 +250,15 @@ static void start() {
   s_bleNote = "";
   if (s_bleOn && !rabbit_ble::up()) s_bleNote = "bluetooth wouldn't start";
   if (s_bleOn) {
+    watch::hearAdverts();
     BLEScan* sc = BLEDevice::getScan();
     sc->setActiveScan(false);                    // listen only
     sc->setInterval(100);
     sc->setWindow(60);
   }
   s_on = true;
+  s_run++;
+  for (auto& c : s_cands) c.at = 0;             // "follow one" lists this run's
   s_wifiN = s_bleN = s_openN = s_rows = s_full = 0;
   s_wifiAt = s_bleAt = 0;
   s_wifiScanning = s_bleScanning = false;
@@ -265,13 +271,15 @@ static void start() {
                                                ARDUINO_EVENT_WIFI_SCAN_DONE);
   s_buf = "";
   for (auto& r : s_recent) r = tooldraw::WbRow();
-  s_startedAt = s_flushAt = millis();
+  s_startedAt = s_flushAt = s_bleOkAt = millis();
   logs.add(LOG_INFO, "wifi/bt wardrive started: %s", s_path);
 }
 
 static void stop() {
   if (!s_on) return;
   s_on = false;
+  s_stoppedAt = millis();
+  s_wifiNow = s_bleNow = 0;                     // nothing is "in range" any more
   if (s_bleScanning) { BLEDevice::getScan()->stop(); BLEDevice::getScan()->clearResults(); s_bleScanning = false; }
   if (s_wifiScanning) { WiFi.scanDelete(); s_wifiScanning = false; }
   if (s_wifiEvtId) { WiFi.removeEvent(s_wifiEvtId); s_wifiEvtId = 0; }
@@ -285,7 +293,7 @@ static void stop() {
 static bool s_fastBle = false;                // a skimmer check: Bluetooth every 3.5 s, not 10
 
 static void wifiTick(uint32_t now, bool pos, double la, double lo, const char* when) {
-  if (!s_wifiOn) { s_wifiNote = "off"; return; }
+  if (!s_wifiOn) { s_wifiNow = 0; return; }
   if (s_wifiScanning) {
     if (!s_wifiDoneEvt && now - s_wifiScanStart < 20000) return;   // still going (20 s: it never came back)
     s_wifiScanning = false;
@@ -321,12 +329,13 @@ static void wifiTick(uint32_t now, bool pos, double la, double lo, const char* w
 }
 
 static void bleTick(uint32_t now, bool pos, double la, double lo, const char* when) {
-  if (!s_bleOn) return;
+  if (!s_bleOn) { s_bleNow = 0; return; }
   BLEScan* sc = BLEDevice::getScan();
   if (s_bleScanning) {
     if (!s_bleDone) return;
     s_bleScanning = false;
     s_bleDone = false;
+    s_bleOkAt = now;
     {
       BLEScanResults res = sc->getResults();
       const int n = res.getCount();
@@ -367,6 +376,7 @@ void setPaused(bool on) {
     s_bleDone = false;
   } else {
     s_wifiAt = s_bleAt = 0;                     // scan again straight away
+    s_bleOkAt = millis();
   }
 }
 bool paused() { return s_paused; }
@@ -395,6 +405,7 @@ void tick() {
 }
 
 void setRunning(bool on) { loadPrefs(); if (on && !s_on) start(); else if (!on && s_on) stop(); }
+uint32_t runId() { return s_run; }
 const findscore::Finds* sessionFinds() { return (s_findsReady && s_finds.n) ? &s_finds : nullptr; }
 uint32_t openCount() { return s_openN; }
 uint32_t rowsLogged() { return s_rows; }
@@ -416,7 +427,7 @@ public:
     drawHeader(g, "WiFi + BT wardrive", "");
     tooldraw::WifiBtModel m;
     m.on = s_on;
-    strlcpy(m.time, elapsed(millis() - s_startedAt).c_str(), sizeof m.time);
+    strlcpy(m.time, elapsed((s_on ? millis() : s_stoppedAt) - s_startedAt).c_str(), sizeof m.time);
     double la, lo;
     m.fix = fix(la, lo);
     if (m.fix) snprintf(m.gps, sizeof m.gps, "GPS %u sats", (unsigned)gps.fix().satellites);
@@ -480,22 +491,29 @@ void openMenu() {
   m->rebuild = [](MenuView& v) {
     v.info("needs", []() -> String { return String("to log: ") + needs::row(needs::GPS | needs::SD_CARD); });
     v.info("status", []() -> String {
-      if (!s_on) return String("stopped");
-      return String("running  ") + s_wifiN + " wifi  " + s_bleN + " bt";
+      if (!s_on) return s_run ? String("stopped. last run ") + s_wifiN + " wifi  " + s_bleN + " bt" : String("stopped");
+      return String(s_paused ? "paused  " : "running  ") + s_wifiN + " wifi  " + s_bleN + " bt";
     });
+#if RM_TOOLS_UI
+    v.value("start / stop", []() -> String { return s_on ? "stop" : "start"; }, [] {
+#else
     v.action("start / stop", [] {
-      if (s_on) { stop(); nav.toast("wardrive stopped, log saved"); }
+#endif
+      if (s_on) {
+        stop();
+        nav.toast(s_rows && s_path[0] ? "wardrive stopped, log saved" : s_path[0] ? "stopped: no gps fix, so nothing for the wigle log" : "stopped: no log was kept", 3000);
+      }
       else { start(); if (s_on && s_path[0]) nav.toast("scanning - logs go to the sd card", 3000); }
     });
     v.action("live view", [] { livePage(); });
     v.action("follow one (with the direction arrow)", [] { followMenu(); });
-    v.action("what was found (around you)", [] {
+    v.action("what was found (last run)", [] {
       flush();                                              // what's still waiting to be written, first
       finds::open(sessionFinds(), "Found: wifi + bt");       // everything heard this run, fix or not
     });
     v.header("scan");
     v.toggle("wifi access points", [] { return s_wifiOn; }, [] { s_wifiOn = !s_wifiOn; savePrefs(); });
-    v.toggle("bluetooth le devices", [] { return s_bleOn; }, [] { s_bleOn = !s_bleOn; savePrefs(); });
+    v.toggle("bluetooth le devices", [] { return s_bleOn; }, [] { s_bleOn = !s_bleOn; s_bleOkAt = millis(); savePrefs(); });
     v.info("format", []() -> String { return String("WiGLE CSV: upload at wigle.net"); });
     v.info("folder", []() -> String { return String("/rabbit/wigle on the sd card"); });
     v.info("gps", []() -> String { return s_on ? String("kept on while scanning") : String("as set in settings"); });

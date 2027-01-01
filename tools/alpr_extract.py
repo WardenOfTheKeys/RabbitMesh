@@ -42,7 +42,7 @@ MAGIC = b"RMALPR1\0"
 
 # The same as src/alpr_core.h (brandCode, Record, cellKey, metres): the T-Deck reads what this writes.
 BRANDS = [("flock", 1), ("motorola", 2), ("genetec", 3), ("axis", 4), ("leonardo", 5), ("rekor", 6), ("axon", 7)]
-MORE_BRANDS = ["vigilant", "avigilon", "verkada", "platesmart", "neology", "ubicquia", "ekin", "ndi recognition", "turing", "mav (", "redspeed", "liveview", "uniview", "insight lpr", "bosch", "costar", "kapsch", "packetalk", "hanwha", "pelco", "mobotix"]  # codes 9, 10, ...
+MORE_BRANDS = ["vigilant", "avigilon", "verkada", "platesmart", "neology", "ubicquia", "ekin", "ndi recognition", "turing", "mav (", "redspeed", "liveview", "uniview", "insight lpr", "bosch", "costar", "kapsch", "packetalk", "hanwha", "pelco", "mobotix", "soundvue"]  # codes 9, 10, ...
 
 
 def brand_code(s):

@@ -101,6 +101,40 @@ int main() {
     for (int i = 0; i < 20; i++) sb2.add(90);
     CHECK(fabsf(sb2.deg() - 90.0f) < 0.5f);
   }
+  // Listening for one transmitter: stay where it is, look everywhere when it's gone.
+  {
+    Chase c;
+    c.start(6, 1000);
+    for (uint32_t t = 1000; t < 1000 + Chase::HOLD_MS; t += 50) { CHECK(!c.tick(t)); CHECK(c.now == 6); }
+    bool seen[14] = {}; int home = 0, all = 0;
+    for (uint32_t t = 5000; t < 5000 + 300 * 40; t += 50) { c.tick(t); all++; home += c.now == 6; seen[c.now] = true; }
+    for (int ch = 1; ch <= 13; ch++) CHECK(seen[ch]);
+    CHECK(home * 2 >= all - 20);                                 // half of it where it was
+    c.heard(11, 20000);
+    CHECK(c.now == 11 && c.home == 11 && !c.tick(20100));
+    Chase u; u.start(0, 0);                                      // no channel known
+    CHECK(u.looking(1)); bool any[14] = {};
+    for (uint32_t t = 0; t < 300 * 14; t += 50) { u.tick(t); any[u.now] = true; }
+    for (int ch = 1; ch <= 13; ch++) CHECK(any[ch]);
+    u.start(200, 0); CHECK(u.home == 0);
+    c.look(20200); CHECK(c.looking(20200));
+    Bunch b; float v;
+    CHECK(!b.take(v)); b.add(-60); b.add(-70); CHECK(b.take(v) && v == -65 && !b.take(v));
+  }
+  // A tag's new address.
+  {
+    const uint8_t n1[1][6] = {{1, 1, 1, 1, 1, 1}}, a[2][6] = {{1, 1, 1, 1, 1, 1}, {2, 2, 2, 2, 2, 2}}, b3[3][6] = {{1, 1, 1, 1, 1, 1}, {2, 2, 2, 2, 2, 2}, {3, 3, 3, 3, 3, 3}};
+    Rebind r;
+    CHECK(r.listen(true, n1, 1) == Rebind::HEARD);               // the neighbour's tag is there too
+    for (int i = 1; i < Rebind::LOST; i++) CHECK(r.listen(false, n1, 1) == Rebind::WAIT);
+    CHECK(r.listen(false, n1, 1) == Rebind::GONE);               // the neighbour's is never taken for it
+    CHECK(r.listen(false, a, 2) == Rebind::MOVED && !memcmp(r.cand, a[1], 6));
+    CHECK(r.listen(false, b3, 3) == Rebind::MANY);               // two new ones: no guess
+    CHECK(r.listen(true, b3, 3) == Rebind::HEARD && r.nCand == 0);
+    r.clear();
+    for (int i = 0; i < 3; i++) CHECK(r.listen(false, a, 1) == Rebind::WAIT);
+    CHECK(r.listen(true, nullptr, 0) == Rebind::HEARD);          // a few seconds quiet is nothing
+  }
   printf(fails ? "%d FAILED\n" : "all fox_core tests passed\n", fails);
   return fails != 0;
 }

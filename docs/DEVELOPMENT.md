@@ -13,7 +13,7 @@ pio run -e t-deck-rabbit             # build, from the top of the repository
 pio run -e t-deck-rabbit -t upload   # flash over USB: hold the trackball while powering on for download mode
 ```
 
-Back up the T-Deck first (Settings > backup). The build uses about 82% of the app slot and 43% of RAM.
+Back up the T-Deck first (Settings > backup). The build uses about 91% of the app slot and 53% of RAM.
 
 To change RabbitMesh, edit the files in `src/` (RabbitMesh's own and Squatch's alike) and build again.
 
@@ -51,10 +51,14 @@ says so.
 ```bash
 test/run.sh                  # host tests: every tool's logic (wardrive, deck, spectrum, MECP, fox, WiGLE,
                              # flock, watch signatures and following, holidays, time zone, mesh clock,
-                             # camera map, the game, update checks and signatures)
+                             # camera map, the games, update checks and signatures), Meshtastic's packets and the time
+                             # sharing, and two nodes running MeshCore's own code that message each other (every emoji)
 preview/render.sh            # the lock scenes, the rabbit, the Deck screens and the game, through the real drawing code,
                              # to preview/out/*.png
+preview/meshtools.sh         # the same for the mesh tools and the Meshtastic visit
+preview/burrow.sh            # plays the Burrow's real screens on mock hardware, then draws them in every theme
 preview/system.sh            # the lock screen, home, chats, people, settings and Drive in every theme, with checks
+                             # of every button, tap area and selection (handheld_review.inc)
 preview/check.sh             # the earlier walking rabbit's animation checks: the walk, the talk frames, a stress test under ASan/UBSan
 ```
 
@@ -85,6 +89,16 @@ src/sdview.{h,cpp}               the SD card viewer (and formatting a card it ca
 src/bricks*.{h,cpp}              Burrow Breaker: the game (bricks_core.h), its look (bricks_draw.h), its art
                                  (bricks_art.*, made from art/game/burrow_breaker_concept.png by
                                  tools/make_game_art.py), the screen
+src/burrow*.{h,cpp}              the Burrow: its front page and the games' screens (burrow_draw.h and burrow_scene.h draw them)
+src/{snake,blocks,sudoku}_core.h the games' rules, with host tests
+src/rain.{h,cpp}, rain_core.h    Mesh rain
+src/ringtones.{h,cpp}, ring_core.h  ringtones: the maker, the list, RTTTL, who gets which
+src/bunny.{h,cpp}, bunny_core.h  the Bunny signal
+src/visit.{h,cpp}, visit_{core,aes,draw}.h  Meshtastic: a visit, or both meshes at once (the radio in `visitradio`, packets, drawing)
+src/both_core.h                  both at once: when to look over and for how long, and the share each mesh gets
+src/letters.h                    where an emoji starts and ends, for the cursor and backspace
+src/emoji_data.h                 GENERATED: the emoji. Add more with tools/add_emoji.py
+src/meshtools.{h,cpp}, meshtools_{core,model,draw,atlas}.h  Repeater watch, Roll call, Antenna test, Carrot hogs (rules, what the screens show, drawing, its packed art)
 src/needs.h                      the "needs: gps fix ok, sd card NO" line
 src/meshclock.{h,cpp}            the clock from the mesh
 src/tzauto.{h,cpp}               the time zone from location

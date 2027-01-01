@@ -130,10 +130,11 @@ template<class G> inline void tile(G&g,const Ink&p,int i,bool focus,int ic,const
   int x=5+(i%3)*105,y=(keypad?94:95)+(i/3)*(keypad?63:73);
   const C bg=focus?p.active:warn?mix(p.card,coral,.06f):p.card;
   panel(g,x,y,100,keypad?59:67,focus?p.accent:warn?mix(p.line,coral,.42f):p.line,bg,focus);
+  if(focus)g.fillRect(x+2,y+9,2,keypad?41:49,p.accent);
   if(keypad)y-=2;
   mark(g,x+8,y+6,ic,key,bg);
   type(g,x+28,y+10,68,Tag,name,focus?p.accent:white,bg);
-  if(on && length(Tag,name)<57)g.fillRect(x+89,y+12,4,4,mint);
+  if(on)g.fillRect(x+22,y+2,56,2,mint);
   if(keypad)y-=2;
   number(g,x+9,y+27,warn?61:83,value,white,bg);
   if(warn)mark(g,x+73,y+26,Alert,coral,bg);
@@ -159,8 +160,9 @@ template<class G> inline void front(G&g,const Theme&t,const Front&m,int selected
   g.fillRect(0,18,320,222,p.bg);
   banner(g,p,rabbitScene(t.scene)?t.scene-SCENE_NEONRABBIT:0,m,selected);
   char a[40],b[48];
+  if(m.driving)snprintf(b,sizeof b,"Live  %s",m.elapsed);
   tile(g,p,0,selected==0,Drive,"DRIVE",turquoise,
-    (m.driving||m.lastTrip)?m.distance:"Start",m.driving?m.elapsed:m.lastTrip?"Last drive":"New drive",m.driving?mint:fog,m.driving);
+    (m.driving||m.lastTrip)?m.distance:"Start",m.driving?b:m.lastTrip?"Last drive":"New drive",m.driving?mint:fog,m.driving);
   snprintf(a,sizeof a,"%lu",(unsigned long)m.watch);
   if(m.flags)snprintf(b,sizeof b,"%lu alert%s",(unsigned long)m.flags,m.flags==1?"":"s");
   else snprintf(b,sizeof b,"%s",m.listening?"Listening":"This session");

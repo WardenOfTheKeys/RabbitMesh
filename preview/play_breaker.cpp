@@ -40,7 +40,7 @@ struct Nav {
 } nav;
 #include "touch.inc"
 struct { bool dark=false;bool asleep(){return dark;} } dimmer;
-struct { int count=0;void play(const Jingle*){count++;} } jingle;
+struct { int count=0;void playSmall(const Jingle*){count++;} } jingle;
 static bool noMemory=false;
 enum {MALLOC_CAP_SPIRAM=1,MALLOC_CAP_8BIT=2};
 void* heap_caps_malloc(size_t bytes,int){assert(bytes==153600);return noMemory?nullptr:malloc(bytes);}

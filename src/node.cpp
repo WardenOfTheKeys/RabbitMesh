@@ -1,4 +1,5 @@
 #include "outbox.h"   // RabbitMesh: messages waiting for the mesh
+#include "meshtools_core.h"   // RabbitMesh: what a packet carried, for Carrot hogs
 #include "outbox_core.h"
 #include "node.h"
 #include "history.h"
@@ -181,6 +182,12 @@ bool InwNode::radioWorkPending() const {
   // Only real packets block sleep. A future contacts save is a wake deadline.
   // Allocated slots still cover delayed RX and in-flight TX, not just queues.
   return radioSleepBlock() != 0;
+}
+
+bool InwNode::expecting(uint32_t now) const {
+  if (_loginState == 1 || (sentAt && now - sentAt < 5000)) return true;
+  for (const auto& p : _pending) if (p.used) return true;
+  return false;
 }
 
 uint32_t InwNode::sleepBudgetMs(uint32_t now) const {
@@ -888,7 +895,8 @@ int InwNode::clampFutureContacts(uint32_t now) {
 }
 void InwNode::saveChannelsNow() { _ds.saveChannels(this); }
 
-void InwNode::applyRadio() {
+void InwNode::applyRadio(bool handingBack) {
+  if (spectrum::ownsRadio() && !handingBack) return;   // RabbitMesh: borrowed; these settings are applied when it's handed back
   NodePrefs& p = prefs();
   radio_driver.setParams(p.freq, p.bw, p.sf, p.cr);
   radio_driver.setTxPower(p.tx_power_dbm);
@@ -900,6 +908,8 @@ void InwNode::logPacket(bool tx, uint8_t header, uint8_t pathLen, uint8_t len, f
   PacketLogEntry& e = pktLog[pktHead];
   e.at = millis();
   e.tx = tx;
+  if (tx) sentAt = e.at | 1;
+  e.sum = 0;
   e.srcLen = e.viaLen = 0;                 // RabbitMesh: logRxRaw fills them for what it hears
   e.routeType = header & 0x03;
   e.payloadType = (header >> 2) & 0x0F;
@@ -938,6 +948,7 @@ void InwNode::logRxRaw(float snr, float rssi, const uint8_t raw[], int len) {
   }
   const int left = len - body;
   const uint8_t type = (header >> 2) & 0x0F;
+  e.sum = meshtoolscore::carried(type, raw + body, left);
   if (type == PAYLOAD_TYPE_ADVERT && left >= 32) { memcpy(e.src, raw + body, 4); e.srcLen = 4; }
   else if ((type == PAYLOAD_TYPE_TXT_MSG || type == PAYLOAD_TYPE_REQ || type == PAYLOAD_TYPE_RESPONSE ||
             type == PAYLOAD_TYPE_PATH) && left >= 2) { e.src[0] = raw[body + 1]; e.srcLen = 1; }

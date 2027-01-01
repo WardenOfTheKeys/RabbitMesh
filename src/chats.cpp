@@ -6,11 +6,14 @@
 #include "history.h"
 #include "outbox.h"
 #include "regions.h"
+#include "ringtones.h"
 #include "archive.h"
 void openChannelRegionScope(const uint8_t* secret16);   // settings_ui.cpp
 #include "notify.h"
 #include "fx.h"
 #include "chats.h"
+#include "visit.h"
+#include "letters.h"
 #include "warren.h"
 
 ConvKey g_openConv;                 // the thread on screen, for notification muting
@@ -84,6 +87,7 @@ static void openMessageActions(ThreadView* t, uint32_t id);
 // ---- thread ---------------------------------------------------------------------------------
 class ThreadView : public View {
 public:
+  bool everyday() override { return true; }
   explicit ThreadView(const ConvKey& k) : _key(k) {
     g_openConv = k;
     // Where "new" starts. Captured before marking read, and kept while the
@@ -861,8 +865,8 @@ private:
 
   // The cursor as a byte offset in _compose (-1: at the end, where typing follows it).
   int cursorAt() const { return _cur < 0 || _cur > (int)_compose.length() ? (int)_compose.length() : _cur; }
-  int prevChar(int at) const { int n = at - 1; while (n > 0 && ((uint8_t)_compose[n] & 0xC0) == 0x80) n--; return max(0, n); }
-  int nextChar(int at) const { int n = at + 1; while (n < (int)_compose.length() && ((uint8_t)_compose[n] & 0xC0) == 0x80) n++; return n; }
+  int prevChar(int at) const { return letters::before(_compose.c_str(), at); }
+  int nextChar(int at) const { return letters::after(_compose.c_str(), (int)_compose.length(), at); }
   // How long the shown (sanitized) text of the first `bytes` of the draft is.
   int sanitizedLen(int bytes) const {
     char pre[200], out[200];
@@ -929,10 +933,13 @@ static const uint32_t POPULAR[] = {
   0x1F389, 0x1F44B, 0x1F4AF, 0x1F923, 0x1F601, 0x1F642, 0x1F60E, 0x1F914, 0x1F622, 0x1F621,
   0x1F44C, 0x1F64C, 0x1F4AA, 0x270C, 0x1F4CD, 0x1F697, 0x26A1, 0x1F4E1, 0x1F60D, 0x1F618,
   0x1F643, 0x1F644, 0x1F631, 0x1F634, 0x1F92F, 0x1F44E, 0x274C, 0x2753, 0x26A0, 0x1F680,
+  0x1F430, 0x1F407, 0x1F955, 0x1F43E, 0x1F4FB, 0x1F4F6, 0x1F50B, 0x1F5FA, 0x1F9ED, 0x1F3D5, 0x1F6A8, 0x1F937,   // and a rabbit's own
 };
 static uint32_t s_recent[11] = {0};
 
 static void utf8Append(String& s, uint32_t cp) {
+  if (cp == 0xE001) { s += "\U0001F3F3\uFE0F\u200D\U0001F308"; return; }      // the two flags that are several characters
+  if (cp == 0xE002) { s += "\U0001F3F3\uFE0F\u200D\u26A7\uFE0F"; return; }
   char b[5] = {0};
   if (cp < 0x80) b[0] = cp;
   else if (cp < 0x800) { b[0] = 0xC0 | (cp >> 6); b[1] = 0x80 | (cp & 0x3F); }
@@ -943,7 +950,9 @@ static void utf8Append(String& s, uint32_t cp) {
 
 class EmojiPickerView : public View {
 public:
-  EmojiPickerView(ThreadView* tv) : _tv(tv) {
+  bool everyday() override { return true; }
+  // For a chat (with its quick replies), or for any text box: done gets what was picked.
+  EmojiPickerView(ThreadView* tv, std::function<void(const String&)> done = nullptr) : _tv(tv), _done(done) {
     auto add = [&](uint32_t cp) {
       const int i = emojiFind(cp);
       if (i < 0) return;
@@ -968,8 +977,8 @@ public:
   }
   void key(char c) override {
     if (c == '\n') { press(); return; }
-    if (c == 'q') { auto* tv=_tv; nav.pop(); openQuickReplies(tv); return; }
-    // w/s jump a row, a/d a column: faster than spinning through 272
+    if (c == 'q' && _tv) { auto* tv=_tv; nav.pop(); openQuickReplies(tv); return; }
+    // w/s jump a row, a/d a column: faster than spinning through them all
     const int n = _order.size();
     if (c == 'w') _f = max(0, _f - COLS);
     else if (c == 's') _f = min(n - 1, _f + COLS);
@@ -987,8 +996,10 @@ public:
     String c;
     utf8Append(c, cp);
     ThreadView* tv = _tv;
+    auto done = _done;
     nav.pop();
-    tv->insertAtCursor(c);
+    if (tv) tv->insertAtCursor(c);
+    else if (done) done(c);
   }
   // Touch: tap an emoji to insert it, drag to scroll, tap the header's right side
   // for quick replies.
@@ -1005,7 +1016,7 @@ public:
     }
     if (e.type != TouchEvent::Tap) return false;
     if (e.y < L::BODY_Y) {
-      if (e.x > L::W / 2) { auto* tv=_tv; nav.pop(); openQuickReplies(tv); return true; }
+      if (_tv && e.x > L::W / 2) { auto* tv=_tv; nav.pop(); openQuickReplies(tv); return true; }
       return false;
     }
     const int x0 = (L::W - COLS * CELL) / 2;
@@ -1025,6 +1036,7 @@ private:
   static constexpr int CELL = 42, ROWS = 4;
   static constexpr int COLS = (L::W - 8) / CELL;   // 11 on the pager's 480, 7 on a 320-wide screen
   ThreadView* _tv;
+  std::function<void(const String&)> _done;
   std::vector<int> _order;
   int _f = 0, _top = 0, _dragAcc = 0;
 };
@@ -1092,6 +1104,7 @@ static void openMessageActions(ThreadView* tv, uint32_t id) {
     }
   }
   const String text = msg->text;
+  if (ringtones::isTune(text.c_str())) m->action("save this ringtone", [text] { nav.pop(); ringtones::saveFrom(text.c_str()); });
   m->action("quote into reply", [tv, text] { nav.pop(); tv->setCompose("\"" + text.substring(0, 60) + "\" "); });
   if (out && outbox::waiting(id)) {                   // RabbitMesh: in the outbox
     m->info("outbox", [id]() -> String { const String w = outbox::what(id); return w.length() ? w : String("sent"); });
@@ -1102,6 +1115,9 @@ static void openMessageActions(ThreadView* tv, uint32_t id) {
   const ConvKey ck = tv->key();
   m->value("notifications for this chat", [ck]() -> String { return notifyModeName(notifyMode(ck)); },
            [ck] { setNotifyMode(ck, (notifyMode(ck) + 1) % NM_COUNT); });
+#if RM_SYSTEM_UI
+  m->submenu("ringtone for this chat", [ck] { ringtones::chooseFor(ck); }, [ck]() -> String { return ringtones::nameFor(ck); });
+#endif
   // Messages that have left this device's history but were kept on the SD card (issue #7).
   if (archive::has(ck))
     m->action("older messages on the sd card", [ck] {
@@ -1165,12 +1181,13 @@ static void openMessageActions(ThreadView* tv, uint32_t id) {
 }
 
 static void openEmojiPicker(ThreadView* t) { nav.push(new EmojiPickerView(t)); }
+void pickEmoji(std::function<void(const String&)> done) { nav.push(new EmojiPickerView(nullptr, std::move(done))); }
 
 void EmojiPickerView::draw(Canvas& g) {
   const Theme& t = nav.theme();
 #if RM_SYSTEM_UI
   drawHeader(g,"Emoji","");
-  rmmsg::pickerHeader(g,t);
+  if(_tv)rmmsg::pickerHeader(g,t);
 #else
   drawHeader(g, "Emoji", BOARD_HAS_TOUCH ? "tap to insert   quick replies >" : "press insert  q quick replies  wasd move");
 #endif
@@ -1223,6 +1240,7 @@ static void fillEntry(ChatEntry& e, const ConvKey& k, int chanIdx, const char* n
 
 class ChatListView : public View {
 public:
+  bool everyday() override { return true; }
   ChatListView() { rebuild(); }
   bool wantsAllKeys() override { return true; }
   void resume() override { rebuild(); dirty = true; }
@@ -1485,6 +1503,9 @@ void joinChannelFlow();
 void ChatListView::newChatMenu() {
   auto* m = new MenuView(RM_SYSTEM_UI?"New message":"New");
   m->action("message a contact", [] { nav.pop(); app::openContacts(); });
+#if RM_SYSTEM_UI
+  m->submenu("Meshtastic", [] { visit::open(); }, []() -> String { return visit::line(); });
+#endif
   m->action("join a #hashtag channel", [] { nav.pop(); joinChannelFlow(); });
   m->action("add private channel (key)", [] {
     nav.pop();

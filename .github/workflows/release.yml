@@ -110,4 +110,4 @@ jobs:
             files="$files rabbitmesh-$v-$board-full.bin rabbitmesh-$v-$board-update.bin"
             if [ -f "rabbitmesh-$v-$board-update.bin.sig" ]; then files="$files rabbitmesh-$v-$board-update.bin.sig"; fi
           done
-          gh release create "$TAG" --target "$GITHUB_SHA" --title "RabbitMesh $v" "$@" $files SHA256SUMS.txt
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "RabbitMesh $v" "$@" $files SHA256SUMS.txt licenses/LIBRARIES.txt

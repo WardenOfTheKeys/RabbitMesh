@@ -473,6 +473,11 @@ void wipeNow(uint8_t level, void (*progress)(int done, int total)) {
   } else {
     if (p.begin("inw-keep", false)) { p.remove("ch"); p.end(); }        // the channels' safety copy
     if (p.begin("inw-notify", false)) { p.clear(); p.end(); }            // rules for chats that are gone
+    if (p.begin("rm-ringc", false)) { p.clear(); p.end(); }              // their ringtones
+    if (p.begin("rm-bunny", false)) { if (p.isKey("who")) p.remove("who"); p.end(); }   // who may set off the Bunny signal
+    if (p.begin("rm-roll", false)) { p.clear(); p.end(); }              // the Roll call group
+    if (p.begin("rm-watch", false)) { p.clear(); p.end(); }             // the repeaters watched
+    if (p.begin("rm-antenna", false)) { if (p.isKey("mesh")) p.remove("mesh"); p.end(); }   // it names repeaters
     if (p.begin("inw-field", false)) { p.remove("sosch"); if (p.isKey("sosto")) p.remove("sosto"); p.end(); }   // the SOS channel or person was one of them
     if (p.begin("rm-mecp", false)) { if (p.isKey("chan")) p.remove("chan"); if (p.isKey("person")) p.remove("person"); p.end(); }   // and the MECP one
   }

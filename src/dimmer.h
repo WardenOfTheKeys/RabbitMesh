@@ -15,6 +15,7 @@ public:
         _state = FULL; _bl->fadeTo(_full, 250);
     }
 
+    uint32_t idleMs() const { return millis() - _lastActivity; }   // since a key, a roll or a touch
     void note() {
         _lastActivity = millis();
         if (_state != FULL) { _state = FULL; _bl->fadeTo(_full, 150); }

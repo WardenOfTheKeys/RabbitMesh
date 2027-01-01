@@ -30,7 +30,10 @@ public:
   int W = SCREEN_W, H = SCREEN_H;
   std::vector<uint16_t> px = std::vector<uint16_t>(SCREEN_W * SCREEN_H, 0);
   uint16_t color565(uint8_t r, uint8_t g, uint8_t b) { return lgfx::color565(r, g, b); }
-  void drawPixel(int x, int y, uint16_t c) { CallGuard g_; stats().pixels++; if (x >= 0 && y >= 0 && x < W && y < H) px[y * W + x] = c; }
+  void drawPixel(int x, int y, uint16_t c) { CallGuard g_; stats().pixels++; if (x >= cx0 && y >= cy0 && x < cx1 && y < cy1) px[y * W + x] = c; }
+  int cx0 = 0, cy0 = 0, cx1 = SCREEN_W, cy1 = SCREEN_H;
+  void setClipRect(int x, int y, int w, int h) { cx0 = max(0, x); cy0 = max(0, y); cx1 = min(W, x + w); cy1 = min(H, y + h); }
+  void clearClipRect() { cx0 = cy0 = 0; cx1 = W; cy1 = H; }
   void fillRect(int x, int y, int w, int h, uint16_t c) { CallGuard g_; for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) drawPixel(x + i, y + j, c); }
   void drawFastHLine(int x, int y, int w, uint16_t c) { fillRect(x, y, w, 1, c); }
   void drawFastVLine(int x, int y, int h, uint16_t c) { fillRect(x, y, 1, h, c); }

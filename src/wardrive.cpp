@@ -153,7 +153,7 @@ static uint32_t s_probes = 0, s_answered = 0, s_answers = 0, s_dropped = 0;
 static uint8_t s_lastHits = 0;
 static uint32_t s_newFound = 0;               // repeaters this run that no run had seen
 static char s_newName[24] = "";
-static uint32_t s_startedAt = 0;
+static uint32_t s_startedAt = 0, s_stoppedAt = 0;
 
 bool running() { return s_on; }
 bool wantsGps() { return s_on; }
@@ -227,6 +227,7 @@ static void start() {
   s_probes = s_answered = s_answers = s_dropped = 0;
   s_lastHits = 0;
   s_newFound = 0;
+  s_newName[0] = 0;
   loadKnown();
   s_startedAt = millis();
   logs.add(LOG_INFO, "wardrive started: %s", s_path);
@@ -235,6 +236,7 @@ static void start() {
 static void stop() {
   if (!s_on) return;
   s_on = false;
+  s_stoppedAt = millis();
   s_probeAt = 0;
   logs.add(LOG_INFO, "wardrive stopped: %lu probes, %lu answered", (unsigned long)s_probes, (unsigned long)s_answered);
 }
@@ -355,7 +357,7 @@ public:
     drawHeader(g, "Wardrive", "");
     tooldraw::MeshWdModel m;
     m.on = s_on;
-    strlcpy(m.time, elapsed(millis() - s_startedAt).c_str(), sizeof m.time);
+    strlcpy(m.time, elapsed((s_on ? millis() : s_stoppedAt) - s_startedAt).c_str(), sizeof m.time);
     double la, lo;
     m.fix = fixNow(la, lo);
     if (m.fix) snprintf(m.gps, sizeof m.gps, "GPS %u sats", (unsigned)gps.fix().satellites);
@@ -427,6 +429,45 @@ static void showReview() {
   app::openMap(sla, slo);
 }
 
+static int8_t bestReviewValue() {
+  int8_t best = -128;
+  for (size_t i = 0; i < s_reviewN; i++) {
+    const int8_t v4 = s_dir == DIR_THEY_HEAR_US ? s_review[i].they4 : s_dir == DIR_WE_HEAR_THEM ? s_review[i].we4 : s_review[i].link4;
+    if (v4 > best) best = v4;
+  }
+  return best;
+}
+
+#if RM_TOOLS_UI
+class RunReviewView : public View {
+public:
+  RunReviewView(size_t rows, size_t hits, size_t dead) : rows_(rows), hits_(hits), dead_(dead) {}
+  void tick() override {
+    if (millis() - drawnAt_ >= 2000) dirty = true;
+  }
+  void draw(Canvas& g) override {
+    drawnAt_ = millis();
+    const String best = db(bestReviewValue());
+    const rmtools::RunSummary model = {
+      s_reviewName, best.c_str(), dirName(s_dir), (uint32_t)s_reviewN, dead_, rows_, hits_,
+      s_reviewN >= REVIEW_MAX, s_on
+    };
+    rmtools::savedRun(g, nav.theme(), model);
+  }
+  void press() override { showReview(); }
+#if BOARD_HAS_TOUCH
+  bool touch(const TouchEvent& e) override {
+    if (e.type != TouchEvent::Tap || !rmtools::tripHit(e.x, e.y)) return false;
+    press();
+    return true;
+  }
+#endif
+  bool coasts() override { return false; }
+private:
+  uint32_t rows_, hits_, dead_, drawnAt_ = 0;
+};
+#endif
+
 static void loadRun(const String& path) {
   if (!s_review) s_review = psAlloc(REVIEW_MAX);
   if (!s_review) { nav.toast("out of memory"); return; }
@@ -448,16 +489,18 @@ static void loadRun(const String& path) {
   strlcpy(s_reviewName, base.c_str(), sizeof(s_reviewName));
   static size_t rows, hits, dead;
   rows = L.rows; hits = L.hits; dead = L.dead;
+#if RM_TOOLS_UI
+  if (rabbitScene(nav.theme().scene)) {
+    nav.push(new RunReviewView(rows, hits, dead));
+    return;
+  }
+#endif
   auto* v = new TextPageView("Review", [](std::vector<String>& out) {
     out.push_back(String("run   ") + s_reviewName);
     out.push_back(String("stops ") + s_reviewN + "   answered " + (s_reviewN - dead) + "   dead " + dead);
     out.push_back(String("rows  ") + rows + "   answers " + hits);
     if (s_reviewN >= REVIEW_MAX) out.push_back(String("showing the first ") + REVIEW_MAX + " stops");
-    int8_t best = -128;
-    for (size_t i = 0; i < s_reviewN; i++) {
-      const int8_t v4 = s_dir == DIR_THEY_HEAR_US ? s_review[i].they4 : s_dir == DIR_WE_HEAR_THEM ? s_review[i].we4 : s_review[i].link4;
-      if (v4 > best) best = v4;
-    }
+    const int8_t best = bestReviewValue();
     out.push_back(String("best  ") + db(best) + " dB  (" + dirName(s_dir) + ")");
     out.push_back(s_on ? "survey paused while you review" : "");
     out.push_back("");
@@ -520,7 +563,11 @@ void openMenu() {
       if (!s_on) return String("stopped");
       return String("running  ") + s_liveN + (s_liveN == 1 ? " stop" : " stops") + (s_reviewing ? "  (paused)" : "");
     });
+#if RM_TOOLS_UI
+    v.value("start / stop survey", []() -> String { return s_on ? "stop" : "start"; }, [] {
+#else
     v.action("start / stop survey", [] {
+#endif
       if (s_on) { stop(); nav.toast("survey stopped"); }
       else { start(); if (s_on && s_path[0]) nav.toast("survey on - the screen can go off", 3000); }
     });

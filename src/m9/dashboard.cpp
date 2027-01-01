@@ -199,6 +199,9 @@ public:
   void press() override { if (_showFocus) activate(_focus); else { _showFocus = true; dirty = true; } }
   void key(char c) override {
     if (c == '\n') { press(); return; }
+#if RM_SYSTEM_UI
+    if (c == 'q' || c == 'Q') { app::openQuickSettings(); return; }
+#endif
     if (c == 'l') { app::lock(); return; }
     for (const DockItem& it : DOCK) if (c == it.key) { it.open(); return; }
   }

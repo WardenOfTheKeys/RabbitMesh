@@ -11,7 +11,7 @@
 #include <Arduino.h>
 
 namespace spectrum {
-  bool ownsRadio();            // nodeLoop(): true while the sweep has the radio
+  bool ownsRadio();            // nodeLoop(): true while the sweep, or a visit to Meshtastic (visit.h), has the radio
   void watch();                // deck::tick(): hand the radio back if the screen went away
   void open();
 }

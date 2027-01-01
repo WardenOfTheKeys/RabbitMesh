@@ -5,6 +5,7 @@
 #include <cstring>
 #include <cmath>
 #include "watch_core.h"
+#include "rid_frames.h"
 using namespace watchcore;
 static int fails = 0;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d  %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
@@ -62,15 +63,14 @@ int main() {
     Match m = bleOf(AWAY, sizeof AWAY);
     CHECK(m.kind == K_AIRTAG && (m.flags & F_AWAY));                     // status 0x10: apart from its owner
     m = bleOf(WITH, sizeof WITH);
-    CHECK(m.kind == K_AIRTAG && !(m.flags & F_AWAY));                    // 0x30: near its owner lately
+    CHECK(!m.hit());                                                     // 0x30: AirPods, not a tag
     m = bleOf(NEARBY, sizeof NEARBY);
     CHECK(m.kind == K_AIRTAG && !(m.flags & F_AWAY));                    // the short "nearby" frame
     m = bleOf(UNPAIRED, sizeof UNPAIRED);
     CHECK(m.kind == K_AIRTAG && (m.flags & F_UNPAIRED) && m.conf == C_HIGH);
-    // a 30-byte Apple block of another type: a loose Find My match, never "away"
+    // a 30-byte Apple block of another type is nothing (it was once called a Find My tag)
     static const uint8_t OTHER30[] = {0x1E, 0xFF, 0x4C, 0x00, 0x10, 0x05, 0x01, 0x18, 0x44, 0x00, 0x00};
-    m = bleOf(OTHER30, sizeof OTHER30);
-    CHECK(m.kind == K_AIRTAG && !(m.flags & F_AWAY));
+    CHECK(!bleOf(OTHER30, sizeof OTHER30).hit());
     // an ordinary short Apple advert (an iPhone's nearby info) is nothing
     static const uint8_t IPHONE[] = {0x02, 0x01, 0x1A, 0x0A, 0xFF, 0x4C, 0x00, 0x10, 0x05, 0x01, 0x18, 0x44, 0x00, 0x00};
     CHECK(!bleOf(IPHONE, sizeof IPHONE).hit());
@@ -82,7 +82,7 @@ int main() {
     static const uint8_t EDDY[] = {0x02, 0x01, 0x06, 0x03, 0x03, 0xAA, 0xFE, 0x06, 0x16, 0xAA, 0xFE, 0x10, 0x00, 0x01};
     static const uint8_t TILE[] = {0x02, 0x01, 0x06, 0x05, 0x16, 0xED, 0xFE, 0x02, 0x00};
     static const uint8_t DULT[] = {0x04, 0x16, 0xB2, 0xFC, 0x01};
-    static const uint8_t SMART[] = {0x02, 0x01, 0x06, 0x05, 0x16, 0x5A, 0xFD, 0x01, 0x02};
+    static const uint8_t SMART[] = {0x02, 0x01, 0x06, 0x05, 0x16, 0x5A, 0xFD, 0x13, 0x02};
     static const uint8_t BAD[] = {0x09, 0x16, 0xED, 0xFE};             // a length running off the end
     Match m = bleOf(FMDN, sizeof FMDN);
     CHECK(m.kind == K_FINDHUB && !(m.flags & F_AWAY));
@@ -103,7 +103,7 @@ int main() {
     CHECK(bleOf(BWC, sizeof BWC).kind == K_BODYCAM && bleOf(BWC_FWD, sizeof BWC_FWD).kind == K_BODYCAM);
     CHECK(!bleOf(NOT_BWC, sizeof NOT_BWC).hit());
     static const uint8_t AXON_CO[] = {0x05, 0xFF, 0x4D, 0x03, 0x01, 0x02};
-    CHECK(bleOf(AXON_CO, sizeof AXON_CO).kind == K_BODYCAM);
+    CHECK(bleOf(AXON_CO, sizeof AXON_CO).kind == K_AXON);                 // Axon, but which product it doesn't say
     static const uint8_t RAYBAN[] = {0x02, 0x01, 0x06, 0x03, 0x03, 0x5F, 0xFD};
     Match m = bleOf(RAYBAN, sizeof RAYBAN);
     CHECK(m.kind == K_GLASSES && m.conf == C_HIGH);
@@ -135,7 +135,13 @@ int main() {
     CHECK(byBleName("Penguin-1234567890").kind == K_FLOCK && byBleName("1234567890").kind == K_FLOCK);
     CHECK(!byBleName("123456789").hit() && !byBleName("Kitchen").hit());
     static const uint8_t XUNTONG[] = {0x05, 0xFF, 0xC8, 0x09, 0x01, 0x02};
-    CHECK(bleOf(XUNTONG, sizeof XUNTONG).kind == K_FLOCK);
+    CHECK(bleOf(XUNTONG, sizeof XUNTONG).kind == K_FLOCK && bleOf(XUNTONG, sizeof XUNTONG).conf == C_LOW);
+    static const uint8_t SERIAL[] = {0x14, 0xFF, 0xC8, 0x09, 0x01, 'T','N','7','2','0','0','0','0','0','0','0','0','0','0','0','1'};
+    CHECK(bleOf(SERIAL, sizeof SERIAL).kind == K_FLOCK && bleOf(SERIAL, sizeof SERIAL).conf == C_HIGH);   // with its serial: sure
+    static const uint8_t SHORT[] = {0x0F, 0xFF, 0xC8, 0x09, 0x01, 'T','N','7','2','0','0','A','B','C','D','E'};
+    CHECK(bleOf(SHORT, sizeof SHORT).conf == C_LOW);                      // not a serial
+    static const uint8_t OTHER[] = {0x14, 0xFF, 0xC9, 0x09, 0x01, 'T','N','7','2','0','0','0','0','0','0','0','0','0','0','0','1'};
+    CHECK(!bleOf(OTHER, sizeof OTHER).hit());                             // the same text from another maker
     // a public address's prefix counts; a random one's doesn't
     const uint8_t pub[6] = {0xB4, 0x1E, 0x52, 9, 9, 9};
     CHECK(ble(pub, true, nullptr, nullptr, 0).kind == K_FLOCK && !ble(pub, false, nullptr, nullptr, 0).hit());
@@ -192,20 +198,63 @@ int main() {
     CHECK(!ridFromBeacon(ies, k - 10, c));                              // cut short by the frame
   }
 
+  // ---- Remote ID, in frames built by the standard's own library (rid_frames.h)
+  {
+    auto made = [](const RemoteId& r) {
+      return r.haveBasic && r.idType == 1 && !strcmp(r.serial, "TEST0SERIAL0001") && r.uaType == 2 && r.haveLoc && fabs(r.lat - 36.8501234) < 1e-5 &&
+             fabs(r.lon + 76.2901234) < 1e-5 && r.status == 2 && r.haveAlt && fabsf(r.altM - 84.5f) < 0.01f && r.haveHeight && r.heightM == 60 &&
+             r.heightGround && r.haveSpeed && r.speedMs == 12.5f && r.haveDir && r.dir == 215 && r.haveOperator && r.opType == 1 && fabs(r.opLat - 36.849) < 1e-5;
+    };
+    bool dji = false;
+    RemoteId a, n;
+    CHECK(ridFromFrame(RID_BEACON, sizeof RID_BEACON, a, &dji) && made(a) && !dji);
+    CHECK(ridFromFrame(RID_NAN, sizeof RID_NAN, n) && made(n));
+    RemoteId y;
+    CHECK(!ridFromFrame(RID_NAN_SYNC, sizeof RID_NAN_SYNC, y));           // only says the service is there
+    // cut short anywhere: never read past the end, never a made-up drone
+    for (int l = 0; l < (int)sizeof RID_NAN; l++) { uint8_t* c = new uint8_t[l + 1]; memcpy(c, RID_NAN, l); RemoteId r; ridFromFrame(c, l, r); CHECK(!r.haveLoc || fabs(r.lat - 36.8501234) < 1e-5); delete[] c; }
+    for (int l = 0; l < (int)sizeof RID_BEACON; l++) { uint8_t* c = new uint8_t[l + 1]; memcpy(c, RID_BEACON, l); RemoteId r; ridFromFrame(c, l, r); CHECK(!r.haveLoc || fabs(r.lat - 36.8501234) < 1e-5); delete[] c; }
+    // "not known" is never shown as a number: -1000 m, 255 (63 m/s), 361 degrees
+    RemoteId b;
+    CHECK(ridMessage(RID_LOC_BARE, b) && b.haveLoc && !b.haveAlt && !b.haveHeight && !b.haveSpeed && !b.haveDir);
+    RemoteId f;
+    CHECK(ridMessage(RID_LOC_FAST, f) && f.haveSpeed && fabsf(f.speedMs - 100) < 0.5f && f.dir == 10);
+    RemoteId t;
+    CHECK(ridMessage(RID_TAKEOFF, t) && t.haveOperator && !strcmp(ridPilotName(t.opType), "took off at") && !strcmp(ridPilotName(1), "pilot at"));
+    // adding up: an empty location doesn't rub out a good one, the serial beats a session id
+    RemoteId sum = a, none;
+    ridAbsorb(sum, none); CHECK(made(sum));
+    RemoteId sess; sess.haveBasic = true; sess.idType = 4; strcpy(sess.serial, "01AA");
+    ridAbsorb(sum, sess); CHECK(sum.idType == 1);
+    // a place that isn't on Earth is no place
+    uint8_t m[25] = {0x12}; m[8] = 0x7F; m[12] = 0x01;
+    RemoteId bad; ridMessage(m, bad); CHECK(!bad.haveLoc);
+    // DJI's own, laid out as Kismet reads it
+    uint8_t d[7 + 29] = {0x26, 0x37, 0x12, 0x58, 0x62, 0x13, 0x10, 2, 1, 0, 0x61, 0};
+    memcpy(d + 12, "TESTDJISERIAL016", 16);
+    const int32_t lo = (int32_t)lround(-76.29 * 174532.925), la = (int32_t)lround(36.85 * 174532.925);
+    memcpy(d + 28, &lo, 4); memcpy(d + 32, &la, 4);
+    RemoteId j;
+    CHECK(djiDroneId(d, sizeof d, j) && !strcmp(j.serial, "TESTDJISERIAL016") && fabs(j.lat - 36.85) < 1e-4 && fabs(j.lon + 76.29) < 1e-4 && j.status == 2);
+    d[10] = 0x00; RemoteId k;
+    CHECK(djiDroneId(d, sizeof d, k) && !k.haveLoc && !k.haveBasic);      // it says neither is valid
+    d[3] = 0x59; CHECK(!djiDroneId(d, sizeof d, k));
+  }
+
   // ---- Pwnagotchi
   {
     static uint8_t f[600];
     auto build = [&](const char* body, size_t n) { memset(f, 0xAA, sizeof f); memcpy(f + 36, body, n); return 36 + n; };
-    static const char REAL[] = "\xde\x50\x00\x01{\"epoch\":41,\"face\":\"(^-^)\",\"identity\":\"a1b2c3\","
+    static const char REAL[] = "\xde\xfa{\"epoch\":41,\"face\":\"(^-^)\",\"identity\":\"a1b2c3\","
                                "\"name\":\"pwnimus\",\"policy\":{\"deauth\":true},\"pwnd_run\":2,"
                                "\"pwnd_tot\":137,\"session_id\":\"de:ad:be:ef\",\"uptime\":90210,\"version\":\"1.5.5\"}";
     char name[33] = "";
     size_t len = build(REAL, sizeof REAL - 1);
     CHECK(pwnagotchi(f, len, name, sizeof name) && !strcmp(name, "pwnimus"));
-    static const char NOTOT[] = "{\"name\":\"x\"}";
+    static const char NOTOT[] = "\xde\x0c{\"name\":\"x\"}";
     len = build(NOTOT, sizeof NOTOT - 1);
     CHECK(!pwnagotchi(f, len, name, sizeof name));
-    static const char CTRL[] = "{\"pwnd_tot\":1,\"name\":\"a\x01" "b\"}";
+    static const char CTRL[] = "\xde\x1b{\"pwnd_tot\":1,\"name\":\"a\x01" "b\"}";
     len = build(CTRL, sizeof CTRL - 1);
     CHECK(!pwnagotchi(f, len, name, sizeof name));
     CHECK(!pwnagotchi(nullptr, 100, name, sizeof name) && !pwnagotchi(f, 30, name, sizeof name));
@@ -264,14 +313,14 @@ int main() {
     CHECK(m.kind == K_SKIMMER && m.conf == C_LOW);
     uint8_t nus[18] = {0x11, 0x07};
     memcpy(nus + 2, NUS_UUID, 16);
-    CHECK(bleOf(nus, sizeof nus).kind == K_SKIMMER);
+    CHECK(!bleOf(nus, sizeof nus).hit());                                // every MeshCore radio sends this one
     static const uint8_t NAMED[] = {0x05, 0x09, 'B','T','0','5'};
     CHECK(bleOf(NAMED, sizeof NAMED).kind == K_SKIMMER);
     // a tracker or a Flipper that also has a UART is what it is first
     static const uint8_t FLIP_UART[] = {0x05, 0x03, 0x82, 0x30, 0xE0, 0xFF};
     CHECK(bleOf(FLIP_UART, sizeof FLIP_UART).kind == K_HACKER);
     CHECK(skimmerCloseness(-45) == CL_HERE && skimmerCloseness(-65) == CL_NEAR && skimmerCloseness(-85) == CL_FAR);
-    CHECK(groupOf(K_SKIMMER) == G_SKIMMER && !strcmp(groupName(G_SKIMMER), "skimmers"));
+    CHECK(groupOf(K_SKIMMER) == G_SKIMMER && !strcmp(groupName(G_SKIMMER), "serial modules"));
   }
 
   // ---- following
@@ -284,7 +333,7 @@ int main() {
     t.add(36.855, -76.29, 1300);                 // ~556 m: a second place
     CHECK(t.n == 2 && !following(K_TILE, 0, t));
     t.add(36.860, -76.29, 1700);                 // a third, 11.7 min after the first
-    CHECK(t.n == 3 && following(K_TILE, 0, t) && following(K_SMARTTAG, 0, t));
+    CHECK(t.n == 3 && following(K_TILE, 0, t) && following(K_SMARTTAG, F_AWAY, t) && !following(K_SMARTTAG, 0, t));
     CHECK(t.spreadM() > 1000 && t.spreadM() < 1200);
     CHECK(!following(K_AIRTAG, 0, t));            // an AirTag with its owner: the owner's business
     CHECK(following(K_AIRTAG, F_AWAY, t) && following(K_FINDHUB, F_AWAY, t));

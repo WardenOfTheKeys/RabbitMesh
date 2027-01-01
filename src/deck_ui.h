@@ -108,7 +108,7 @@ template<class G> inline void panel(G& g,int x,int y,int w,int h,C rim,C bg,bool
   box(g,x,y,w,h,rim);
   int d=focus?2:1; box(g,x+d,y+d,w-2*d,h-2*d,bg);
 }
-enum Mark { Drive, Watch, Wifi, Mesh, Radio, Fox, Back, Apps, Alert, Tooth, Cam, Disk, TagMark, Signal, Drone, Pin, Shield, Timer };
+enum Mark { Drive, Watch, Wifi, Mesh, Radio, Fox, Back, Apps, Alert, Tooth, Cam, Disk, TagMark, Signal, Drone, Pin, Shield, Timer, Mic };
 template<class G> inline void mark(G& g,int x,int y,int m,C c,C base){
   auto rect=[&](int i,int j,int w,int h){g.fillRect(x+i,y+j,w,h,c);};
   auto line=[&](int a,int b,int d,int e){g.drawLine(x+a,y+b,x+d,y+e,c);};
@@ -154,6 +154,10 @@ template<class G> inline void mark(G& g,int x,int y,int m,C c,C base){
     case Signal:
       for(int j=0;j<4;j++)rect(1+j*4,10-j*3,2,3+j*3);
       break;
+    case Mic:                                        // a sound sensor: a microphone on a stand
+      g.fillRoundRect(x+5,y,6,9,3,c); g.drawFastVLine(x+2,y+5,4,c); g.drawFastVLine(x+13,y+5,4,c);
+      g.drawFastHLine(x+3,y+10,10,c); g.drawFastVLine(x+8,y+11,3,c); g.drawFastHLine(x+5,y+14,7,c);
+      break;
     case Drone:
       line(2,2,12,12);line(2,12,12,2);dot(7,7,2);loop(2,2,2);loop(12,2,2);loop(2,12,2);loop(12,12,2);break;
     case Pin:
@@ -191,6 +195,17 @@ template<class G> inline void rail(G& g,int x,int y,int w,int h,C color,C bg,uin
   g.fillRect(x,y,w,h,bg);
   int n=total?int(uint64_t(part>total?total:part)*w/total):0;
   if(n>0)g.fillRect(x,y,n,h,color);
+}
+// The mesh tools' icons, one colour each: 0 antenna, 1 repeater, 2 roll call, 3 carrot.
+template<class G> inline void toolIcon(G&g,int x,int y,int which,C c){
+  static constexpr uint16_t glyphs[4][16]={
+    {0x0018,0x003c,0x003c,0x0018,0x1818,0x3c18,0x3c18,0x1818,0x1818,0x1818,0x3ffc,0x6006,0x6cf6,0x6006,0x3ffc,0},
+    {0x1008,0x2424,0x4992,0x8991,0x9999,0x4812,0x2424,0x1188,0x03c0,0x0240,0x0660,0x05a0,0x0ff0,0x0810,0x1818,0},
+    {0x0000,0x0660,0x0660,0x07e0,0x6ff6,0xf99f,0xfffF,0x67e6,0x0000,0xf3cf,0xe7e7,0xeff7,0x1ff8,0x1ff8,0x0000,0},
+    {0x0006,0x002e,0x003c,0x001f,0x03e6,0x07e0,0x0cf0,0x1ff0,0x3fe0,0x36c0,0x7f80,0x7e00,0xfc00,0xf000,0xc000,0}
+  };
+  if(which<0||which>3)return;
+  for(int j=0;j<16;++j)for(int i=0;i<16;++i)if(glyphs[which][j]&(0x8000>>i))g.drawPixel(x+i,y+j,c);
 }
 } // namespace rmtools
 #endif

@@ -74,6 +74,9 @@ public:
   // A flicked list keeps gliding after the finger lifts. Screens that follow the
   // finger itself (a map, the lock face, the touch test) say no.
   virtual bool coasts() { return !isLock(); }
+  // An everyday screen (home, chats, menus), not a radio tool. Listening to Meshtastic as well
+  // (visit.h) stops while anything else is open, so a tool always has the radio to itself.
+  virtual bool everyday() { return isHome() || isLock(); }
   bool dirty = true;
 };
 
@@ -86,6 +89,7 @@ public:
   void popToHome();
   View* top() { return _depth ? _stack[_depth - 1] : nullptr; }
   int depth() const { return _depth; }
+  bool everyday() { for (int i = 0; i < _depth; i++) if (!_stack[i]->everyday()) return false; return true; }   // no tool open, nor under what's open
   void replaceTop(View* v);
 
   void toast(const char* msg, uint16_t ms = 2500);
@@ -99,6 +103,7 @@ public:
   // prio: BANNER_URGENT (a message, MECP, SOS, a tracker following you) isn't covered by a lesser
   // one: that waits and shows after it. Same or higher replaces what's up; a lesser one it covers waits.
   static constexpr uint8_t BANNER_INFO = 0, BANNER_ALERT = 1, BANNER_URGENT = 2;
+  void dismissBanner() { if (_bannerUntil) { _bannerUntil = 0; _bannerAt = 0; _bannerTap = nullptr; invalidate(); } }
   void banner(const char* title, const char* text, uint16_t ms = 4500, std::function<void()> onTap = nullptr,
               uint8_t prio = BANNER_INFO);
   void invalidate() { if (top()) top()->dirty = true; _statusDirty = true; }
@@ -209,6 +214,7 @@ void drawEmojiGlyph(lgfx::LovyanGFX& g, int idx, int x, int y, int scale = 1);
 uint16_t emojiCount();
 uint32_t emojiCodepoint(uint16_t i);
 int emojiFind(uint32_t cp);
+void pickEmoji(std::function<void(const String&)> done);   // chats.cpp: the chats' emoji grid, for any text box
 int wrapText(Canvas& g, const char* text, int w, uint16_t* starts, uint8_t* lens, int maxLines);
 const char* timeAgo(uint32_t epoch);
 const char* clockText(uint32_t epoch, bool withDate = false);
@@ -231,6 +237,7 @@ struct MenuRow {
 
 class MenuView : public View {
 public:
+  bool everyday() override { return true; }
   explicit MenuView(const String& title) : _title(title) {}
   MenuView& header(const String& label);
   MenuView& action(const String& label, std::function<void()> fn);
@@ -275,24 +282,27 @@ protected:
 // ---- text prompt ------------------------------------------------------------------
 class PromptView : public View {
 public:
+  bool everyday() override { return true; }
   PromptView(const String& title, const String& hint, const String& initial, size_t maxLen,
-             std::function<void(const String&)> done, bool secret = false)
-    : _title(title), _hint(hint), _buf(initial), _maxLen(maxLen), _done(done), _secret(secret) {}
+             std::function<void(const String&)> done, bool secret = false, bool emoji = false)
+    : _title(title), _hint(hint), _buf(initial), _maxLen(maxLen), _done(done), _secret(secret), _emoji(emoji && !secret) {}
   void draw(Canvas& g) override;
   void key(char c) override;
   bool backspace() override;
   void press() override { commit(); }
-  void rotate(int) override;
+  void rotate(int d) override;
   void tick() override;
   bool touch(const TouchEvent& e) override;
   bool wantsAllKeys() override { return true; }
+  void insert(const String& s);           // put in at the end: an emoji from the picker
 private:
   void commit();
+  void emojis();                          // open the picker
   static constexpr int BTN_H = 28;         // touchscreen boards: cancel and save
   String _title, _hint, _buf;
   size_t _maxLen;
   std::function<void(const String&)> _done;
-  bool _secret, _caret = true;
+  bool _secret, _emoji, _caret = true;
   bool _show = false;              // a secret shown in the clear (the wheel toggles it)
   uint32_t _blink = 0, _typedAt = 0;
 };
@@ -300,6 +310,7 @@ private:
 // ---- confirm ------------------------------------------------------------------------
 class ConfirmView : public View {
 public:
+  bool everyday() override { return true; }
   ConfirmView(const String& q, const String& detail, std::function<void()> yes, std::function<void()> no = nullptr)
     : _q(q), _detail(detail), _yes(yes), _no(no) {}
   void draw(Canvas& g) override;
@@ -342,6 +353,6 @@ inline void confirm(const String& q, const String& detail, std::function<void()>
   nav.push(new ConfirmView(q, detail, yes, no));
 }
 inline void prompt(const String& title, const String& hint, const String& initial, size_t maxLen,
-                   std::function<void(const String&)> done, bool secret = false) {
-  nav.push(new PromptView(title, hint, initial, maxLen, done, secret));
+                   std::function<void(const String&)> done, bool secret = false, bool emoji = false) {
+  nav.push(new PromptView(title, hint, initial, maxLen, done, secret, emoji));
 }

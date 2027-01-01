@@ -41,7 +41,7 @@ int main() {
     {"AIRTIME", "load 3.4%", IC_AIR, false, 'a'},       {"RADAR", "12 placed", IC_RADAR, false, 'n'},
     {"MECP", "1 urgent", IC_MECP, true, 'e'},           {"FIELD", "sos & range", IC_FIELD, false, 'i'},
     {"SD CARD", "27.3 GB free", IC_SD, false, 'c'},     {"MOTION", "wifi sensing", IC_MOTION, false, 'm'},
-    {"GAME", "best 4820", IC_GAME, false, 'g'},          {"MORE", "all tools", IC_MORE, false, 'o'}};
+    {"BURROW", "best 4820", IC_GAME, false, 'g'},          {"MORE", "all tools", IC_MORE, false, 'o'}};
   clear(); hub(d, t, tiles, 15, 12, 1.3f); save(d, "deck_hub", t, "Deck");
 
   // monitor

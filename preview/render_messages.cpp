@@ -12,6 +12,7 @@
 #include "rabbitmesh_ui.h"
 #include "rabbitmesh_face_draw.h"
 #include "emoji_data.h"
+#include "letters.h"
 using Canvas=LGFX;
 class String:public std::string {
 public:
@@ -55,6 +56,8 @@ struct Nav{
   Canvas&canvas(){return g;}
   void pop(){}
   void push(View*v){delete v;}
+  void toast(const char*s){toasted=s;}
+  std::string toasted;
 }nav;
 namespace app{
   uint32_t now(){return 3600;}
@@ -115,6 +118,8 @@ void ConfirmView::press(){confirmations+=_sel?1:-1;}
 static void openMessageActions(ThreadView*,uint32_t){actions++;}
 static void openQuickReplies(ThreadView*){picks++;}
 static void openEmojiPicker(ThreadView*){picks++;}
+static std::function<void(const String&)> pickInto;
+void pickEmoji(std::function<void(const String&)> done){picks++;pickInto=done;}
 void ChatListView::newChatMenu(){picks++;}
 
 static void prepare(int theme,int unread){
@@ -301,6 +306,17 @@ static void details(){
   image("people-empty");
   PromptView field("Profile name","Name shown to other people","Harbor Scout",32,nullptr);
   show(field,"name");
+  // A text box that takes emoji: picked, drawn, and each taken out again with one backspace.
+  { PromptView e("Write","Public Meshtastic channel","",120,nullptr,false,true);
+    for(char c:std::string("Carrots at noon "))e.key(c);
+    const int p1=picks;e.emojis();assert(picks==p1+1);pickInto("🥕");pickInto("🐇");show(e,"write");
+    assert(e._buf=="Carrots at noon 🥕🐇");assert(e.backspace());assert(e._buf=="Carrots at noon 🥕");
+    pickInto("🏳️‍🌈");assert(e.backspace());assert(e._buf=="Carrots at noon 🥕");assert(e.backspace());assert(e._buf=="Carrots at noon ");picks=p1; }
+  // Every emoji in the picker reaches the draft as a real one: drawn as a picture, sent as itself, gone with one backspace.
+  { ThreadView d(ConvKey{});EmojiPickerView pick(&d);assert((int)pick._order.size()==emojiCount());
+    for(int i=0;i<(int)pick._order.size();i++){d.setCompose("ab");pick._f=i;pick.press();const String t=d.compose();assert(t.length()>=5);
+      char b[40];sanitize(t.c_str(),b,sizeof b);assert(strlen(b)==4&&isMarker(b[2])&&markerGlyph(b+2)==pick._order[i]);
+      assert(d.backspace()&&d.compose()=="ab"); } }
   PromptView password("Password","Enter the password for this room","abcdefghij",24,nullptr,true);
   show(password,"secret");
   if(rmtools::keypad)password.rotate(1);else event(password,TouchEvent::Tap,285,90);

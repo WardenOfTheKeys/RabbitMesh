@@ -56,6 +56,7 @@ struct PacketLogEntry {
   // repeater it came through (the path's last hop, up to 3 bytes). Lengths 0: not known.
   uint8_t  src[4], srcLen;
   uint8_t  via[3], viaLen;
+  uint32_t sum;                 // what it carried, the same whoever passes it on (0: not known)
 };
 
 // One outgoing DM awaiting its ACK.
@@ -80,6 +81,8 @@ public:
 
   uint32_t sleepBudgetMs(uint32_t now) const; // DM retries and login timeout
   uint8_t radioSleepBlock() const; // 0 idle, 1 invalid pool, 2 TX queue, 3 allocated packet
+  bool expecting(uint32_t now) const;   // RabbitMesh: an answer may be on its way (a message's ack, a login, anything just sent)
+  uint32_t sentAt = 0;                 // RabbitMesh: when the radio last sent, 0 never
   bool radioWorkPending() const; // includes delayed RX / held packets in the pool
 
   void (*onEvent)(NodeEvent e, const void* arg) = nullptr;
@@ -128,7 +131,7 @@ public:
   int clampFutureContacts(uint32_t now);
   void saveChannelsNow();
   void savePrefsNow() { savePrefs(); }
-  void applyRadio();            // push prefs radio params to the SX1262 now
+  void applyRadio(bool handingBack = false);   // push prefs radio params to the SX1262 now
 
   // -- state for the UI -----------------------------------------------------------
   void tick();                  // DM retries and timeouts

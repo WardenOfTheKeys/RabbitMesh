@@ -78,6 +78,13 @@ using std::max;
 #include "rows.inc"
 struct MenuView {
   void draw(Canvas&);
+  bool dirty=false;
+  void rotate(int);
+  bool roll(int,int);
+  bool touch(const TouchEvent&);
+  void key(char);
+  bool backspace();
+  void press();
 #include "menufields.inc"
 struct TextPageView {
   String _title;
@@ -89,6 +96,7 @@ static void drawHeader(Canvas&c,const char*title,const char*right=""){rmui::head
 static void sanitize(const char*s,char*dst,size_t n){strlcpy(dst,s,n);}
 static void drawRich(Canvas&c,const char*s,int x,int y){c.drawString(s,x,y);}
 #include "lists.inc"
+#include "controls.inc"
 template<class V> void render(V& view){
   Canvas c;c.px=g.px;view.draw(c);g.px=c.px;
 }
@@ -107,9 +115,9 @@ static void menuPreview(int id,int page){
       char label[52];snprintf(label,sizeof label,"2026-12-%02d    %02d%02d.csv",27-i,i+9,15+i);
       menu._rows.push_back({RowKind::Action,label});
     }else{
-      auto kind=i<2?RowKind::Info:i==6?RowKind::Header:RowKind::Action;
+      auto kind=i<2?RowKind::Info:i==2?RowKind::Value:i==6?RowKind::Header:RowKind::Action;
       menu._rows.push_back({kind,(wifi?wifiRows:meshRows)[i],
-                    [i](){return i==0?"GPS ready    SD ready":i==1?"stopped":"";}});
+                    [i](){return i==0?"GPS ready    SD ready":i==1?"stopped":i==2?"start":"";}});
     }
   }
   hostlist::render(menu);
@@ -133,7 +141,7 @@ static void driveFlow(int id){
   hostlist::render(empty);
   assert(!rmui::pageLine(g,t,46,0,"Caf\xc3\xa9",true));
   assert(!rmui::pageLine(g,t,64,1,"A long continuous string with many characters that must retain its original width.",true));
-  DriveModel d;
+  DriveModel d;d.illustration=rmui::tripArt;
   d.camMap=true;
   strcpy(d.last,"8.2 mi in 23m 10s, 39 mesh stops");
   auto paint=[&](const char*k){
@@ -141,6 +149,7 @@ static void driveFlow(int id){
     rmui::header(g,t,"Drive","");
     tooldraw::drive(g,t,d);
     assert(g.px[120*320+9]==Ink(t).card);
+    assert(g.px[212*320+22]!=Ink(t).bg);
     save(prefix+k);
   };
   paint("start");
@@ -154,7 +163,7 @@ static void driveFlow(int id){
   strcpy(d.files[0],"track  2026-12-27_0941.gpx");strcpy(d.files[1],"mesh   2026-12-27_0941.csv");
   strcpy(d.files[2],"wigle  2026-12-27_0941_wifi.csv");strcpy(d.files[3],"watch  2026-12-27_0941_watch.csv");
   strcpy(d.files[4],"#press: see them");d.nFiles=5;
-  paint("summary");
+  d.canReview=true;paint("summary");
   d.nFiles=0;d.stops=d.answered=d.newRep=0;strcpy(d.needs,"SD card missing");
   d.following=1;paint("nosave");
   MeshWdModel wm;wm.on=wm.fix=true;
@@ -176,7 +185,7 @@ static void driveFlow(int id){
   prepare(id,true);tooldraw::wifiBt(g,t,w);save(prefix+"wireless-live");
   FindsModel f;
   f.count[0]=412;f.count[1]=37;f.count[2]=96;
-  static_assert(FINDS_ROW_Y==78 && FINDS_ROW_H==30 && FINDS_ROWS==5,"Check list bounds");
+  static_assert(FINDS_ROW_Y==84 && FINDS_ROW_H==28 && FINDS_ROWS==5,"Check list bounds");
   for(int tab=0;tab<4;tab++){
     f.list=tab%3;f.sel=tab==3?-1:1;f.nRows=tab==3?0:5;
     strcpy(f.status,tab==3?"Reading file":"2026-12-27_0941_wifi.csv");
@@ -219,7 +228,7 @@ static void checkFlow(){
   for(int id=0;id<9;id++){
     driveFlow(id);
     prepare(id,true);rmui::header(g,t,"Theme","");
-    for(int n=0;n<5;n++)rmui::menuRow(g,t,42+n*28,28,rmui::ValueRow,THEMES[THEME_ORDER[n+4]].name,THEME_ORDER[n+4]==id+6?"active":"",false);
+    for(int n=0;n<5;n++)rmui::menuRow(g,t,42+n*28,28,rmui::ValueRow,THEMES[THEME_ORDER[n+4]].name,THEME_ORDER[n+4]==id+6?"active":"",false,false,false,"Theme");
     rmui::menuRow(g,t,182,28,rmui::Toggle,"holiday themes by date","",false,true);
     rmui::menuRow(g,t,210,28,rmui::ValueRow,"my birthday","Dec 27",true);
     save("dates"+std::to_string(id));

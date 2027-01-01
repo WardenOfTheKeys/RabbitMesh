@@ -27,7 +27,13 @@
 #include "drive.h"
 #include "motion.h"
 #include "bricks.h"
+#include "bunny.h"
+#include "meshtools.h"
+#include "visit.h"
+#include "burrow.h"
+#include "rain.h"
 #include "watch.h"
+#include "spots.h"
 #include "sdview.h"
 #include "updcheck.h"
 #include "ui.h"
@@ -98,6 +104,7 @@ static int perMinute() {
 static Trip s_trip;
 static bool s_gpx = true;                     // record a GPX track with each trip
 static char s_gpxPath[64] = "";
+static uint32_t s_gpxPoints = 0;              // written to it
 static uint32_t s_tripFeedAt = 0;
 
 bool wantsGps() { return s_trip.on || wifidrive::running() || flockhunt::wantsGps(); }
@@ -113,6 +120,7 @@ static void isoNow(char* out, size_t cap) {
 
 static bool gpxOpen() {
   s_gpxPath[0] = 0;
+  s_gpxPoints = 0;
   if (!sdMount()) return false;
   if (!SD.exists("/rabbit")) SD.mkdir("/rabbit");
   if (!SD.exists("/rabbit/tracks")) SD.mkdir("/rabbit/tracks");
@@ -145,7 +153,7 @@ static void gpxAppend(double la, double lo, bool altOk, float alt) {
   char iso[24], pt[200];
   isoNow(iso, sizeof iso);
   const int n = gpxPoint(pt, sizeof pt, la, lo, altOk, alt, iso);
-  if (n > 0) f.write((const uint8_t*)pt, (size_t)n);
+  if (n > 0 && f.write((const uint8_t*)pt, (size_t)n) == (size_t)n) s_gpxPoints++;
   f.close();
 }
 
@@ -189,6 +197,8 @@ static void tripRestore() {
 
 static void tripStart() {
   s_trip.start(nowS());
+  s_gpxPath[0] = 0;                            // not the trip before's, with the track switched off
+  s_gpxPoints = 0;
   if (s_gpx && !gpxOpen()) nav.toast((String(needs::sdShort()) + ": trip without a gpx track").c_str(), 3000);
   logs.add(LOG_INFO, "trip started%s%s", s_gpxPath[0] ? ": " : "", s_gpxPath);
   tripSave();
@@ -313,9 +323,17 @@ void tick() {
   meshclock::tick();
   updcheck::tick();
   watch::tick();
+  spots::tick();                                // what was heard here before, to the card
+  drive::tick();                                // its figures, from what the tools above counted
   spectrum::watch();
   mecp::tick();
   warren::tick();
+  rain::tick();
+  bunny::tick();
+  meshtools::tick();
+#if RM_SYSTEM_UI
+  visit::tick();
+#endif
 }
 
 // ---- RF Monitor ----------------------------------------------------------------------------------
@@ -472,6 +490,10 @@ private:
 class AirtimeView : public View {
 public:
   void tick() override { if (millis() - _at > 1000) { _at = millis(); dirty = true; } }
+#if RM_SYSTEM_UI
+  void press() override { meshtools::openHogs(); }          // who used it
+  bool touch(const TouchEvent& e) override { if (e.type != TouchEvent::Tap || e.y < 200) return false; press(); return true; }
+#endif
   void draw(Canvas& g) override {
     drawHeader(g, "Airtime");
     AirModel m;
@@ -605,6 +627,7 @@ void tripSet(bool on) { if (on && !s_trip.on) tripStart(); else if (!on && s_tri
 double tripDistM() { return s_trip.distM; }
 uint32_t tripMovingS() { return s_trip.movingS; }
 const char* tripGpx() { return s_gpxPath; }
+uint32_t tripGpxPoints() { return s_gpxPath[0] ? s_gpxPoints : 0; }
 
 void openMonitor() { nav.push(new MonitorView()); }
 void openAirtime() { nav.push(new AirtimeView()); }
@@ -619,6 +642,7 @@ static const char TILE_KEY[T_COUNT] = {'d', 'w', 'b', 'f', 'x', 'r', 's', 'a', '
 
 class HubView : public View {
 public:
+  bool everyday() override { return true; }
   HubView() { refresh(); }
   void tick() override { if (millis() - _at > 80) { _at = millis(); dirty = true; } }
   void resume() override { refresh(); dirty = true; }
@@ -638,7 +662,11 @@ public:
   }
   void rotate(int d) override { _focus = (_focus + d + N) % N; dirty = true; }
   bool roll(int dx, int dy) override {
+#if RM_SYSTEM_UI
+    _focus = rmui::toolMove(_focus, dx, dy, N);
+#else
     _focus = constrain(_focus + dx + dy * 3, 0, N - 1);
+#endif
     dirty = true;
     return true;
   }
@@ -653,10 +681,16 @@ public:
   bool wantsAllKeys() override { return true; }   // letters are this screen's shortcuts
   bool touch(const TouchEvent& e) override {
     if (e.type != TouchEvent::Tap || e.y < BODY_Y) return false;
+#if RM_SYSTEM_UI
+    const int tile = rmui::toolHit(e.x, e.y, N);
+    if (tile < 0) return false;
+    _focus = tile;
+#else
     const int rows = (N + 2) / 3, gap = 4, tw = (W - gap * 4) / 3, th = (H - BODY_Y - gap * (rows + 1)) / rows;
     const int c = (e.x - gap) / (tw + gap), r = (e.y - BODY_Y - gap) / (th + gap);
     if (c < 0 || c > 2 || r < 0 || r >= rows || r * 3 + c >= N) return false;
     _focus = r * 3 + c;
+#endif
     launch(_focus);
     return true;
   }
@@ -706,9 +740,13 @@ private:
     else snprintf(t[T_FLOCK].stat, sizeof t[T_FLOCK].stat, "trackers/cams");
     setTile(t[T_SD], "SD CARD", _sdText.c_str(), IC_SD, false, TILE_KEY[T_SD]);
     setTile(t[T_MOTION], "MOTION", "wifi sensing", IC_MOTION, false, TILE_KEY[T_MOTION]);
+#if RM_SYSTEM_UI
+    setTile(t[T_GAME], "BURROW", burrow::tileText(), IC_GAME, false, TILE_KEY[T_GAME]);   // the games, the rain, the ringtones
+#else
     setTile(t[T_GAME], "GAME", "", IC_GAME, false, TILE_KEY[T_GAME]);
     if (bricks::best()) snprintf(t[T_GAME].stat, sizeof t[T_GAME].stat, "best %lu", bricks::best());
     else snprintf(t[T_GAME].stat, sizeof t[T_GAME].stat, "brick breaker");
+#endif
     setTile(t[T_MORE], "MORE", "all tools", IC_MORE, false, TILE_KEY[T_MORE]);
   }
   void launch(int i) {
@@ -726,7 +764,7 @@ private:
       case T_FLOCK: flockhunt::openMenu(); break;
       case T_SD: sdview::open(); break;
       case T_MOTION: motion::open(); break;
-      case T_GAME: bricks::open(); break;
+      case T_GAME: burrow::open(); break;
       default: app::openTools(); break;
     }
   }
