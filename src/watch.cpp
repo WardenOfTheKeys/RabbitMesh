@@ -930,6 +930,7 @@ String findSummary(int item) {
   return rowLabel(s) + "  " + ago(s.lastMs) + (followingNow(s) ? "  FOLLOWING" : "");
 }
 void openFind(int item) { openDetail(item); }
+void openKind(uint8_t group) { openGroup(group); }
 
 void addMenuRows(MenuView& v) {
   load();
@@ -948,6 +949,7 @@ void addMenuRows(MenuView& v) {
       return r;
     });
   }
+  v.submenu("what you've checked", [] { spots::openAnswers(); }, []() -> String { return String(spots::answers()); });
   v.header("alerts");
   static const char* const LABEL[] = {"", "surveillance gear", "a tracker following you", "room check finds", "hacking tools & attacks",
                                       "drones (remote id)", "serial modules (anywhere)", "gunshot microphones"};
@@ -956,7 +958,6 @@ void addMenuRows(MenuView& v) {
   }
   v.toggle("alert sounds", [] { return s_sound; }, [] { s_sound = !s_sound; save(); });
   v.toggle("finds on the map", [] { return s_onMap; }, [] { s_onMap = !s_onMap; save(); });
-  v.submenu("your answers (what you've seen)", [] { spots::openAnswers(); }, []() -> String { return String(spots::answers()); });
   v.info("yours", []() -> String { return String(s_mineN) + " marked: no alerts"; });
 }
 

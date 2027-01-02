@@ -747,7 +747,7 @@ private:
     if (bricks::best()) snprintf(t[T_GAME].stat, sizeof t[T_GAME].stat, "best %lu", bricks::best());
     else snprintf(t[T_GAME].stat, sizeof t[T_GAME].stat, "brick breaker");
 #endif
-    setTile(t[T_MORE], "MORE", "all tools", IC_MORE, false, TILE_KEY[T_MORE]);
+    setTile(t[T_MORE], "MORE", "what's new", IC_MORE, false, TILE_KEY[T_MORE]);
   }
   void launch(int i) {
     switch (i) {

@@ -566,7 +566,7 @@ inline void tileCaption(const char* s,int w,char* out,size_t n){
     {"find a signal","Find signal"},{"mesh coverage","Coverage"},{"wifi sensing","Wi-Fi sense"},
     {"trackers/cams","Trackers"},{"brick breaker","Breaker"},{"games and fun","Games, fun"},{"sos & range","SOS, range"},
     {"start a drive","New drive"},{"sweep band","Sweep"},{"mesh paused","Paused"},
-    {"range test on","Range on"},{"emergency","Emergency"},{"wigle log","WiGLE log"},{"all tools","All tools"}
+    {"range test on","Range on"},{"emergency","Emergency"},{"wigle log","WiGLE log"},{"all tools","All tools"},{"what's new","What's new"}
   };
   for(const auto& p:words)if(!strcmp(s,p[0])){s=p[1];break;}
   snprintf(out,n,"%s",s);

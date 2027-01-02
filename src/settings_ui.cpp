@@ -1326,6 +1326,7 @@ static void systemMenu() {
   m->info("version", []() -> String { return String("RabbitMesh v" RM_VERSION_SHOWN); });
   m->info("newest", []() -> String { return updcheck::status(); });
   m->action("check for updates", [] { updcheck::checkNow(); });
+  m->action("what's new in this version", [] { app::openWhatsNew(); });
   m->toggle("weekly update check (wi-fi)", [] { return updcheck::enabled(); }, [] {
     updcheck::setEnabled(!updcheck::enabled());
     nav.toast(updcheck::enabled() ? "a weekly look at github for a newer version" : "no update checks", 3000);

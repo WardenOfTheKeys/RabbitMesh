@@ -46,6 +46,7 @@ namespace watch {
   bool onMap();                                           // the switch in the Watch menu
   void eachPlace(void (*fn)(void* ctx, float lat, float lon, uint8_t group, bool follow, int item, int place), void* ctx);
   String findSummary(int item);                           // "AirTag: Apple  4 min ago", for the map's card
+  void openKind(uint8_t group);                          // one group's list (watchcore::Group)
   void openFind(int item);                                // its page (what, whose, signal, walk it down)
   // For the Watch menu (flock.cpp): what's around, alert switches, and the live list.
   void addMenuRows(MenuView& v);

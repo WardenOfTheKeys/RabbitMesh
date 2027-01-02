@@ -10,6 +10,7 @@ done
 # The Warren companion's shows: holidays, birthdays, replay and the clock rolling over.
 g++ -std=c++17 -Wall -Wextra -I"$HERE/../src" "$HERE/../preview/test_warren_shows.cpp" -o "$OUT/warren_shows_test"
 "$OUT/warren_shows_test"
+python3 "$HERE/center_key.py"
 # Watch, the heard-before book and the fox hunt: the real files against a pretend radio, GPS and card.
 bash "$HERE/finds.sh" "$OUT"
 # The tools' front page and live pages: touch areas, long names, nothing over the status bar.

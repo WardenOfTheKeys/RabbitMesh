@@ -301,7 +301,7 @@ public:
     if (millis() - _blink > 530) { _blink = millis(); _caret = !_caret; dirty = true; }
   }
   void key(char c) override {
-    if (c == '\n') { run(); return; }
+    if (c == '\n') { press(); return; }           // the M9's center button is Enter: with nothing typed, the list
     if ((uint8_t)c >= 0x20 && _cmd.length() < 60) { _cmd += c; dirty = true; }
   }
   bool backspace() override {

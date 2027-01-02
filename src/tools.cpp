@@ -7,6 +7,13 @@
 #include "fieldtools.h"
 #include "wardrive.h"   // RabbitMesh
 #include "deck.h"
+#include "watch.h"
+#include "watch_core.h"
+#include "flock.h"
+#include "spots.h"
+#include "visit.h"
+#include "meshtools.h"
+#include "burrow.h"
 #include "rabbitmesh_pages.h"
 #include "build_tag.h"
 #include "warren.h"       // RabbitMesh
@@ -340,8 +347,32 @@ void sniffer() { packetLogPage(); }
 void gps() { gpsPage(); }
 }
 
+// RabbitMesh: where the new things are. Most sit inside a tool, so here each opens in one press.
+void app::openWhatsNew() {
+  auto* m = new MenuView("What's new");
+#if RM_SYSTEM_UI
+  m->header("cameras, sensors, tags, drones");
+  m->action("watch: what's around you", [] { flockhunt::openMenu(); });
+  m->submenu("cameras heard", [] { watch::openKind(watchcore::G_SURVEIL); }, []() -> String { return String(watch::count(watchcore::G_SURVEIL)); });
+  m->submenu("sound sensors heard", [] { watch::openKind(watchcore::G_SOUND); }, []() -> String { return String(watch::count(watchcore::G_SOUND)); });
+  m->submenu("drones heard", [] { watch::openKind(watchcore::G_DRONE); }, []() -> String { return String(watch::count(watchcore::G_DRONE)); });
+  m->submenu("what you've checked", [] { spots::openAnswers(); }, []() -> String { return String(spots::answers()); });
+  m->info("open a camera for", []() -> String { return String("what is it? / heard here"); });
+  m->header("mesh");
+  m->submenu("Meshtastic", [] { visit::open(); }, []() -> String { return visit::line(); });
+  m->submenu("antenna test", [] { meshtools::openAntenna(); }, []() -> String { return String("A against B"); });
+  m->submenu("repeater watch", [] { meshtools::openWatch(); }, []() -> String { return meshtools::watchText(); });
+  m->submenu("roll call", [] { meshtools::openRoll(); }, []() -> String { return String("everyone OK?"); });
+  m->action("carrot hogs: who used the air", [] { meshtools::openHogs(); });
+  m->header("fun");
+  m->action("the burrow: games, rain, tunes", [] { burrow::open(); });
+#endif
+  nav.push(m);
+}
+
 void app::openTools() {
   auto* m = new MenuView("Tools");
+  m->action("what's new in this version", [] { app::openWhatsNew(); });
   m->action("deck: rf monitor, airtime, radar", [] { deck::open(); });   // RabbitMesh
   m->action("RabbitMesh - level & badges", [] { warren::open(); });   // RabbitMesh
   m->header("mesh");

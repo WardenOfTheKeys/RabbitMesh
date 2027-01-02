@@ -91,6 +91,7 @@ namespace app {
   void pickContact(const char* title, std::function<void(const uint8_t* pub)> done);
   void openMap(double lat = 0, double lon = 0, const char* focusName = nullptr);
   void openTools();
+  void openWhatsNew();                 // RabbitMesh: this version's new things, each opened from there
   void openSettings();
   void openGps();          // the GPS page: on/off, fix, satellites, position (the M9's location key)
   void openQuickSettings();   // Wi-Fi, Bluetooth, GPS, sound, brightness: a tap on the status bar's right half

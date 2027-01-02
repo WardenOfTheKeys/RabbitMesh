@@ -77,7 +77,7 @@ static void tools(){
   using namespace deckdraw;
   prepare(0,true);rmui::header(g,t,"All tools","Letter to open");
   Tile tiles[15]; const char*names[]={"DRIVE","WARDRV","WIFI/BT","WATCH","FOX","RF MON","SPECTRUM","AIRTIME","RADAR","MECP","FIELD","SD CARD","MOTION","BURROW","MORE"};
-  const char*stat[]={"12.4 mi","83 stops","412 wifi","18 seen","find a signal","-74 dBm","915 MHz","12%","38 nearby","2 devices","GPS on","1.2 GB","wifi sensing","4210 best","all tools"};
+  const char*stat[]={"12.4 mi","83 stops","412 wifi","18 seen","find a signal","-74 dBm","915 MHz","12%","38 nearby","2 devices","GPS on","1.2 GB","wifi sensing","4210 best","what's new"};
   uint8_t icons[]={IC_DRIVE,IC_WARDRIVE,IC_WIFI,IC_FLOCK,IC_FOX,IC_RF,IC_SPECTRUM,IC_AIR,IC_RADAR,IC_MECP,IC_FIELD,IC_SD,IC_MOTION,IC_GAME,IC_MORE};
   for(int i=0;i<15;i++)setTile(tiles[i],names[i],stat[i],icons[i],i==3,"dwbfxrsaneicmgo"[i]);
   rmui::toolsGrid(g,t,tiles,15,2,.7f);
@@ -148,6 +148,10 @@ static void findPages(){
     {"i","signal","-71 dBm  ch 6  2 s ago"},{"#","is it really one?",""},{">","what is it?","not said yet"},{"i","heard here before","3 days: it stays here"}});
   findPage("find-weak","Possible camera",{{"i","heard","Liteon radio, as in laptops"},{"i","sure?","weak: mostly not cameras"},{"i","heard here before","3 days, as home gear is"},
     {"i","heard here before","1 day: come by another day"},{"i","heard here before","needs gps and the clock"},{"i","heard here before","no: it moves about"},{"i","heard here before","can't tell: it changes"}});
+  findPage("whats-new","What's new",{{"#","cameras, sensors, tags, drones",""},{"a","watch: what's around you",""},{">","cameras heard","2"},{">","sound sensors heard","0"},
+    {">","drones heard","1"},{">","what you've checked","3"},{"i","open a camera for","what is it? / heard here"}});
+  findPage("whats-new2","What's new",{{"#","mesh",""},{">","Meshtastic","off"},{">","antenna test","A against B"},{">","roll call","everyone OK?"},
+    {"a","carrot hogs: who used the air",""},{"#","fun",""},{"a","the burrow: games, rain, tunes",""}});
   findPage("find-ask","Can you see it?",{{"#","say only what you can see",""},{"a","yes, it's a camera",""},{"a","it's a sound sensor",""},{"a","not a camera",""}});
   findPage("find-drone","drone",{{"i","serial","TEST0SERIAL0001"},{"i","aircraft","quad, in the air"},{"i","drone at","346 m N, 2 s ago"},{"i","height","60 m above the ground"},
     {"i","going","28 mph SW"},{"i","pilot at","223 m NW"},{"i","is it true?","its own word: can be faked"}});
